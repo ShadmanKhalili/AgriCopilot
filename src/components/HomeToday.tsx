@@ -198,14 +198,17 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
                 >
                   <p className="text-sm font-bold text-amber-800 dark:text-amber-300">{dayLabel(task)}</p>
                   <p className="text-base font-bold text-stone-900 dark:text-white leading-snug">{task.title}</p>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('agri-copilot')}
-                      className="min-h-[48px] rounded-xl bg-emerald-700 text-white text-base font-bold active:scale-[0.98] transition-transform"
-                    >
-                      {bn ? 'ফসল দেখান' : 'Check crop'}
-                    </button>
+                  <div className={`mt-2 grid gap-2 ${task.kind === 'reminder' ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                    {/* "Check crop" only fits a crop follow-up; a reminder the farmer set shows its own title and just Done. */}
+                    {task.kind !== 'reminder' && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('agri-copilot')}
+                        className="min-h-[48px] rounded-xl bg-emerald-700 text-white text-base font-bold active:scale-[0.98] transition-transform"
+                      >
+                        {bn ? 'ফসল দেখান' : 'Check crop'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => finishTask(task.id)}

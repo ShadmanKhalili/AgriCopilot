@@ -2,30 +2,41 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { HeartHandshake, Loader2, MessageCircle, PhoneCall, SquarePen } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { Tab } from '../../nav/tabs';
-import { ASSISTANT_NAME, type AssistantHistoryTurn } from '../../constants/assistant';
+import { ASSISTANT_NAME, type AssistantHistoryTurn, type OpenScreen } from '../../constants/assistant';
+import type { ExpertRequestSeed } from '../../utils/expertTypes';
 import { useAuth } from '../AuthProvider';
 import { useAppSettings } from '../../context/AppSettingsContext';
 import { useUiMode } from '../../context/useUiMode';
 import { askAssistant, isAssistantAbort, type AssistantErrorKind } from '../../services/assistant';
 import { getTodayReading } from '../../hooks/useTodayWeather';
 import { appendMessage, clearThread, getOrCreateMainThread, listMessages } from '../../services/assistantThreads';
+import { answerToolCalls, lateFailureMessage, proposalToolCall, resultMessage } from '../../services/assistantActions';
 import Card from '../ui/Card';
+import { AnswerExtras } from './AnswerExtras';
 import { AskBar } from './AskBar';
 import { EmptyState, FailureCard, MessageBubble, ThinkingBubble } from './ChatParts';
+import { useProposalFlow, type CardEnd } from './useProposalFlow';
 import {
   LOAD_TIMEOUT_MS,
   SAVE_TIMEOUT_MS,
   buildHistory,
+  cardOutcome,
+  carryLiveExtras,
   chatItemFromThread,
   cleanQuestion,
   errorKindOf,
   errorView,
+  expertSeedFrom,
   guestStartErrorText,
+  hasAnswerExtras,
   helplineText,
   mergeLoadedItems,
+  openScreenTarget,
   requestLocation,
   textForSave,
   todayForRequest,
+  visibleOpenScreens,
+  visibleProposals,
   withTimeout,
   type ChatItem,
 } from './assistantView';
@@ -39,7 +50,10 @@ interface Props {
   initialQuestion?: string | { text: string; channel: Channel } | null;
   /** Called after `initialQuestion` has been taken, so the caller can clear it. */
   onConsumedInitial?: () => void;
-  onOpenTab?: (tab: Tab) => void;
+  /** Open another tab. The profit tab also takes the crop the answer was about. */
+  onOpenTab?: (tab: Tab, payload?: { crop?: string }) => void;
+  /** Open the expert request, with what the answer already knows (category, crop, summary). */
+  onOpenExpertRequest?: (seed: ExpertRequestSeed) => void;
   /**
    * False while another tab is showing (the screen stays mounted). When it turns
    * true again the saved conversation is read again, so what the crop doctor
@@ -67,6 +81,15 @@ interface Failure extends AskSpec {
   kind: AssistantErrorKind;
 }
 
+/** What is remembered of the tap on a card, until its result is written into the conversation. */
+interface CardContext {
+  /** The conversation the card belongs to; "new chat" moves it on. */
+  gen: number;
+  uid: string | null;
+  /** The answer the card sits under. */
+  answerKey: string;
+}
+
 /** Clearing deletes the saved messages in batches, so it may take longer than one save. */
 const CLEAR_TIMEOUT_MS = 20000;
 
@@ -79,7 +102,14 @@ const CLEAR_TIMEOUT_MS = 20000;
  * answer. The screen works for guests too: a guest is an anonymous account with
  * its own id.
  */
-export default function AssistantScreen({ lang, initialQuestion, onConsumedInitial, onOpenTab, active = true }: Props) {
+export default function AssistantScreen({
+  lang,
+  initialQuestion,
+  onConsumedInitial,
+  onOpenTab,
+  onOpenExpertRequest,
+  active = true,
+}: Props) {
   const bn = lang === 'bn';
   const name = ASSISTANT_NAME[lang];
   const { user, isUserKnown, isGuest, signIn, signInAsGuest } = useAuth();
@@ -111,6 +141,8 @@ export default function AssistantScreen({ lang, initialQuestion, onConsumedIniti
   const genRef = useRef(0);
   /** Saves that are on their way, so "new chat" can wait for them before it deletes. */
   const savesRef = useRef(new Set<Promise<unknown>>());
+  /** The save of each answer, so the line about its card is written after it. */
+  const answerSavesRef = useRef(new Map<string, Promise<string | null>>());
   /** Keys of messages made on this phone that the account does not have yet. */
   const unsyncedRef = useRef(new Set<string>());
   const loadStateRef = useRef<LoadState>('idle');
@@ -170,6 +202,7 @@ export default function AssistantScreen({ lang, initialQuestion, onConsumedIniti
       threadIdRef.current = null;
       genRef.current += 1;
       unsyncedRef.current.clear();
+      answerSavesRef.current.clear();
       cancelInFlight();
       setItems([]);
       setFailure(null);
@@ -196,7 +229,8 @@ export default function AssistantScreen({ lang, initialQuestion, onConsumedIniti
         threadIdRef.current = threadId;
         const saved = messages.map(chatItemFromThread);
         // Anything made on this phone that the account does not have yet stays at the end.
-        setItems((current) => mergeLoadedItems(saved, current, unsyncedRef.current));
+        // The cards of an answer that was saved meanwhile move to its saved copy.
+        setItems((current) => carryLiveExtras(mergeLoadedItems(saved, current, unsyncedRef.current), current));
         changeLoadState('ready');
       } catch (error) {
         if (cancelled || gen !== genRef.current) return;
@@ -255,12 +289,12 @@ export default function AssistantScreen({ lang, initialQuestion, onConsumedIniti
   }, [scrollToEnd, uid, isUserKnown]);
 
   /**
-   * Save one message. Never throws: false means it was not saved (the answer is
-   * still shown). A save for a conversation that "new chat" has since ended
-   * writes nothing.
+   * Save one message. Never throws: null means it was not saved (the answer is
+   * still shown); otherwise the id the account gave it. A save for a
+   * conversation that "new chat" has since ended writes nothing.
    */
-  const saveMessage = async (message: NewMessage, gen: number): Promise<boolean> => {
-    if (!uid || gen !== genRef.current) return false;
+  const saveMessage = async (message: NewMessage, gen: number): Promise<string | null> => {
+    if (!uid || gen !== genRef.current) return null;
     try {
       let threadId = threadIdRef.current;
       if (!threadId) {
@@ -268,31 +302,34 @@ export default function AssistantScreen({ lang, initialQuestion, onConsumedIniti
         if (gen === genRef.current) threadIdRef.current = threadId;
       }
       // Checked right before the write, with nothing in between.
-      if (gen !== genRef.current) return false;
-      await withTimeout(track(appendMessage(uid, threadId, message)), SAVE_TIMEOUT_MS);
-      return true;
+      if (gen !== genRef.current) return null;
+      return await withTimeout(track(appendMessage(uid, threadId, message)), SAVE_TIMEOUT_MS);
     } catch (error) {
       console.warn('Could not save the assistant message:', error);
-      return false;
+      return null;
     }
   };
 
   /** Save the answer in the background, then mark it if either message was not kept. */
   const persistAnswer = async (spec: AskSpec, answer: ChatItem) => {
-    const [userSaved, answerSaved] = await Promise.all([
-      spec.userSaved,
-      saveMessage(
-        {
-          role: 'assistant',
-          text: textForSave(answer.text),
-          channel: answer.channel,
-          ...(answer.toolCalls && answer.toolCalls.length > 0 ? { toolCalls: answer.toolCalls } : {}),
-        },
-        spec.gen
-      ),
-    ]);
+    const answerSave = saveMessage(
+      {
+        role: 'assistant',
+        text: textForSave(answer.text),
+        channel: answer.channel,
+        ...(answer.toolCalls && answer.toolCalls.length > 0 ? { toolCalls: answer.toolCalls } : {}),
+      },
+      spec.gen
+    );
+    answerSavesRef.current.set(answer.key, answerSave);
+    const [userSaved, answerId] = await Promise.all([spec.userSaved, answerSave]);
     if (spec.gen !== genRef.current) return;
+    const answerSaved = answerId !== null;
     if (answerSaved) unsyncedRef.current.delete(answer.key);
+    // The cards stay in memory only; a reload finds the saved copy by this id.
+    if (answerId && hasAnswerExtras(answer) && mountedRef.current) {
+      setItems((current) => current.map((entry) => (entry.key === answer.key ? { ...entry, savedId: answerId } : entry)));
+    }
     if (userSaved && answerSaved) return;
     if (mountedRef.current) {
       setItems((current) => current.map((entry) => (entry.key === answer.key ? { ...entry, saved: false } : entry)));
@@ -323,15 +360,21 @@ export default function AssistantScreen({ lang, initialQuestion, onConsumedIniti
         controller.signal
       );
       if (controller.signal.aborted || uidRef.current !== askUid) return;
+      const proposals = visibleProposals(response.proposals);
+      const openScreens = visibleOpenScreens(response.openScreens);
       const answer: ChatItem = {
         key: nextKey(),
         role: 'assistant',
         text: response.text,
         channel: spec.channel,
         createdAt: null,
-        toolCalls: response.toolCalls,
+        // A propose_* call only offered something: the line after the tap records how it ended.
+        toolCalls: answerToolCalls(response.toolCalls),
         sources: response.sources,
         saved: true,
+        // Only on this screen, only for this visit: a saved conversation has none.
+        ...(proposals.length > 0 ? { proposals } : {}),
+        ...(openScreens.length > 0 ? { openScreens } : {}),
       };
       setItems((current) => [...current, answer]);
       unsyncedRef.current.add(answer.key);
@@ -357,7 +400,8 @@ export default function AssistantScreen({ lang, initialQuestion, onConsumedIniti
     const userKey = nextKey();
     setItems((current) => [...current, { key: userKey, role: 'user', text: question, channel, createdAt: null, saved: true }]);
     unsyncedRef.current.add(userKey);
-    const userSaved = saveMessage({ role: 'user', text: question, channel }, gen).then((ok) => {
+    const userSaved = saveMessage({ role: 'user', text: question, channel }, gen).then((id) => {
+      const ok = id !== null;
       if (ok && gen === genRef.current) unsyncedRef.current.delete(userKey);
       return ok;
     });
@@ -389,6 +433,65 @@ export default function AssistantScreen({ lang, initialQuestion, onConsumedIniti
     onConsumedRef.current?.();
   }, [initialText, initialChannel, uid, loadState, pending, refreshing]);
 
+  // ---- Cards that ask before saving ----------------------------------------
+
+  /** Write the line about a finished card into the conversation, after the answer it sits under. */
+  const persistResult = async (entry: ChatItem, answerKey: string, gen: number) => {
+    await answerSavesRef.current.get(answerKey);
+    if (gen !== genRef.current) return;
+    const id = await saveMessage(
+      {
+        role: 'assistant',
+        text: textForSave(entry.text),
+        channel: 'text',
+        ...(entry.toolCalls ? { toolCalls: entry.toolCalls } : {}),
+      },
+      gen
+    );
+    if (gen !== genRef.current) return;
+    if (id) {
+      unsyncedRef.current.delete(entry.key);
+      return;
+    }
+    if (mountedRef.current) {
+      setItems((current) => current.map((item) => (item.key === entry.key ? { ...item, saved: false } : item)));
+    }
+  };
+
+  /** A card ended (saved, "no", or failed): say so in the conversation. A "new chat" or another account in between writes nothing. */
+  const onCardEnd = (end: CardEnd<CardContext>) => {
+    const { gen, uid: tapUid, answerKey } = end.ctx;
+    // A save kept on the phone was refused in the end: tell the farmer, even from another screen.
+    if (end.late && uidRef.current === tapUid) toast.error(lateFailureMessage(end.proposal, langRef.current));
+    if (!end.record || gen !== genRef.current || uidRef.current !== tapUid || !mountedRef.current) return;
+    const outcome = cardOutcome(end.state);
+    if (!outcome) return;
+    const queued = end.state.status === 'saved' && end.state.queued === true;
+    const entry: ChatItem = {
+      key: nextKey(),
+      role: 'assistant',
+      text: end.late ? lateFailureMessage(end.proposal, langRef.current) : resultMessage(end.proposal, outcome, langRef.current, queued),
+      channel: 'text',
+      createdAt: null,
+      toolCalls: [proposalToolCall(end.proposal, outcome, queued)],
+      saved: true,
+    };
+    setItems((current) => [...current, entry]);
+    unsyncedRef.current.add(entry.key);
+    void persistResult(entry, answerKey, gen);
+  };
+
+  const cards = useProposalFlow<CardContext>(uid, onCardEnd);
+
+  const openScreen = (screen: OpenScreen) => {
+    if (screen.screen === 'expert_request' && onOpenExpertRequest) {
+      onOpenExpertRequest(expertSeedFrom(screen.seed));
+      return;
+    }
+    const target = openScreenTarget(screen);
+    onOpenTab?.(target.tab, target.payload);
+  };
+
   const confirmClear = async () => {
     if (!uid || clearing) return;
     // From here on, every save made for this conversation writes nothing.
@@ -402,6 +505,7 @@ export default function AssistantScreen({ lang, initialQuestion, onConsumedIniti
       threadIdRef.current = threadId;
       await withTimeout(clearThread(uid, threadId), CLEAR_TIMEOUT_MS);
       unsyncedRef.current.clear();
+      answerSavesRef.current.clear();
       if (!mountedRef.current) return;
       setItems([]);
       setFailure(null);
@@ -586,7 +690,24 @@ export default function AssistantScreen({ lang, initialQuestion, onConsumedIniti
         {items.length > 0 && (
           <div className="space-y-3" role="log" aria-label={bn ? 'কথোপকথন' : 'Conversation'}>
             {items.map((item) => (
-              <MessageBubble key={item.key} item={item} lang={lang} />
+              <MessageBubble
+                key={item.key}
+                item={item}
+                lang={lang}
+                extras={
+                  item.role === 'assistant' && hasAnswerExtras(item) ? (
+                    <AnswerExtras
+                      uid={uid}
+                      proposals={item.proposals ?? []}
+                      openScreens={item.openScreens ?? []}
+                      lang={lang}
+                      stateOf={cards.stateOf}
+                      onAnswer={(proposal, yes) => void cards.answer(proposal, yes, { gen: genRef.current, uid, answerKey: item.key })}
+                      onOpenScreen={openScreen}
+                    />
+                  ) : undefined
+                }
+              />
             ))}
           </div>
         )}

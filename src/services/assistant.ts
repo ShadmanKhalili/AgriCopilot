@@ -16,6 +16,7 @@ import { createSlotLimiter } from './aiQueue';
 import { ensureAiSession, getAppCheckHeader } from '../firebase';
 import { fetchWithTimeout, FetchTimeoutError, readJsonWithTimeout } from '../utils/fetchWithTimeout';
 import { isSafetyBlockError, SAFETY_BLOCK_CODE, safetyBlockMessage } from '../utils/safetyBlock';
+import { cleanOpenScreens, cleanProposals } from '../utils/assistantProposal';
 import {
   ASSISTANT_SOURCES,
   type AssistantHistoryTurn,
@@ -193,7 +194,11 @@ export const mapAssistantHttpError = (status: number, body: unknown, lang: Assis
   return makeError('server', lang);
 };
 
-/** Check an answer from the server. Null when it is not shaped like one. */
+/**
+ * Check an answer from the server. Null when it is not shaped like one.
+ * `proposals` (at most 3) and `openScreens` (at most 2) are always present;
+ * each entry is strictly validated and a malformed one is dropped.
+ */
 export const parseAssistantResponse = (data: unknown): AssistantResponse | null => {
   if (!data || typeof data !== 'object') return null;
   const d = data as Record<string, unknown>;
@@ -215,7 +220,15 @@ export const parseAssistantResponse = (data: unknown): AssistantResponse | null 
       }
     }
   }
-  return { text: d.text.trim(), toolCalls, sources, model: typeof d.model === 'string' ? d.model : '' };
+  return {
+    text: d.text.trim(),
+    toolCalls,
+    sources,
+    model: typeof d.model === 'string' ? d.model : '',
+    // Phase 10: malformed entries are dropped, a missing list is empty.
+    proposals: cleanProposals(d.proposals),
+    openScreens: cleanOpenScreens(d.openScreens),
+  };
 };
 
 // ---------------------------------------------------------------------------

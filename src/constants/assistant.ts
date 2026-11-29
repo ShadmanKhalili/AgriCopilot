@@ -6,6 +6,9 @@
  * Never hard-code the name anywhere else: use ASSISTANT_NAME.
  */
 
+import type { ExpenseCategory } from '../utils/seasonMath';
+import type { MemoryCategory } from '../../netlify/functions/_shared/assistant-memory-model';
+
 export const ASSISTANT_NAME = { bn: 'কৃষি সাথী', en: 'Krishi Sathi' } as const;
 
 /**
@@ -86,6 +89,51 @@ export interface AssistantToolCall {
   status: 'done' | 'failed';
 }
 
+/**
+ * Phase 10: one thing the assistant offers to save. The server only proposes;
+ * the app shows a yes/no card and saves through its own services on "yes"
+ * (see docs/PHASE10_ACTIONS_SPEC.md). `seasonId` is null when the server found
+ * no open season for the farmer.
+ */
+export type AssistantProposal =
+  | { id: string; kind: 'add_reminder'; title: string; dueDate: string; crop?: string }
+  | {
+      id: string;
+      kind: 'log_cost';
+      seasonId: string | null;
+      crop: string | null;
+      category: ExpenseCategory;
+      amount: number;
+      date: string;
+      note?: string;
+    }
+  | {
+      id: string;
+      kind: 'log_sale';
+      seasonId: string | null;
+      crop: string | null;
+      quantityMon: number;
+      pricePerMon: number;
+      buyerType?: string;
+      date: string;
+    }
+  | { id: string; kind: 'set_sowing_date'; seasonId: string | null; crop: string | null; sowingDate: string }
+  | { id: string; kind: 'remember_fact'; text: string; category: MemoryCategory };
+
+export type AssistantProposalKind = AssistantProposal['kind'];
+
+/** A screen the answer offers to open. */
+export type OpenScreen =
+  | { screen: 'crop_doctor_camera' }
+  | { screen: 'dose_calculator'; product?: string; crop?: string }
+  | { screen: 'profit'; crop?: string }
+  | { screen: 'expert_request'; seed: { category?: string; crop?: string; diagnosisSummary?: string } }
+  | { screen: 'gov_schemes' }
+  | { screen: 'weather' };
+
+export const MAX_PROPOSALS = 3;
+export const MAX_OPEN_SCREENS = 2;
+
 export interface AssistantResponse {
   /** The answer, plain text. */
   text: string;
@@ -93,4 +141,8 @@ export interface AssistantResponse {
   toolCalls: AssistantToolCall[];
   sources: AssistantSource[];
   model: string;
+  /** Phase 10: 0..3 things to save, each behind a yes/no card. Always present. */
+  proposals: AssistantProposal[];
+  /** Phase 10: 0..2 screens to offer. Always present. */
+  openScreens: OpenScreen[];
 }

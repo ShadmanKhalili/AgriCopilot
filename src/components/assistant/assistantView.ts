@@ -7,13 +7,20 @@
 
 import {
   ASSISTANT_SOURCES,
+  MAX_OPEN_SCREENS,
+  MAX_PROPOSALS,
   SOURCE_LABELS,
   type AssistantHistoryTurn,
+  type AssistantProposal,
   type AssistantSource,
   type AssistantToday,
+  type OpenScreen,
 } from '../../constants/assistant';
+import type { Tab } from '../../nav/tabs';
+import type { ProposalFailure } from '../../services/assistantActions';
 import type { AssistantErrorKind } from '../../services/assistant';
 import type { ThreadMessage } from '../../services/assistantThreads';
+import { EXPERT_CATEGORIES } from '../../utils/expertTypes';
 import toBn from '../../utils/banglaNum';
 import { safetyBlockMessage } from '../../utils/safetyBlock';
 import type { TodayWeather } from '../../utils/todaySignals';
@@ -48,6 +55,12 @@ export interface ChatItem {
   sources?: AssistantSource[];
   /** False when the message could not be saved to the farmer's account. */
   saved: boolean;
+  /** What the assistant offers to save. Kept in memory only: a saved conversation does not have them. */
+  proposals?: AssistantProposal[];
+  /** Screens the assistant offers to open. In memory only. */
+  openScreens?: OpenScreen[];
+  /** The id the account gave this message once it was saved, so a reload can hand the cards over. */
+  savedId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -291,6 +304,297 @@ export const todayForRequest = (
 
 /** The assistant's answer as it is saved: the account stores at most 4000 characters. */
 export const textForSave = (text: string): string => clampText(text.trim(), SAVE_TEXT_MAX);
+
+// ---------------------------------------------------------------------------
+// Phase 10: cards that ask before saving
+// ---------------------------------------------------------------------------
+
+/** The longest text of a seed field passed to the expert request. */
+const SEED_TEXT_MAX = 3000;
+
+const PROPOSAL_KINDS: readonly string[] = ['add_reminder', 'log_cost', 'log_sale', 'set_sowing_date', 'remember_fact'];
+const SCREEN_NAMES: readonly string[] = [
+  'crop_doctor_camera',
+  'dose_calculator',
+  'profit',
+  'expert_request',
+  'gov_schemes',
+  'weather',
+];
+
+/** The cards to show: well-formed ones only (an id and a known kind), each id once, at most three. */
+export const visibleProposals = (value: unknown): AssistantProposal[] => {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: AssistantProposal[] = [];
+  for (const entry of value) {
+    if (out.length >= MAX_PROPOSALS) break;
+    const candidate = entry as { id?: unknown; kind?: unknown } | null;
+    if (!candidate || typeof candidate.id !== 'string' || !candidate.id || seen.has(candidate.id)) continue;
+    if (typeof candidate.kind !== 'string' || !PROPOSAL_KINDS.includes(candidate.kind)) continue;
+    seen.add(candidate.id);
+    out.push(entry as AssistantProposal);
+  }
+  return out;
+};
+
+/** The buttons to show: known screens only, each once, at most two. */
+export const visibleOpenScreens = (value: unknown): OpenScreen[] => {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: OpenScreen[] = [];
+  for (const entry of value) {
+    if (out.length >= MAX_OPEN_SCREENS) break;
+    const name = (entry as { screen?: unknown } | null)?.screen;
+    if (typeof name !== 'string' || !SCREEN_NAMES.includes(name) || seen.has(name)) continue;
+    seen.add(name);
+    out.push(entry as OpenScreen);
+  }
+  return out;
+};
+
+/**
+ * A message without its cards and screen buttons. Those live only in the screen
+ * that showed them (their answered state is kept there too), so a message handed
+ * to any longer-lived holder, or kept across a sign-in change, must not carry
+ * them: a card shown again from a copy would look unanswered.
+ */
+export const withoutAnswerExtras = <M extends object>(message: M): Omit<M, 'proposals' | 'openScreens'> => {
+  const { proposals: _proposals, openScreens: _openScreens, ...rest } = message as M & { proposals?: unknown; openScreens?: unknown };
+  return rest;
+};
+
+/** True when an answer has cards or buttons to show under it. */
+export const hasAnswerExtras = (item: Pick<ChatItem, 'proposals' | 'openScreens'>): boolean =>
+  (item.proposals?.length ?? 0) > 0 || (item.openScreens?.length ?? 0) > 0;
+
+/** True for a card that saves into a season when the server found no open season for it. */
+export const needsSeason = (proposal: AssistantProposal): boolean =>
+  (proposal.kind === 'log_cost' || proposal.kind === 'log_sale' || proposal.kind === 'set_sowing_date') && !proposal.seasonId;
+
+export type ProposalFailReason = ProposalFailure;
+
+/**
+ * Where one card is: waiting for a tap, saving, or answered. A failed card says
+ * why. `queued` on a saved card means the phone has not heard back from the
+ * server yet: the write is kept on the device and goes through with the signal.
+ */
+export type ProposalCardState =
+  | { status: 'idle' }
+  | { status: 'saving' }
+  | { status: 'saved'; queued?: boolean }
+  | { status: 'declined' }
+  | { status: 'failed'; reason: ProposalFailReason };
+
+export const IDLE_CARD: ProposalCardState = { status: 'idle' };
+
+/**
+ * The card after executeProposal answered. A save the phone has not heard back
+ * about yet (`queued`) still counts as saved: it goes through with the signal.
+ * (tsconfig is not strict, so the result is narrowed with `=== true`.)
+ */
+export const cardStateFromResult = (
+  result: { ok: boolean; queued?: boolean; reason?: ProposalFailReason } | null | undefined
+): ProposalCardState => {
+  if (result && result.ok === true) return result.queued === true ? { status: 'saved', queued: true } : { status: 'saved' };
+  return { status: 'failed', reason: result?.reason ?? 'error' };
+};
+
+/** Asking again can help (the phone was offline, or something went wrong once). */
+export const canRetryProposal = (reason: ProposalFailReason): boolean => reason === 'offline' || reason === 'error';
+
+/** A failed card that asking again cannot fix (and that has its own "leave" button when there is no season): it needs a "dismiss". */
+export const needsDismiss = (reason: ProposalFailReason): boolean => reason === 'invalid' || reason === 'denied';
+
+/** The card cannot be answered any more: it was saved, or the farmer said no. */
+export const isCardClosed = (state: ProposalCardState): boolean => state.status === 'saved' || state.status === 'declined';
+
+export const proposalFailureText = (reason: ProposalFailReason, lang: ViewLang): string => {
+  const bn = lang === 'bn';
+  switch (reason) {
+    case 'no_season':
+      return bn ? 'কোনো চালু মৌসুম নেই' : 'There is no open season';
+    case 'invalid':
+      return bn ? 'এই তথ্যটি সেভ করা গেল না। আবার বলুন বা লিখুন।' : 'This could not be saved. Please say or type it again.';
+    case 'offline':
+      return bn ? 'ইন্টারনেট নেই, তাই সেভ হয়নি। সংযোগ এলে আবার চেষ্টা করুন।' : 'No internet, so nothing was saved. Try again when you are back online.';
+    case 'denied':
+      return bn
+        ? 'সেভ করার অনুমতি পাওয়া যায়নি। অ্যাপ বন্ধ করে আবার খুলুন, অথবা আবার সাইন ইন করুন।'
+        : 'Permission to save was refused. Please reopen the app or sign in again.';
+    default:
+      return bn ? 'সেভ করা যায়নি। আবার চেষ্টা করুন।' : 'Could not save. Please try again.';
+  }
+};
+
+/** Words around the card's buttons and states. */
+export const proposalLabels = (lang: ViewLang) =>
+  lang === 'bn'
+    ? {
+        ask: 'সেভ করব?',
+        yes: 'হ্যাঁ, সেভ করুন',
+        no: 'না',
+        saving: 'সেভ হচ্ছে…',
+        saved: 'সেভ হয়েছে',
+        queued: 'ফোনে রাখা হয়েছে, ইন্টারনেট এলে জমা হবে',
+        declined: 'বাদ দেওয়া হলো। কিছু সেভ হয়নি।',
+        retry: 'আবার চেষ্টা করুন',
+        noSeasonHint: 'আগে লাভ-খরচে একটি মৌসুম শুরু করুন, তারপর আবার বলুন।',
+        openProfit: 'লাভ-খরচ খুলুন',
+        leave: 'না, থাক',
+        dismiss: 'বাদ দিন',
+        checkingPrevious: 'আগের তারিখ দেখা হচ্ছে…',
+        previousFailed: 'আগের তারিখ দেখা গেল না, তাই এখনই সেভ করা যাবে না।',
+      }
+    : {
+        ask: 'Save this?',
+        yes: 'Yes, save it',
+        no: 'No',
+        saving: 'Saving…',
+        saved: 'Saved',
+        queued: 'Kept on your phone, it will be stored when you are back online',
+        declined: 'Dropped. Nothing was saved.',
+        retry: 'Try again',
+        noSeasonHint: 'Start a season in Profit & cost first, then ask again.',
+        openProfit: 'Open profit & cost',
+        leave: 'No, leave it',
+        dismiss: 'Dismiss',
+        checkingPrevious: 'Checking the earlier date…',
+        previousFailed: 'The earlier date could not be read, so it cannot be saved right now.',
+      };
+
+/** What a farmer hears for a card: the question, the title and each line. */
+export const cardListenText = (view: { title: string; lines: readonly string[] }, lang: ViewLang): string => {
+  const parts = [view.title, ...view.lines].map((part) => part.trim().replace(/[.।]+$/, '')).filter(Boolean);
+  return `${proposalLabels(lang).ask} ${parts.join(lang === 'bn' ? '। ' : '. ')}`;
+};
+
+/** A card's title and lines with Bangla numerals in Bangla, whatever the writer of the text did. */
+export const localiseView = (view: { title: string; lines: readonly string[] }, lang: ViewLang): { title: string; lines: string[] } =>
+  lang === 'bn' ? { title: toBn(view.title), lines: view.lines.map((line) => toBn(line)) } : { title: view.title, lines: [...view.lines] };
+
+/**
+ * How a finished card is told to resultMessage and proposalToolCall
+ * (services/assistantActions.ts): 'done', 'declined', or the failure reason, which
+ * gives the more exact sentence. Null for a card that has no end yet.
+ */
+export const cardOutcome = (state: ProposalCardState): 'done' | 'declined' | ProposalFailReason | null => {
+  switch (state.status) {
+    case 'saved':
+      return 'done';
+    case 'declined':
+      return 'declined';
+    case 'failed':
+      return state.reason;
+    default:
+      return null;
+  }
+};
+
+/**
+ * Whether the end of a card is written into the conversation. A save or a "no"
+ * is written once. A failure is written the first time only, so tapping "try
+ * again" several times does not fill the conversation with the same line.
+ */
+export const shouldRecordCardEnd = (state: ProposalCardState, failureAlreadyRecorded: boolean): boolean =>
+  state.status === 'saved' || state.status === 'declined' || (state.status === 'failed' && !failureAlreadyRecorded);
+
+export type ScreenHost = 'assistant' | 'crop_doctor';
+
+/**
+ * The buttons that make sense on a screen. The crop doctor already is the camera
+ * and the dose calculator, so it does not offer them to itself.
+ */
+export const screensForHost = (screens: readonly OpenScreen[], host: ScreenHost): OpenScreen[] =>
+  host === 'crop_doctor' ? screens.filter((s) => s.screen !== 'crop_doctor_camera' && s.screen !== 'dose_calculator') : [...screens];
+
+const seedText = (value: unknown, max: number): string | undefined => {
+  if (typeof value !== 'string') return undefined;
+  const text = value.replace(/\s+/g, ' ').trim();
+  return text ? clampText(text, max) : undefined;
+};
+
+/** The crop name passed to the profit screen, or nothing. */
+const cleanCrop = (value: unknown): string | undefined => seedText(value, 40);
+
+/** The expert request seed: only the three fields the assistant may set, tidied. */
+export const expertSeedFrom = (seed: unknown): { category?: string; crop?: string; diagnosisSummary?: string } => {
+  const raw = (seed && typeof seed === 'object' ? seed : {}) as Record<string, unknown>;
+  const out: { category?: string; crop?: string; diagnosisSummary?: string } = {};
+  const category = seedText(raw.category, 40);
+  if (category && EXPERT_CATEGORIES.some((entry) => entry.id === category)) out.category = category;
+  const crop = cleanCrop(raw.crop);
+  if (crop) out.crop = crop;
+  const summary = seedText(raw.diagnosisSummary, SEED_TEXT_MAX);
+  if (summary) out.diagnosisSummary = summary;
+  return out;
+};
+
+/**
+ * Where a button goes. Every screen but the expert request is a tab (the profit
+ * tab also takes a crop). The expert request is opened by the caller with the
+ * seed, so its tab here is only the fallback.
+ */
+export const openScreenTarget = (screen: OpenScreen): { tab: Tab; payload?: { crop: string } } => {
+  switch (screen.screen) {
+    case 'profit': {
+      const crop = cleanCrop(screen.crop);
+      return crop ? { tab: 'krishi-profit', payload: { crop } } : { tab: 'krishi-profit' };
+    }
+    case 'gov_schemes':
+      return { tab: 'gov-schemes' };
+    case 'weather':
+      return { tab: 'weather-advisory' };
+    case 'expert_request':
+      return { tab: 'expert-hub' };
+    // The crop doctor has no way to be started on the camera from outside, so both open the tab.
+    default:
+      return { tab: 'agri-copilot' };
+  }
+};
+
+/** The words on an "open this screen" button. */
+export const openScreenLabel = (screen: OpenScreen['screen'], lang: ViewLang): string => {
+  const bn = lang === 'bn';
+  switch (screen) {
+    case 'crop_doctor_camera':
+      return bn ? 'ফসলের ছবি তুলুন' : 'Take a crop photo';
+    case 'dose_calculator':
+      return bn ? 'ফসল ডাক্তারে ডোজ হিসাব' : 'Dose help in Crop Doctor';
+    case 'profit':
+      return bn ? 'লাভ-খরচ খুলুন' : 'Open profit & cost';
+    case 'gov_schemes':
+      return bn ? 'সরকারি সুবিধা দেখুন' : 'See government schemes';
+    case 'weather':
+      return bn ? 'আবহাওয়া দেখুন' : 'See the weather';
+    default:
+      return bn ? 'বিশেষজ্ঞকে জিজ্ঞাসা করুন' : 'Ask an expert';
+  }
+};
+
+/**
+ * After the saved conversation is read again, the cards of an answer that was
+ * saved in the meantime go onto the saved copy of that answer (the saved one has
+ * a new id and no cards). `current` is what was on screen before the reload.
+ */
+export const carryLiveExtras = (merged: readonly ChatItem[], current: readonly ChatItem[]): ChatItem[] => {
+  const bySavedId = new Map<string, ChatItem>();
+  current.forEach((entry) => {
+    if (entry.savedId && ((entry.proposals && entry.proposals.length > 0) || (entry.openScreens && entry.openScreens.length > 0))) {
+      bySavedId.set(entry.savedId, entry);
+    }
+  });
+  if (bySavedId.size === 0) return [...merged];
+  return merged.map((entry) => {
+    const live = bySavedId.get(entry.key);
+    if (!live) return entry;
+    return {
+      ...entry,
+      ...(live.proposals ? { proposals: live.proposals } : {}),
+      ...(live.openScreens ? { openScreens: live.openScreens } : {}),
+    };
+  });
+};
 
 /** Reject when `promise` has not settled after `ms`. The promise itself is not cancelled. */
 export const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>

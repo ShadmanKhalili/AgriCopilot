@@ -885,7 +885,8 @@ service cloud.firestore {
     // A farmer's own reminders
     //   users/{uid}/tasks/{taskId}
     //
-    // "Check your crop again in 3 days" and similar. Only the farmer reads
+    // "Check your crop again in 3 days" (kind follow_up) and reminders the
+    // assistant set after the farmer said yes (kind reminder). Only the farmer reads
     // and writes them. Once made, a task can only be marked done.
     // ===============================================================
 
@@ -981,7 +982,7 @@ service cloud.firestore {
                     incoming().keys().hasAll(['uid', 'kind', 'title', 'dueDate', 'status', 'createdAt']) &&
                     incoming().keys().hasOnly(['uid', 'kind', 'title', 'dueDate', 'status', 'createdAt', 'diagnosisId', 'crop']) &&
                     incoming().uid == request.auth.uid &&
-                    incoming().kind in ['follow_up'] &&
+                    incoming().kind in ['follow_up', 'reminder'] &&
                     isStr(incoming().title, 1, 200) &&
                     isDateStr(incoming().dueDate) &&
                     incoming().status == 'open' &&

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { 
   Leaf, Award, Menu, X, LogOut, LogIn, BookOpen, Globe, TrendingUp, 
   UserCircle, Cloud, Satellite, BarChart3, Radar, Landmark, Sprout, 
@@ -70,6 +70,7 @@ import HomeToday from './HomeToday';
 import Onboarding from './Onboarding';
 import FarmProfileSync from './FarmProfileSync';
 import { ASSISTANT_NAME } from '../constants/assistant';
+import { withoutAnswerExtras } from './assistant/assistantView';
 
 interface TabItem {
   id: Tab;
@@ -176,6 +177,12 @@ export default function Layout() {
   const [agriImages, setAgriImages] = useState<{ base64: string; mimeType: string }[]>([]);
   const [agriDiagnosis, setAgriDiagnosis] = useState<any | null>(null);
   const [agriChatMessages, setAgriChatMessages] = useState<{ role: 'user' | 'model'; text: string }[]>([]);
+  // The crop doctor's yes/no cards live in that screen only: they are never kept here,
+  // so a screen opened again cannot show an answered card as waiting.
+  const keepAgriChatMessages = useCallback(
+    (messages: { role: 'user' | 'model'; text: string }[]) => setAgriChatMessages(messages.map(withoutAnswerExtras)),
+    [],
+  );
   const [agriAudioUrl, setAgriAudioUrl] = useState<string | null>(null);
   const [agriCropStage, setAgriCropStage] = useState<string>('');
   const [agriCrop, setAgriCrop] = useState<string>('');
@@ -189,6 +196,13 @@ export default function Layout() {
   // Human Expert Layer: a diagnosis screen can hand a pre-filled request seed
   // to the Expert Hub (which opens the consent wizard).
   const [expertRequestSeed, setExpertRequestSeed] = useState<any | null>(null);
+  // The crop doctor and the assistant both open the expert request this way:
+  // keep the seed, then show the Expert Hub, which opens the consent wizard.
+  const openExpertRequest = (seed: any) => {
+    setExpertRequestSeed(seed);
+    setActiveTab('expert-hub');
+    setIsMobileMenuOpen(false);
+  };
 
   // Profit Calculator State Persistence & Cross-Navigation
   const [profitCrop, setProfitCrop] = useState<string>('paddy_boro');
@@ -1257,7 +1271,8 @@ export default function Layout() {
                           active={activeTab === 'assistant'}
                           initialQuestion={assistantInitialQuestion}
                           onConsumedInitial={() => setAssistantInitialQuestion(null)}
-                          onOpenTab={(tab) => handleNavigateTab(tab)}
+                          onOpenTab={(tab, payload) => handleNavigateTab(tab, payload)}
+                          onOpenExpertRequest={openExpertRequest}
                         />
                       )}
                       </ErrorBoundary>
@@ -1274,7 +1289,7 @@ export default function Layout() {
                           persistedDiagnosis={agriDiagnosis}
                           setPersistedDiagnosis={setAgriDiagnosis}
                           persistedChatMessages={agriChatMessages}
-                          setPersistedChatMessages={setAgriChatMessages}
+                          setPersistedChatMessages={keepAgriChatMessages}
                           persistedAudioUrl={agriAudioUrl}
                           setPersistedAudioUrl={setAgriAudioUrl}
                           persistedCropStage={agriCropStage}
@@ -1287,11 +1302,7 @@ export default function Layout() {
                           setPersistedCopilotMode={setAgriCopilotMode}
                           onNavigateTab={handleNavigateTab}
                           onlineExpertCount={expertOnlineCount}
-                          onRequestExpert={(seed: any) => {
-                            setExpertRequestSeed(seed);
-                            setActiveTab('expert-hub');
-                            setIsMobileMenuOpen(false);
-                          }}
+                          onRequestExpert={openExpertRequest}
                         />
                       )}
                       </ErrorBoundary>
