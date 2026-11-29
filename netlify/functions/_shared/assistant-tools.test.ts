@@ -109,7 +109,7 @@ const make = (
 ) => ({ runner: createAssistantTools({ uid: 'farmer-1', lang, facts, location, reading, deps }), deps });
 
 describe('declarations', () => {
-  it('declares exactly the read tools, none of them writes', () => {
+  it('declares the read tools, then the proposal and open tools; none takes a uid, path or URL', () => {
     expect(TOOL_NAMES).toEqual([
       'get_today_farm_actions',
       'get_week_forecast',
@@ -119,9 +119,15 @@ describe('declarations', () => {
       'get_area_warnings',
       'get_open_tasks',
       'lookup_disease',
+      'propose_add_reminder',
+      'propose_log_cost',
+      'propose_log_sale',
+      'propose_set_sowing_date',
+      'propose_remember_fact',
+      'open_screen',
     ]);
     for (const d of TOOL_DECLARATIONS) {
-      expect(d.name).toMatch(/^(get|lookup)_/);
+      expect(d.name).toMatch(/^(get|lookup|propose)_|^open_screen$/);
       // No tool takes a uid, a path or a URL from the model.
       expect(Object.keys((d.parameters as any)?.properties ?? {})).not.toEqual(expect.arrayContaining(['uid']));
       expect(JSON.stringify(d.parameters ?? {})).not.toMatch(/uid|url|path/i);
@@ -437,5 +443,27 @@ describe('canonicalCrop', () => {
 
   it('rejects an unknown tool', async () => {
     await expect(make().runner.run('write_cost', {}, signal)).rejects.toThrow('unknown_tool');
+  });
+});
+
+describe('proposal tools and the farmer\'s own words', () => {
+  const seasonsBody = { documents: [{ name: 'x/seasons/s1', fields: { crop: { stringValue: 'potato' }, stage: { stringValue: 'growing' } } }] };
+
+  it('without the farmer\'s words nothing is proposed; with them the amount passes; seasons are read 100 at a time', async () => {
+    const paths: string[] = [];
+    const adminFetch = vi.fn(async (path: string) => {
+      paths.push(path);
+      return json(200, seasonsBody);
+    });
+    const deps = makeDeps({ adminFetch });
+    const none = createAssistantTools({ uid: 'farmer-1', lang: 'bn', facts: FACTS, location: null, deps });
+    await expect(none.run('propose_log_cost', { amount: 900, category: 'fertilizer' }, signal)).rejects.toMatchObject({
+      name: 'ToolArgError',
+      reason: expect.stringMatching(/^amount_not_in_message/),
+    });
+    const said = createAssistantTools({ uid: 'farmer-1', lang: 'bn', facts: FACTS, location: null, farmerTexts: ['আজ ৯০০ টাকার ইউরিয়া কিনলাম'], deps });
+    await said.run('propose_log_cost', { amount: 900, category: 'fertilizer' }, signal);
+    expect(said.actions!().proposals).toHaveLength(1);
+    expect(paths.some((p) => p.startsWith('/documents/users/farmer-1/seasons?pageSize=100'))).toBe(true);
   });
 });

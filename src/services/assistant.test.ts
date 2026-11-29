@@ -184,6 +184,8 @@ describe('parseAssistantResponse', () => {
       ],
       sources: ['rules', 'weather_forecast'],
       model: 'gemini-3.5-flash-lite',
+      proposals: [],
+      openScreens: [],
     });
   });
   it('refuses an answer with no text', () => {
@@ -192,7 +194,149 @@ describe('parseAssistantResponse', () => {
     expect(parseAssistantResponse('hi')).toBeNull();
   });
   it('tolerates missing lists', () => {
-    expect(parseAssistantResponse({ text: 'ok' })).toEqual({ text: 'ok', toolCalls: [], sources: [], model: '' });
+    expect(parseAssistantResponse({ text: 'ok' })).toEqual({
+      text: 'ok',
+      toolCalls: [],
+      sources: [],
+      model: '',
+      proposals: [],
+      openScreens: [],
+    });
+  });
+});
+
+describe('parseAssistantResponse: proposals and open screens', () => {
+  const cost = {
+    id: 'prop_abc123',
+    kind: 'log_cost',
+    seasonId: 's1',
+    crop: 'potato',
+    category: 'fertilizer',
+    amount: 900,
+    date: '2026-11-29',
+  };
+  const reminder = { id: 'prop_rem001', kind: 'add_reminder', title: 'সেচ দিন', dueDate: '2026-12-02' };
+  const parse = (extra: Record<string, unknown>) => parseAssistantResponse({ text: 'ok', ...extra })!;
+
+  it('keeps valid proposals and open screens in order', () => {
+    const out = parse({
+      proposals: [cost, reminder],
+      openScreens: [{ screen: 'weather' }, { screen: 'profit', crop: 'potato' }],
+    });
+    expect(out.proposals).toEqual([cost, reminder]);
+    expect(out.openScreens).toEqual([{ screen: 'weather' }, { screen: 'profit', crop: 'potato' }]);
+  });
+
+  it('defaults both lists to [] when missing or not arrays', () => {
+    expect(parse({}).proposals).toEqual([]);
+    expect(parse({ proposals: 'x', openScreens: { screen: 'weather' } })).toMatchObject({ proposals: [], openScreens: [] });
+  });
+
+  it('drops malformed proposals and keeps the good ones', () => {
+    const out = parse({
+      proposals: [
+        null,
+        'x',
+        { ...cost, id: 'a' }, // id too short
+        { ...cost, id: 'bad id!' },
+        { ...cost, category: 'gold' },
+        { ...cost, amount: 0 },
+        { ...cost, amount: 12.5 },
+        { ...cost, amount: 10_000_001 },
+        { ...cost, date: '2026-02-30' },
+        { ...cost, date: 'today' },
+        { ...cost, seasonId: 'a/b' },
+        { ...cost, kind: 'delete_everything' },
+        { ...reminder, title: '   ' },
+        { ...reminder, title: 'x'.repeat(201) },
+        { id: 'prop_fact01', kind: 'remember_fact', text: 'ab', category: 'farm' },
+        { id: 'prop_fact02', kind: 'remember_fact', text: 'My land floods in July', category: 'nope' },
+        cost,
+      ],
+    });
+    expect(out.proposals).toEqual([cost]);
+  });
+
+  it('allows null seasonId and crop, treats a missing seasonId as null, and drops repeated ids', () => {
+    const out = parse({
+      proposals: [
+        { ...cost, seasonId: null, crop: null },
+        { ...cost, id: 'prop_nosea1', seasonId: undefined, crop: undefined },
+        { ...cost },
+        { ...cost, id: 'prop_abc123', amount: 5 },
+      ],
+    });
+    expect(out.proposals.map((p) => p.id)).toEqual(['prop_abc123', 'prop_nosea1']);
+    expect(out.proposals[0]).toMatchObject({ seasonId: null, crop: null });
+    expect(out.proposals[1]).toMatchObject({ seasonId: null, crop: null });
+  });
+
+  it('keeps at most three proposals', () => {
+    const many = Array.from({ length: 6 }, (_, i) => ({ ...cost, id: `prop_many${i}` }));
+    expect(parse({ proposals: many }).proposals.map((p) => p.id)).toEqual(['prop_many0', 'prop_many1', 'prop_many2']);
+  });
+
+  it('strips unknown keys and tidies the text', () => {
+    const out = parse({ proposals: [{ ...reminder, title: '  সেচ\n দিন  ', evil: 'x', crop: 'potato' }] });
+    expect(out.proposals[0]).toEqual({ ...reminder, title: 'সেচ দিন', crop: 'potato' });
+    expect(Object.keys(out.proposals[0])).not.toContain('evil');
+  });
+
+  it('checks sales: ranges, rounding, buyer type left out when unknown', () => {
+    const sale = { id: 'prop_sale01', kind: 'log_sale', seasonId: 's1', crop: 'potato', quantityMon: 10.456, pricePerMon: 1200, buyerType: 'trader', date: '2026-11-28' };
+    const out = parse({
+      proposals: [
+        sale,
+        { ...sale, id: 'prop_sale02', buyerType: 'martian' },
+        { ...sale, id: 'prop_sale03', quantityMon: 0 },
+        { ...sale, id: 'prop_sale04', quantityMon: 100_001 },
+        { ...sale, id: 'prop_sale05', pricePerMon: 100_001 },
+        { ...sale, id: 'prop_sale06', pricePerMon: 0 },
+        { ...sale, id: 'prop_sale07', quantityMon: 'ten' },
+      ],
+    });
+    expect(out.proposals).toHaveLength(2);
+    expect(out.proposals[0]).toMatchObject({ quantityMon: 10.46, buyerType: 'trader' });
+    expect(out.proposals[1]).not.toHaveProperty('buyerType');
+  });
+
+  it('checks sowing dates and facts', () => {
+    const out = parse({
+      proposals: [
+        { id: 'prop_sow001', kind: 'set_sowing_date', seasonId: 's1', crop: null, sowingDate: '2026-11-20' },
+        { id: 'prop_sow002', kind: 'set_sowing_date', seasonId: 's1', crop: null, sowingDate: '20-11-2026' },
+        { id: 'prop_fact03', kind: 'remember_fact', text: 'আমার জমিতে জুলাইয়ে পানি জমে', category: 'farm' },
+      ],
+    });
+    expect(out.proposals.map((p) => p.id)).toEqual(['prop_sow001', 'prop_fact03']);
+  });
+
+  it('keeps every valid open screen shape and drops the rest', () => {
+    const out = parse({
+      openScreens: [
+        { screen: 'teleport' },
+        { screen: 'dose_calculator', product: 'ইউরিয়া', crop: 'potato', extra: 1 },
+        { screen: 'expert_request' },
+        { screen: 'expert_request', seed: { category: 'disease', crop: 'potato', diagnosisSummary: 'Late blight', x: 1 } },
+      ],
+    });
+    expect(out.openScreens).toEqual([
+      { screen: 'dose_calculator', product: 'ইউরিয়া', crop: 'potato' },
+      { screen: 'expert_request', seed: { category: 'disease', crop: 'potato', diagnosisSummary: 'Late blight' } },
+    ]);
+  });
+
+  it('allows at most two open screens and no repeated screen', () => {
+    const out = parse({
+      openScreens: [{ screen: 'weather' }, { screen: 'weather' }, { screen: 'gov_schemes' }, { screen: 'crop_doctor_camera' }],
+    });
+    expect(out.openScreens).toEqual([{ screen: 'weather' }, { screen: 'gov_schemes' }]);
+  });
+
+  it('rejects open screens with bad optional fields', () => {
+    expect(parse({ openScreens: [{ screen: 'profit', crop: 5 }] }).openScreens).toEqual([]);
+    expect(parse({ openScreens: [{ screen: 'dose_calculator', product: 'x'.repeat(500) }] }).openScreens).toEqual([]);
+    expect(parse({ openScreens: [{ screen: 'expert_request', seed: 'x' }] }).openScreens).toEqual([]);
   });
 });
 

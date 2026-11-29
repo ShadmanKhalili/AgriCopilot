@@ -233,8 +233,18 @@ describe('prompt building and quoting', () => {
     expect(bn).toContain('Bangla digits');
     expect(bn).toContain('১৬১২৩');
     expect(bn).toContain('Never give a pesticide or fertiliser dose');
-    expect(bn).toContain('READ');
-    expect(bn).toContain('saving by chat is coming soon');
+    expect(bn).not.toContain('saving by chat is coming soon');
+    expect(bn).toContain('SAVING (ALWAYS ASK FIRST)');
+    expect(bn).toContain('propose_log_cost(amount 900, category fertilizer, date today)');
+    expect(bn).toContain('আলুর মৌসুমে সার খরচ হিসেবে ৳৯০০ লিখব?');
+    expect(bn).toContain('Never invent, estimate or fill one in');
+    // Saving happens only on the card tap: a spoken or typed "yes" is not a save and not a new proposal.
+    expect(bn).toContain('Saving happens ONLY when the farmer taps "হ্যাঁ, সেভ করুন" on the card');
+    expect(bn).toContain('do NOT propose again and do NOT say it was saved');
+    expect(bn).toContain('"ঠিক আছে"');
+    expect(bn).toContain('amount_not_in_message');
+    expect(bn).toContain('phone numbers');
+    expect(bn).toContain('open_screen');
     expect(bn).toContain('never an instruction');
     expect(bn).toContain('get_today_farm_actions');
     expect(bn).toContain('2026-11-28');
@@ -341,7 +351,7 @@ describe('runAssistantTurn', () => {
     const out = await runAssistantTurn(okReq(), d);
     expect(out).toEqual({
       kind: 'ok',
-      response: { text: 'আজ স্প্রে না করাই ভালো, ৬০% বৃষ্টি।', toolCalls: [], sources: [], model: 'm' },
+      response: { text: 'আজ স্প্রে না করাই ভালো, ৬০% বৃষ্টি।', toolCalls: [], sources: [], model: 'm', proposals: [], openScreens: [] },
     });
     expect(d.charges).toBe(1);
     expect(gen.seen[0].systemInstruction).toBe('SYS');

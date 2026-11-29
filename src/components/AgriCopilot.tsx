@@ -5,9 +5,23 @@ import { toPng } from 'html-to-image';
 import { diagnoseCrop, deepDiagnoseCrop, generateSpeech, translateText, summarizeConversation, isAbortError } from '../services/ai';
 import { askAssistant, AssistantError, assistantErrorMessage } from '../services/assistant';
 import { getOrCreateMainThread, appendMessage } from '../services/assistantThreads';
-import { SOURCE_LABELS } from '../constants/assistant';
+import { SOURCE_LABELS, type AssistantProposal, type OpenScreen } from '../constants/assistant';
+import { answerToolCalls, lateFailureMessage, proposalToolCall, resultMessage } from '../services/assistantActions';
 import { buildDiagnosisHeadline, buildDiagnosisSummary, toAssistantHistory } from './cropDoctorSummary';
-import { requestLocation, todayForRequest } from './assistant/assistantView';
+import {
+  cardOutcome,
+  expertSeedFrom,
+  hasAnswerExtras,
+  openScreenTarget,
+  requestLocation,
+  screensForHost,
+  todayForRequest,
+  visibleOpenScreens,
+  visibleProposals,
+  withoutAnswerExtras,
+} from './assistant/assistantView';
+import { AnswerExtras } from './assistant/AnswerExtras';
+import { useProposalFlow, type CardEnd } from './assistant/useProposalFlow';
 import { getTodayReading } from '../hooks/useTodayWeather';
 import { collection, addDoc, doc, updateDoc, query, where, getDocs, limit, orderBy } from 'firebase/firestore';
 import { db } from '../firestore';
@@ -631,6 +645,16 @@ interface ChatMessage {
   role: 'user' | 'model';
   text: string;
   sources?: string[];
+  /** What the assistant offers to save with a yes/no card. On screen only, never stored. */
+  proposals?: AssistantProposal[];
+  /** Screens the assistant offers to open. On screen only. */
+  openScreens?: OpenScreen[];
+}
+
+/** What a card tap hands over: which chat it was (see chatEpochRef) and whose account. */
+interface CardContext {
+  epoch: number;
+  uid: string | null;
 }
 
 interface Props {
@@ -726,7 +750,9 @@ export default function AgriCopilot({
   const [selectedDistrict, setSelectedDistrict] = useState(geoData[0]?.id || '1');
   const [selectedUpazila, setSelectedUpazila] = useState(geoData[0]?.upazilas[0]?.id || '');
   const [locationAccuracy, setLocationAccuracy] = useState<number | undefined>(undefined);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(persistedChatMessages || []);
+  // Cards never come back from the holder above: they live in this component's state
+  // only, next to the record of which ones were answered.
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => (persistedChatMessages || []).map(withoutAnswerExtras));
   // True when the question now in the box was spoken, not typed.
   const questionWasSpokenRef = useRef(false);
   const [currentChatMessage, setCurrentChatMessage] = useState('');
@@ -847,6 +873,15 @@ export default function AgriCopilot({
   const { user, userRole } = useAuth();
   const { canUse, incrementUsage, tier, currentUsage, limit } = useUsageTracking();
   const t = translations[lang];
+
+  // Cards under a follow-up answer that ask before saving something (Phase 10).
+  // The epoch moves on whenever the follow-up chat is emptied, so a card answered
+  // after that does not add a line to a chat it no longer belongs to.
+  const chatEpochRef = useRef(0);
+  const assistantUid = (user ?? auth.currentUser)?.uid ?? null;
+  const assistantUidRef = useRef(assistantUid);
+  assistantUidRef.current = assistantUid;
+  const proposalCards = useProposalFlow<CardContext>(assistantUid, (end: CardEnd<CardContext>) => onFollowUpCardEnd(end));
   // Capital letters and wide spacing suit English labels only; Bangla letters read worse with them.
   const caps = (cls: string) => (lang === 'bn' ? '' : cls);
 
@@ -873,9 +908,27 @@ export default function AgriCopilot({
     if (setPersistedDeepDiagnosis) setPersistedDeepDiagnosis(deepDiagnosis);
   }, [deepDiagnosis, setPersistedDeepDiagnosis]);
 
+  // The holder above keeps the messages when this screen is left. The cards (and
+  // which of them were answered) stay here, so a screen shown again has none.
   useEffect(() => {
-    if (setPersistedChatMessages) setPersistedChatMessages(chatMessages);
+    if (setPersistedChatMessages) setPersistedChatMessages(chatMessages.map(withoutAnswerExtras));
   }, [chatMessages, setPersistedChatMessages]);
+
+  // The follow-up chat was emptied: cards that were on it belong to a chat that is gone.
+  useEffect(() => {
+    if (chatMessages.length === 0) chatEpochRef.current += 1;
+  }, [chatMessages.length]);
+
+  // Another farmer signed in (or this one signed out): the cards on screen were
+  // offered to the earlier account. Drop them, and let a card answered after this
+  // point write nothing into the chat (its epoch is out of date).
+  const lastAssistantUidRef = useRef(assistantUid);
+  useEffect(() => {
+    if (lastAssistantUidRef.current === assistantUid) return;
+    lastAssistantUidRef.current = assistantUid;
+    chatEpochRef.current += 1;
+    setChatMessages(prev => (prev.some(m => m.proposals || m.openScreens) ? prev.map(withoutAnswerExtras) : prev));
+  }, [assistantUid]);
 
   useEffect(() => {
     if (setPersistedAudioUrl) setPersistedAudioUrl(audioUrl);
@@ -1155,7 +1208,7 @@ export default function AgriCopilot({
     // Set on the first turn: a short line saying what the follow-ups are about,
     // saved before them so the Ask tab's history has the context.
     diagnosisLine?: string,
-  ) => {
+  ) => queueFollowUpSave(async () => {
     const uid = (user ?? auth.currentUser)?.uid;
     if (!uid) return;
     try {
@@ -1173,6 +1226,58 @@ export default function AgriCopilot({
     } catch (error) {
       console.warn('Follow-up chat could not be saved to the assistant thread:', error);
     }
+  });
+
+  // Saves to the shared thread go one after another, so the line about a card
+  // (saved / not saved) never lands before the answer it sits under.
+  const followUpSavesRef = useRef<Promise<unknown>>(Promise.resolve());
+  function queueFollowUpSave(job: () => Promise<void>): Promise<void> {
+    const next = followUpSavesRef.current.then(job, job);
+    followUpSavesRef.current = next;
+    return next;
+  }
+
+  // A card under a follow-up answer ended (saved, "no", or failed): say so in the
+  // chat and in the shared thread. The farmer's data was saved by the card
+  // itself; this is only the record of it.
+  const onFollowUpCardEnd = (end: CardEnd<CardContext>) => {
+    // The answer belongs to the farmer who tapped: nothing is said to another account.
+    if (end.ctx.uid !== assistantUidRef.current) return;
+    // A save kept on the phone was refused in the end: tell the farmer (the card goes back to a failure too).
+    if (end.late) toast.error(lateFailureMessage(end.proposal, lang));
+    if (!end.record) return;
+    const outcome = cardOutcome(end.state);
+    if (!outcome) return;
+    const queued = end.state.status === 'saved' && end.state.queued === true;
+    const text = end.late ? lateFailureMessage(end.proposal, lang) : resultMessage(end.proposal, outcome, lang, queued);
+    const toolCall = proposalToolCall(end.proposal, outcome, queued);
+    if (isMountedRef.current && end.ctx.epoch === chatEpochRef.current) {
+      setChatMessages(prev => [...prev, { role: 'model', text }]);
+      setTimeout(() => {
+        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }, 100);
+    }
+    void queueFollowUpSave(async () => {
+      const uid = (user ?? auth.currentUser)?.uid;
+      if (!uid || uid !== end.ctx.uid) return;
+      try {
+        const threadId = await getOrCreateMainThread(uid, lang);
+        await appendMessage(uid, threadId, { role: 'assistant', text: text.slice(0, 4000), channel: 'text', toolCalls: [toolCall] });
+      } catch (error) {
+        console.warn('The result of a card could not be saved to the assistant thread:', error);
+      }
+    });
+  };
+
+  // Buttons under a follow-up answer. The crop doctor is already the camera and
+  // the dose calculator, so those two are not offered here (see screensForHost).
+  const openFollowUpScreen = (screen: OpenScreen) => {
+    if (screen.screen === 'expert_request' && onRequestExpert) {
+      onRequestExpert(expertSeedFrom(screen.seed));
+      return;
+    }
+    const target = openScreenTarget(screen);
+    onNavigateTab?.(target.tab, target.payload);
   };
 
   /**
@@ -1210,8 +1315,19 @@ export default function AgriCopilot({
       }, controller.signal);
       if (!isMountedRef.current) return false;
       const text = (response.text || '').trim();
-      setChatMessages(prev => [...prev, { role: 'model', text, sources: response.sources }]);
-      void saveFollowUpTurn(message, { text: text || '…', toolCalls: response.toolCalls }, isFirstTurn ? 'photo' : channel, diagnosisLine);
+      const proposals = visibleProposals(response.proposals);
+      const openScreens = screensForHost(visibleOpenScreens(response.openScreens), 'crop_doctor');
+      setChatMessages(prev => [
+        ...prev,
+        {
+          role: 'model',
+          text,
+          sources: response.sources,
+          ...(proposals.length > 0 ? { proposals } : {}),
+          ...(openScreens.length > 0 ? { openScreens } : {}),
+        },
+      ]);
+      void saveFollowUpTurn(message, { text: text || '…', toolCalls: answerToolCalls(response.toolCalls) }, isFirstTurn ? 'photo' : channel, diagnosisLine);
       return true;
     } catch (error) {
       if (isAbortError(error)) {
@@ -3168,8 +3284,8 @@ export default function AgriCopilot({
                                   )}
 
                                   {!chatSummary && chatMessages.map((msg, idx) => (
-                                    <motion.div 
-                                      key={idx} 
+                                    <React.Fragment key={idx}>
+                                    <motion.div
                                       initial={{ opacity: 0, y: 10, scale: 0.95 }}
                                       animate={{ opacity: 1, y: 0, scale: 1 }}
                                       className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
@@ -3208,6 +3324,19 @@ export default function AgriCopilot({
                                         )}
                                       </div>
                                     </motion.div>
+                                    {/* Cards that ask before saving, and buttons that open a screen (Phase 10). */}
+                                    {msg.role !== 'user' && hasAnswerExtras(msg) && (
+                                      <AnswerExtras
+                                        uid={assistantUid}
+                                        proposals={msg.proposals ?? []}
+                                        openScreens={msg.openScreens ?? []}
+                                        lang={lang}
+                                        stateOf={proposalCards.stateOf}
+                                        onAnswer={(proposal, yes) => void proposalCards.answer(proposal, yes, { epoch: chatEpochRef.current, uid: assistantUid })}
+                                        onOpenScreen={openFollowUpScreen}
+                                      />
+                                    )}
+                                    </React.Fragment>
                                   ))}
                                   {isChatLoading && (
                                     <motion.div 

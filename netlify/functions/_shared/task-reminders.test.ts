@@ -30,6 +30,11 @@ describe('taskReminderQuery', () => {
     expect(filters).toContainEqual(['dueDate', 'LESS_THAN_OR_EQUAL', '2026-11-28']);
     expect(q.limit).toBe(100);
   });
+
+  it('does not filter on the task kind, so assistant reminders are pushed like follow-ups', () => {
+    const fields = taskReminderQuery('2026-11-28', 100).where.compositeFilter.filters.map((f) => f.fieldFilter.field.fieldPath);
+    expect(fields).not.toContain('kind');
+  });
 });
 
 describe('countTasksByOwner', () => {
@@ -53,6 +58,16 @@ describe('countTasksByOwner', () => {
       '2026-11-28'
     );
     expect(owners.size).toBe(0);
+  });
+
+  it('counts a task of kind "reminder" like any other task', () => {
+    const reminder = {
+      document: {
+        name: 'projects/p/databases/d/documents/users/u1/tasks/r1',
+        fields: { dueDate: { stringValue: '2026-11-28' }, kind: { stringValue: 'reminder' } },
+      },
+    };
+    expect(countTasksByOwner([reminder, row('u1', 'a', '2026-11-27')], '2026-11-28').get('u1')).toEqual({ due: 1, overdue: 1 });
   });
 
   it('returns nothing for a non-array answer', () => {

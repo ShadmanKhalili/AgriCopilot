@@ -6,7 +6,7 @@
  * be tested without initialising Firestore; they are re-exported here.
  */
 
-import { addDoc, collection, doc, getDocs, limit, query, updateDoc, where } from 'firebase/firestore';
+import { addDoc, collection, doc, getDocs, limit, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import { db } from '../firestore';
 import {
   addDaysToDateString,
@@ -18,7 +18,8 @@ export { addDaysToDateString, dhakaDateString, isTaskDue } from '../utils/farmTa
 
 export interface FarmTaskDoc {
   uid: string;
-  kind: 'follow_up';
+  /** 'follow_up' is the crop-doctor "check again"; 'reminder' is a task the farmer asked the assistant for. */
+  kind: 'follow_up' | 'reminder';
   title: string;
   dueDate: string;
   status: 'open' | 'done';
@@ -54,6 +55,34 @@ export async function addFollowUpTask(
   if (input.crop) data.crop = input.crop.slice(0, 128);
   const ref = await addDoc(tasksCol(uid), data);
   return ref.id;
+}
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * A reminder the farmer asked the assistant to set (kind 'reminder'): its own
+ * title, due on a given Dhaka day. The id is made here so the caller can wait on
+ * `saved`; with the offline cache that promise stays pending without signal.
+ * Throws when the title is empty or the date is not YYYY-MM-DD.
+ */
+export function addReminderTask(
+  uid: string,
+  input: { title: string; dueDate: string; crop?: string },
+): { id: string; saved: Promise<void> } {
+  const title = input.title.trim().slice(0, 200);
+  if (!title) throw new Error('Task title is required');
+  if (!DAY_RE.test(input.dueDate)) throw new Error('Task due date must be YYYY-MM-DD');
+  const data: FarmTaskDoc = {
+    uid,
+    kind: 'reminder',
+    title,
+    dueDate: input.dueDate,
+    status: 'open',
+    createdAt: new Date().toISOString(),
+  };
+  if (input.crop?.trim()) data.crop = input.crop.trim().slice(0, 128);
+  const ref = doc(tasksCol(uid));
+  return { id: ref.id, saved: setDoc(ref, data) };
 }
 
 export async function listOpenTasks(uid: string): Promise<FarmTask[]> {

@@ -29,6 +29,7 @@ import { dhakaDay, formatFarmerContext, loadFarmerFacts } from './_shared/farmer
 import {
   ASSISTANT_MODEL,
   buildSystemInstruction,
+  farmerTextsOf,
   messageTopics,
   runAssistantTurn,
   validateAssistantRequest,
@@ -48,8 +49,14 @@ import {
 import { handler as weatherHandler } from './weathernext-3.ts';
 
 /**
- * Phase 9: POST /api/assistant — the farm assistant, talk and read only.
- * Contract: docs/PHASE9_ASSISTANT_SPEC.md. Pure logic: _shared/assistant-core.ts.
+ * Phase 9: POST /api/assistant — the farm assistant: talk, read and (Phase 10)
+ * PROPOSE. Contracts: docs/PHASE9_ASSISTANT_SPEC.md, docs/PHASE10_ACTIONS_SPEC.md.
+ * Pure logic: _shared/assistant-core.ts; proposals: _shared/assistant-actions.ts.
+ *
+ * This function never writes farmer data. The write tools only return
+ * `proposals` (yes/no cards) and `openScreens` (buttons); the app saves a
+ * proposal through its own services, under the Firestore rules, after the
+ * farmer taps "হ্যাঁ". The only Firestore calls made for the tools are GETs.
  *
  * Same doors as the AI proxy: a Firebase ID token, App Check, a per-IP
  * ceiling, the daily allowance (one `text` unit per turn however many tool
@@ -314,6 +321,7 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
     facts,
     location: req.location,
     reading: req.today,
+    farmerTexts: farmerTextsOf(req),
     deps: {
       fetchWeatherFeed: (lat, lon) => feedFor(`${lat},${lon}`),
       getBulletin: () => bulletinOnce('dam'),

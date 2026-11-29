@@ -161,6 +161,22 @@ describe('netlify/functions surface', () => {
     // Helpers live in _shared/, never next to the functions.
     expect(topLevelFiles).not.toContain('assistant-core.ts');
     expect(topLevelFiles).not.toContain('assistant-tools.ts');
+    expect(topLevelFiles).not.toContain('assistant-actions.ts');
+  });
+
+  it('keeps the assistant tools read-only on Firestore (Phase 10 proposals are saved by the app, not the server)', () => {
+    const shared = path.join(FUNCTIONS_DIR, '_shared');
+    for (const file of ['assistant-tools.ts', 'assistant-actions.ts', 'assistant-core.ts']) {
+      const source = readFileSync(path.join(shared, file), 'utf8');
+      expect(source, `${file} must not send a write method`).not.toMatch(/method:\s*['"](POST|PATCH|PUT|DELETE)['"]/i);
+      expect(source, `${file} must not commit or batch-write`).not.toMatch(/:commit\b|:batchWrite\b|toFirestoreValue|toFirestoreFields|toFirestoreDocument/);
+    }
+    const actions = readFileSync(path.join(shared, 'assistant-actions.ts'), 'utf8');
+    expect(actions).not.toMatch(/adminFetch/);
+    const source = readFileSync(path.join(FUNCTIONS_DIR, 'assistant.ts'), 'utf8');
+    expect(source).not.toMatch(/method:\s*['"](PATCH|PUT|DELETE)['"]/i);
+    // The amount guard: the farmer's own words (new message + last 2 user turns) reach the proposal tools.
+    expect(source).toContain('farmerTexts: farmerTextsOf(req)');
   });
 
   it('mirrors /api/assistant in the dev server with the same handler', () => {

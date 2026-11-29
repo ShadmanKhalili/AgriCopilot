@@ -34,7 +34,7 @@ const chipClass = (source: AssistantSource): string =>
     : 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200';
 
 /** The assistant's answer: left side, white, with Listen and the sources it used. */
-function AssistantBubble({ item, lang }: { item: ChatItem; lang: ViewLang }) {
+function AssistantBubble({ item, lang, extras }: { item: ChatItem; lang: ViewLang; extras?: React.ReactNode }) {
   const bn = lang === 'bn';
   const sources = sourcesForItem(item);
   return (
@@ -55,6 +55,7 @@ function AssistantBubble({ item, lang }: { item: ChatItem; lang: ViewLang }) {
           </ul>
         )}
       </div>
+      {extras}
       {!item.saved && (
         <p className="text-sm text-amber-800 dark:text-amber-300 leading-snug">
           {bn
@@ -66,8 +67,12 @@ function AssistantBubble({ item, lang }: { item: ChatItem; lang: ViewLang }) {
   );
 }
 
-export function MessageBubble({ item, lang }: { item: ChatItem; lang: ViewLang }) {
-  return item.role === 'user' ? <UserBubble item={item} lang={lang} /> : <AssistantBubble item={item} lang={lang} />;
+/**
+ * One message. `extras` is what sits under an assistant answer: the cards that
+ * ask before saving and the buttons that open a screen (see AnswerExtras).
+ */
+export function MessageBubble({ item, lang, extras }: { item: ChatItem; lang: ViewLang; extras?: React.ReactNode }) {
+  return item.role === 'user' ? <UserBubble item={item} lang={lang} /> : <AssistantBubble item={item} lang={lang} extras={extras} />;
 }
 
 /** Shown while the answer is on its way. */

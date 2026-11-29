@@ -16,7 +16,11 @@
  *   get_open_tasks          loadFarmerFacts (open tasks)
  *   lookup_disease          src/data/diseaseKb.ts
  *
- * There are no write tools in Phase 9.
+ * Phase 10 adds the write and open tools from assistant-actions.ts
+ * (propose_* and open_screen). They never write: they only return proposals
+ * the farmer must confirm in the app. The whole runner makes no Firestore
+ * write; its only Firestore calls are GET lists of the caller's own seasons
+ * and their costs / sales.
  */
 
 import type { AssistantLang, TodayReading, ToolDeclaration, ToolResult, ToolRunner } from './assistant-core.ts';
@@ -40,6 +44,13 @@ import { MAIN_CROPS } from '../../../src/data/mainCrops.ts';
 import { CROP_KNOWLEDGE } from '../../../src/data/diseaseKb.ts';
 import { EXPENSE_CATEGORY_LABELS } from '../../../src/utils/seasonMath.ts';
 import { signalsSpeech, todaySignals } from '../../../src/utils/todaySignals.ts';
+import {
+  ACTION_DECLARATIONS,
+  createActionCollector,
+  createActionExecutors,
+  randomProposalId,
+  type SeasonDoc,
+} from './assistant-actions.ts';
 
 export interface AssistantToolDeps {
   /** The /api/weathernext-3 payload for a point. Throws when the feed is unavailable. */
@@ -49,6 +60,8 @@ export interface AssistantToolDeps {
   /** Firestore REST as the service account (only for a named crop's season in get_my_money). */
   adminFetch: (path: string, init?: RequestInit) => Promise<Response>;
   now?: () => Date;
+  /** Proposal ids (default: random, [A-Za-z0-9_-]). */
+  randomId?: () => string;
 }
 
 export interface AssistantToolContext {
@@ -60,6 +73,11 @@ export interface AssistantToolContext {
   location: { lat: number; lon: number } | null;
   /** The client's checked, recent weather reading (request `today`); null to use the feed. */
   reading?: TodayReading | null;
+  /**
+   * What the farmer said: the new message and their last 2 earlier messages (`farmerTextsOf`). A cost, sale or
+   * date proposal whose numbers are not in here is refused. Empty (the default) refuses them all.
+   */
+  farmerTexts?: string[];
   deps: AssistantToolDeps;
 }
 
@@ -69,7 +87,7 @@ export interface AssistantToolContext {
 
 // Tools without arguments have no `parameters` at all: an empty OBJECT schema
 // is rejected by some Gemini versions.
-export const TOOL_DECLARATIONS: ToolDeclaration[] = [
+export const READ_TOOL_DECLARATIONS: ToolDeclaration[] = [
   {
     name: 'get_today_farm_actions',
     description:
@@ -131,6 +149,9 @@ export const TOOL_DECLARATIONS: ToolDeclaration[] = [
     },
   },
 ];
+
+/** Read tools first, then the Phase 10 write (propose_*) and open tools. */
+export const TOOL_DECLARATIONS: ToolDeclaration[] = [...READ_TOOL_DECLARATIONS, ...ACTION_DECLARATIONS];
 
 export const TOOL_NAMES = TOOL_DECLARATIONS.map((d) => d.name);
 
@@ -216,11 +237,11 @@ export const canonicalCrop = (raw: unknown): string => {
   if (CROP_ALIASES[s]) return CROP_ALIASES[s];
   const main = MAIN_CROPS.find((c) => c.id === s || c.en.toLowerCase() === s || c.bn.normalize('NFC') === s);
   if (main) return main.id;
-  if (s.startsWith('paddy') || s.endsWith(' rice') || s.includes('ধান')) return 'paddy';
+  if (/\bpaddy\b/.test(s) || s.endsWith(' rice') || s.includes('ধান')) return 'paddy';
   return calendarKeyFor(s) ?? s.replace(/\s+/g, '_');
 };
 
-const cropNames = (key: string): { en: string | null; bn: string | null } => {
+export const cropNames = (key: string): { en: string | null; bn: string | null } => {
   const main = MAIN_CROPS.find((c) => c.id === key);
   return { en: main?.en ?? cropDisplayName(key), bn: main?.bn ?? null };
 };
@@ -271,12 +292,9 @@ const feedProvider = (feed: any): string | null => {
 // Money for a named crop
 // ---------------------------------------------------------------------------
 
-interface SeasonDoc {
-  id: string;
-  data: Record<string, unknown>;
-}
-
 const LINES_PAGE = 300;
+/** Same as the client's `SEASON_LIMIT` (listSeasons). No orderBy: it would drop seasons without `updatedAt`. */
+const SEASONS_PAGE = 100;
 
 const listDocs = async (
   call: AssistantToolDeps['adminFetch'],
@@ -466,7 +484,33 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
   };
   const where = () => (location ? { lat: location.lat, lon: location.lon, from: location.from } : null);
 
+  // One GET of this uid's seasons per turn, shared by get_my_money and the proposal tools.
+  let seasonsPromise: Promise<SeasonDoc[]> | null = null;
+  const listSeasons = (signal: AbortSignal): Promise<SeasonDoc[]> => {
+    if (!seasonsPromise) {
+      seasonsPromise = listDocs(deps.adminFetch, `/documents/users/${encodeURIComponent(uid)}/seasons`, SEASONS_PAGE, signal).then(
+        (r) => r.docs
+      );
+      seasonsPromise.catch(() => {
+        seasonsPromise = null;
+      });
+    }
+    return seasonsPromise;
+  };
+
+  const collector = createActionCollector(deps.randomId ?? randomProposalId);
+  const actionExecutors = createActionExecutors({
+    lang: ctx.lang,
+    today: facts.today ?? dhakaDay(now()),
+    farmerTexts: ctx.farmerTexts ?? [],
+    listSeasons,
+    canonicalCrop,
+    cropNames,
+    collector,
+  });
+
   const executors: Record<string, (args: Record<string, unknown>, signal: AbortSignal) => Promise<ToolResult>> = {
+    ...actionExecutors,
     async get_today_farm_actions(_args, signal) {
       if (reading) {
         // The client's own reading: the same rules as Home, no fetch.
@@ -577,7 +621,7 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
       }
 
       // A different crop: an open (not harvested) season of it first, then the newest.
-      const { docs } = await listDocs(deps.adminFetch, `/documents/users/${encodeURIComponent(uid)}/seasons`, 50, signal);
+      const docs = await listSeasons(signal);
       const matches = docs.filter((d) => canonicalCrop(d.data.crop) === wanted);
       const stamp = (d: SeasonDoc) => String(d.data.updatedAt ?? d.data.createdAt ?? d.data.sowingDate ?? '');
       const closed = (d: SeasonDoc) => (d.data.stage === 'harvested' ? 1 : 0);
@@ -714,10 +758,11 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
   return {
     declarations: TOOL_DECLARATIONS,
     run: async (name, args, signal) => {
-      const exec = executors[name];
+      const exec = Object.prototype.hasOwnProperty.call(executors, name) ? executors[name] : undefined;
       if (!exec) throw new Error('unknown_tool');
       return exec(args ?? {}, signal);
     },
+    actions: () => collector.collected(),
   };
 };
 

@@ -14,6 +14,7 @@ import Tooltip from './Tooltip';
 import LegalModal from './LegalModal';
 import FarmerDossier from './FarmerDossier';
 import NotificationSettings from './NotificationSettings';
+import AssistantMemoryCard from './profile/AssistantMemoryCard';
 import { DataStatusCard } from './DataStatusCard';
 import { auth, needsEmailVerification, resendVerificationEmail } from '../firebase';
 
@@ -244,6 +245,8 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
       <LegalModal isOpen={isLegalOpen} onClose={() => setIsLegalOpen(false)} lang={lang} />
 
       <NotificationSettings lang={lang} />
+
+      <AssistantMemoryCard lang={lang} active={active} />
 
       {viewMode === 'dossier' ? (
         <FarmerDossier lang={lang} onNavigateToTab={onNavigateToTab} active={active} />
