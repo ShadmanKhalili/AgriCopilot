@@ -1310,5 +1310,20 @@ service cloud.firestore {
         allow delete: if isOwner(userId);
       }
     }
+
+    // ---- Daily briefing (Phase 11) ----------------------------------------
+    // One briefing per farmer per Dhaka day ('YYYY-MM-DD'), written only by
+    // the server (service account, briefing-daily.ts). The farmer may read
+    // their own; nobody writes from the app.
+    match /users/{userId}/briefings/{day} {
+      allow get, list: if isOwner(userId);
+      allow create, update, delete: if false;
+    }
+
+    // How many AI-worded briefings were made on a day (the BRIEFING_AI_DAILY_MAX
+    // cap). Server only; never readable or writable by clients.
+    match /briefing_usage/{date} {
+      allow read, write: if false;
+    }
   }
 }

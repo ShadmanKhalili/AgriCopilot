@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Loader2, Mic, Send } from 'lucide-react';
+import { Camera, Loader2, Mic, Send, Video } from 'lucide-react';
 import { canListen, startListening, stopSpeaking } from '../../utils/speech';
 import { QUESTION_MAX, cleanQuestion } from './assistantView';
 
@@ -12,6 +12,10 @@ interface AskBarProps {
   /** The small version for Home: a wide mic button above the text box. */
   compact?: boolean;
   placeholder?: string;
+  /** When given, a "Camera" button is shown (Home: opens the crop doctor). */
+  onCamera?: () => void;
+  /** When given, a "Live video" button is shown (Home: opens live crop health). */
+  onLive?: () => void;
 }
 
 type Phase = 'idle' | 'listening' | 'finishing';
@@ -54,7 +58,7 @@ const micErrorText = (code: string, bn: boolean): string | null => {
  * interim results, see utils/speech.ts) so the farmer can see they are understood.
  * The finished sentence is sent as the farmer's message.
  */
-export function AskBar({ lang, onAsk, disabled = false, compact = false, placeholder }: AskBarProps) {
+export function AskBar({ lang, onAsk, disabled = false, compact = false, placeholder, onCamera, onLive }: AskBarProps) {
   const bn = lang === 'bn';
   const inputId = useId();
   const [text, setText] = useState('');
@@ -324,6 +328,27 @@ export function AskBar({ lang, onAsk, disabled = false, compact = false, placeho
     </button>
   ) : null;
 
+  // Two big buttons beside each other, only when the caller gave a handler (Home does; the assistant screen does not).
+  const mediaButtonClass =
+    'inline-flex items-center justify-center gap-2 min-h-[56px] min-w-0 rounded-2xl border-2 border-emerald-700 text-emerald-800 dark:text-emerald-300 bg-white dark:bg-[#0c1c13] text-base font-bold active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400/60';
+  const mediaButtons =
+    onCamera || onLive ? (
+      <div className={`grid gap-2 ${onCamera && onLive ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        {onCamera && (
+          <button type="button" onClick={onCamera} className={mediaButtonClass}>
+            <Camera className="w-6 h-6 shrink-0" aria-hidden="true" />
+            <span>{bn ? 'ক্যামেরা' : 'Camera'}</span>
+          </button>
+        )}
+        {onLive && (
+          <button type="button" onClick={onLive} className={mediaButtonClass}>
+            <Video className="w-6 h-6 shrink-0" aria-hidden="true" />
+            <span>{bn ? 'লাইভ ভিডিও' : 'Live video'}</span>
+          </button>
+        )}
+      </div>
+    ) : null;
+
   const status = (
     <p
       role="status"
@@ -365,6 +390,7 @@ export function AskBar({ lang, onAsk, disabled = false, compact = false, placeho
     return (
       <div className="w-full space-y-2">
         {micButton}
+        {mediaButtons}
         {status}
         {heardNow}
         {textForm}
@@ -380,6 +406,7 @@ export function AskBar({ lang, onAsk, disabled = false, compact = false, placeho
         {micButton}
         {textForm}
       </div>
+      {mediaButtons}
       {!micAvailable && (
         <p className="text-sm text-stone-600 dark:text-stone-400">
           {bn ? 'এই ব্রাউজারে মুখে বলা যায় না। লিখে জিজ্ঞাসা করুন।' : 'Voice input is not available in this browser. Please type your question.'}

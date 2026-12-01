@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACTION_REASONS,
+  dayConditionsFromFeed,
   FARM_THRESHOLDS,
   farmActions,
   farmActionsFromFeed,
@@ -324,5 +325,54 @@ describe('isSafeSprayHour', () => {
   it('is not safe when too cold', () => {
     expect(isSafeSprayHour({ temp: 11.9, windSpeed: 3, rainChance: 0 })).toBe(false);
     expect(isSafeSprayHour({ temp: 12, windSpeed: 3, rainChance: 0 })).toBe(true);
+  });
+});
+
+describe('dayConditionsFromFeed', () => {
+  const dawn = {
+    current: { time: '2026-12-01T05:30', temperature_2m: 18, relative_humidity_2m: 90, wind_speed_10m: 4 },
+    hourly: { time: ['2026-12-01T05:00', '2026-12-01T06:00'], precipitation_probability: [0, 5] },
+    daily: {
+      time: ['2026-12-01', '2026-12-02'],
+      precipitation_probability_max: [5, 60],
+      temperature_2m_max: [35, 20],
+      wind_speed_10m_max: [16, 40],
+    },
+  };
+
+  it("takes today's maximum temperature and wind over a cooler, calmer dawn reading", () => {
+    const c = dayConditionsFromFeed(dawn)!;
+    expect(c).toMatchObject({ temp: 35, windSpeed: 16, humidity: 90 });
+    // Rain and soil are as todayConditionsFromFeed reads them.
+    const now = todayConditionsFromFeed(dawn)!;
+    expect(c.rainChanceToday).toBe(now.rainChanceToday);
+    expect(c.rainChanceNext12h).toBe(now.rainChanceNext12h);
+    expect(sprayAction({ temp: c.temp, windSpeed: c.windSpeed, rainChance: c.rainChanceToday })).toMatchObject({
+      status: 'wait',
+      reason: 'wind_breezy',
+    });
+  });
+
+  it('never lowers a reading: a current value above the daily maximum is kept', () => {
+    const hot = { ...dawn, current: { ...dawn.current, temperature_2m: 37, wind_speed_10m: 22 } };
+    expect(dayConditionsFromFeed(hot)).toMatchObject({ temp: 37, windSpeed: 22 });
+  });
+
+  it("uses the row for the feed's own date, the current reading when there is none, and a missing current wind takes the maximum", () => {
+    const shifted = { ...dawn, daily: { ...dawn.daily, time: ['2026-11-30', '2026-12-01'] } };
+    expect(dayConditionsFromFeed(shifted)).toMatchObject({ temp: 20, windSpeed: 40 });
+    const elsewhere = { ...dawn, daily: { ...dawn.daily, time: ['2026-12-05'] } };
+    expect(dayConditionsFromFeed(elsewhere)).toMatchObject({ temp: 18, windSpeed: 4 });
+    const noWind = { ...dawn, current: { time: '2026-12-01T05:30', temperature_2m: 18 } };
+    expect(dayConditionsFromFeed(noWind)?.windSpeed).toBe(16);
+    expect(dayConditionsFromFeed({})).toBeNull();
+  });
+
+  it('leaves todayConditionsFromFeed and the week unchanged', () => {
+    expect(todayConditionsFromFeed(dawn)).toMatchObject({ temp: 18, windSpeed: 4 });
+    expect(weekActionsFromFeed(dawn)[0].actions).toEqual(farmActions({
+      temp: 18, windSpeed: 4, rainChance: todayConditionsFromFeed(dawn)!.rainChanceToday,
+      rainChanceSoon: todayConditionsFromFeed(dawn)!.rainChanceNext12h, humidity: 90,
+    }));
   });
 });

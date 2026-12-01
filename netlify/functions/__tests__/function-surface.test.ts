@@ -185,6 +185,47 @@ describe('netlify/functions surface', () => {
     expect(server).toMatch(/app\.post\("\/api\/assistant",[^\n]*callFetchHandler\(assistantHandler/);
   });
 
+  it('keeps the briefing endpoint authenticated, App-Check-gated, rate-limited, on a custom path and AI-free', () => {
+    const source = readFileSync(path.join(FUNCTIONS_DIR, 'briefing.ts'), 'utf8');
+    expect(source).toContain("path: '/api/briefing'");
+    expect(source).toMatch(/rateLimit:\s*\{/);
+    expect(source).not.toMatch(/Access-Control-Allow-Origin/i);
+    const authAt = source.indexOf('authenticate(request)');
+    const appCheckAt = source.indexOf('verifyAppCheck(request)');
+    const bodyAt = source.indexOf('request.text()');
+    expect(authAt).toBeGreaterThan(-1);
+    expect(appCheckAt).toBeGreaterThan(authAt);
+    expect(bodyAt).toBeGreaterThan(appCheckAt);
+    expect(source).toContain('validateBriefingRequest(raw');
+    // The `today` reading is checked exactly like /api/assistant's.
+    expect(readFileSync(path.join(FUNCTIONS_DIR, '_shared', 'briefing-job.ts'), 'utf8')).toContain('validateTodayReading(body.today, nowMs)');
+    // Never an AI call and never the farmer's AI allowance.
+    expect(source).not.toMatch(/@google\/genai|GEMINI_API_KEY|recordAiUsage|chargeGlobalAiCall|countAiUsageToday/);
+    expect(source).not.toMatch(/method:\s*['"](POST|PATCH|PUT|DELETE)['"]/i);
+    expect(topLevelFiles).not.toContain('briefing-job.ts');
+    expect(topLevelFiles).not.toContain('briefing-model.ts');
+    expect(topLevelFiles).not.toContain('farm-feeds.ts');
+  });
+
+  it('runs the daily briefing on its schedule, only when push is configured, never charging the farmer', () => {
+    const source = readFileSync(path.join(FUNCTIONS_DIR, 'briefing-daily.ts'), 'utf8');
+    // Six passes, 05:30 to 05:55 in Dhaka.
+    expect(source).toContain("schedule: '30-59/5 23 * * *'");
+    expect(source).not.toMatch(/\bpath:\s*'/);
+    expect(source).toContain('pushConfigured()');
+    expect(source).not.toMatch(/recordAiUsage|countAiUsageToday/);
+    expect(source).toMatch(/export\s+default\b/);
+  });
+
+  it('mirrors /api/briefing in the dev server with the same handler', () => {
+    const server = readFileSync(path.join(REPO_ROOT, 'server.ts'), 'utf8');
+    expect(server).toContain('import briefingHandler from "./netlify/functions/briefing.ts"');
+    expect(server).toMatch(/app\.post\("\/api\/briefing",[^\n]*callFetchHandler\(briefingHandler/);
+    // With its own per-IP limiter, like the other API routes there.
+    expect(server).toMatch(/const briefingLimiter = rateLimit\(/);
+    expect(server).toMatch(/app\.post\("\/api\/briefing", briefingLimiter,/);
+  });
+
   it.each(subDirs)('subdirectory %s is not treated as a function', (dir) => {
     const inner = readdirSync(path.join(FUNCTIONS_DIR, dir));
     const offending = inner.filter((f) => {

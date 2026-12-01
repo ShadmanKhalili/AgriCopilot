@@ -283,7 +283,7 @@ const weatherView = (c: TodayConditions) => ({
   soilMoisture: numOrNull(c.soilMoisture),
 });
 
-const feedProvider = (feed: any): string | null => {
+export const feedProvider = (feed: any): string | null => {
   const p = feed?.provider ?? feed?.dataSource?.name ?? null;
   return typeof p === 'string' ? p.slice(0, 60) : null;
 };

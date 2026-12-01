@@ -17,6 +17,7 @@
 
 import { adminFetch, fromFirestoreDocument, serviceAccountConfigured } from './service-account.ts';
 import { buildPushRequest, readVapidKeys, type VapidKeys } from './web-push-crypto.ts';
+import type { Briefing } from './briefing-model.ts';
 
 export interface PushMessage {
   titleBn: string;
@@ -27,7 +28,51 @@ export interface PushMessage {
   url: string;
   /** Notifications with the same tag replace each other on the phone. */
   tag?: string;
+  /**
+   * The morning briefing, per language (Phase 11). Each phone gets the one in
+   * its own language, which the service worker keeps for offline Home. Left
+   * out of a payload that would grow past `MAX_PAYLOAD_BYTES`.
+   */
+  briefing?: { bn?: Briefing; en?: Briefing };
+  /**
+   * The uid the briefing belongs to. Sent next to `briefing` so the service
+   * worker files it under that account only ('/__briefing/u/<uid>'): on a
+   * shared phone, one account never sees another's briefing. A briefing
+   * without an owner is not attached at all (the phone could not file it).
+   */
+  briefingOwner?: string;
 }
+
+/**
+ * Largest payload sent with a briefing attached. The Web Push limit is about
+ * 4 KB after encryption overhead; this keeps a margin.
+ */
+export const MAX_PAYLOAD_BYTES = 3000;
+
+const byteLength = (text: string): number => new TextEncoder().encode(text).length;
+
+/**
+ * The JSON a phone receives: title, body, url and tag in the phone's
+ * language, plus the briefing in that language and its owner's uid
+ * (`briefingOwner`) when there is one, it has an owner, and it fits. The
+ * payload is encrypted for that one phone, so the uid is not exposed.
+ */
+export const pushPayload = (message: PushMessage, lang: 'bn' | 'en'): string => {
+  const bn = lang === 'bn';
+  const base = {
+    title: bn ? message.titleBn : message.titleEn,
+    body: bn ? message.bodyBn : message.bodyEn,
+    url: message.url,
+    tag: message.tag,
+  };
+  const briefing = message.briefing?.[lang];
+  const owner = typeof message.briefingOwner === 'string' ? message.briefingOwner : '';
+  if (briefing && owner) {
+    const withBriefing = JSON.stringify({ ...base, briefing, briefingOwner: owner });
+    if (byteLength(withBriefing) <= MAX_PAYLOAD_BYTES) return withBriefing;
+  }
+  return JSON.stringify(base);
+};
 
 /** Most phones sent to for one area warning. */
 export const MAX_SUBSCRIPTIONS_PER_AREA = 5000;
@@ -41,6 +86,22 @@ const CONCURRENCY = 40;
 const SEND_BUDGET_MS = 6500;
 /** How long one push service may take to answer. */
 const PUSH_TIMEOUT_MS = 8000;
+/** How long one subscription query may take when the caller gave a deadline. */
+const LOOKUP_TIMEOUT_MS = 8000;
+
+/** Options for one send. */
+export interface SendOptions {
+  /**
+   * Epoch ms by which every request of this send has ended (the subscription
+   * lookup and each push service call), for callers with their own hard time
+   * limit such as the morning briefing job. Without it the usual budgets apply.
+   */
+  deadline?: number;
+}
+
+/** Ms left before `deadline`, at most `cap` (0 when already past); `cap` without a deadline. */
+const leftOf = (deadline: number | undefined, cap: number): number =>
+  deadline === undefined ? cap : Math.max(0, Math.min(cap, deadline - Date.now()));
 
 /** True when the keys needed to send notifications are set on the server. */
 export const pushConfigured = (): boolean => readVapidKeys() !== null && serviceAccountConfigured();
@@ -102,7 +163,8 @@ const toSubscription = (row: any): Subscription | null => {
 export const findSubscriptions = async (
   field: 'areaKey' | 'uid',
   value: string,
-  cap: number = MAX_SUBSCRIPTIONS_PER_AREA
+  cap: number = MAX_SUBSCRIPTIONS_PER_AREA,
+  deadline?: number
 ): Promise<Subscription[]> => {
   if (!value) return [];
   const documents: any[] = [];
@@ -111,8 +173,11 @@ export const findSubscriptions = async (
     // One document past the cap is read, only to learn that the list was cut.
     while (documents.length < cap + 1) {
       const asked = Math.min(PAGE_SIZE, cap + 1 - documents.length);
+      const lookupMs = deadline === undefined ? undefined : leftOf(deadline, LOOKUP_TIMEOUT_MS);
+      if (lookupMs !== undefined && lookupMs < 50) break;
       const response = await adminFetch('/documents:runQuery', {
         method: 'POST',
+        ...(lookupMs !== undefined ? { signal: AbortSignal.timeout(lookupMs) } : {}),
         body: JSON.stringify({
           structuredQuery: {
             from: [{ collectionId: 'push_subscriptions' }],
@@ -155,21 +220,22 @@ const deleteSubscription = async (id: string): Promise<void> => {
 };
 
 /** Send one notification to one phone. True when the push service accepted it. */
-const sendOne = async (subscription: Subscription, message: PushMessage, keys: VapidKeys): Promise<boolean> => {
+const sendOne = async (
+  subscription: Subscription,
+  message: PushMessage,
+  keys: VapidKeys,
+  deadline?: number
+): Promise<boolean> => {
   try {
-    const bn = subscription.lang === 'bn';
-    const payload = JSON.stringify({
-      title: bn ? message.titleBn : message.titleEn,
-      body: bn ? message.bodyBn : message.bodyEn,
-      url: message.url,
-      tag: message.tag,
-    });
+    const timeoutMs = leftOf(deadline, PUSH_TIMEOUT_MS);
+    if (timeoutMs < 50) return false;
+    const payload = pushPayload(message, subscription.lang);
     const request = buildPushRequest(subscription, payload, keys);
     const response = await fetch(request.url, {
       method: request.init.method,
       headers: request.init.headers,
       body: new Uint8Array(request.init.body),
-      signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (response.status === 404 || response.status === 410) {
       await deleteSubscription(subscription.id);
@@ -181,16 +247,16 @@ const sendOne = async (subscription: Subscription, message: PushMessage, keys: V
   }
 };
 
-const sendToAll = async (subscriptions: Subscription[], message: PushMessage): Promise<number> => {
+const sendToAll = async (subscriptions: Subscription[], message: PushMessage, options: SendOptions = {}): Promise<number> => {
   const keys = readVapidKeys();
   if (!keys || subscriptions.length === 0) return 0;
   let sent = 0;
   let next = 0;
-  const deadline = Date.now() + SEND_BUDGET_MS;
+  const startBy = Date.now() + leftOf(options.deadline, SEND_BUDGET_MS);
   const worker = async () => {
-    while (next < subscriptions.length && Date.now() < deadline) {
+    while (next < subscriptions.length && Date.now() < startBy) {
       const subscription = subscriptions[next++];
-      if (await sendOne(subscription, message, keys)) sent += 1;
+      if (await sendOne(subscription, message, keys, options.deadline)) sent += 1;
     }
   };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, subscriptions.length) }, worker));
@@ -217,10 +283,11 @@ export const sendPushToArea = async (areaKey: string, message: PushMessage): Pro
  * Send a notification to every phone one user subscribed.
  * Returns how many were sent. Never throws.
  */
-export const sendPushToUser = async (uid: string, message: PushMessage): Promise<number> => {
+export const sendPushToUser = async (uid: string, message: PushMessage, options: SendOptions = {}): Promise<number> => {
   try {
     if (!pushConfigured() || !uid) return 0;
-    return await sendToAll(await findSubscriptions('uid', uid, MAX_SUBSCRIPTIONS_PER_USER), message);
+    const subscriptions = await findSubscriptions('uid', uid, MAX_SUBSCRIPTIONS_PER_USER, options.deadline);
+    return await sendToAll(subscriptions, message, options);
   } catch {
     return 0;
   }

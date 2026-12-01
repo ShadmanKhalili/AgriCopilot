@@ -80,7 +80,12 @@ export const firestoreDocumentName = (path: string): string =>
 const b64url = (input: Buffer | string): string =>
   Buffer.from(input).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
 
-let cachedToken: { value: string; expiresAtMs: number } | null = null;
+type CachedToken = { value: string; expiresAtMs: number } | null;
+let cachedToken: CachedToken = null;
+let cachedIdentityToken: CachedToken = null;
+
+/** Firebase Authentication admin reads (`accounts:lookup`). Its own token: the Firestore one keeps its single scope. */
+const IDENTITY_SCOPE = 'https://www.googleapis.com/auth/identitytoolkit';
 
 /**
  * A short-lived access token for Firestore. Cached in memory until a minute
@@ -88,14 +93,31 @@ let cachedToken: { value: string; expiresAtMs: number } | null = null;
  * refuses the key.
  */
 export const getAccessToken = async (): Promise<string> => {
+  const token = await mintToken(SCOPE, cachedToken);
+  cachedToken = token;
+  return token.value;
+};
+
+/**
+ * A short-lived access token for the Identity Toolkit admin API (scope
+ * identitytoolkit), cached apart from the Firestore token. The service account
+ * needs a role that can read users, e.g. "Firebase Authentication Viewer".
+ */
+export const getIdentityToolkitToken = async (): Promise<string> => {
+  const token = await mintToken(IDENTITY_SCOPE, cachedIdentityToken);
+  cachedIdentityToken = token;
+  return token.value;
+};
+
+const mintToken = async (scope: string, cached: CachedToken): Promise<{ value: string; expiresAtMs: number }> => {
   const account = readServiceAccount();
   if (!account) throw new Error('service_account_not_configured');
   const now = Date.now();
-  if (cachedToken && cachedToken.expiresAtMs - 60_000 > now) return cachedToken.value;
+  if (cached && cached.expiresAtMs - 60_000 > now) return cached;
 
   const iat = Math.floor(now / 1000);
   const header = { alg: 'RS256', typ: 'JWT', ...(account.private_key_id ? { kid: account.private_key_id } : {}) };
-  const claims = { iss: account.client_email, scope: SCOPE, aud: TOKEN_URL, iat, exp: iat + 3600 };
+  const claims = { iss: account.client_email, scope, aud: TOKEN_URL, iat, exp: iat + 3600 };
   const unsigned = `${b64url(JSON.stringify(header))}.${b64url(JSON.stringify(claims))}`;
   const signature = createSign('RSA-SHA256').update(unsigned).sign(account.private_key);
   const assertion = `${unsigned}.${b64url(signature)}`;
@@ -112,11 +134,48 @@ export const getAccessToken = async (): Promise<string> => {
   if (!response.ok) throw new Error(`service_account_token_failed_${response.status}`);
   const data: any = await response.json();
   if (typeof data?.access_token !== 'string') throw new Error('service_account_token_missing');
-  cachedToken = {
+  return {
     value: data.access_token,
     expiresAtMs: now + Math.max(60, Number(data.expires_in) || 3600) * 1000,
   };
-  return cachedToken.value;
+};
+
+/** Most uids one `accounts:lookup` call is given. */
+export const ACCOUNT_LOOKUP_BATCH = 100;
+
+/**
+ * The Firebase Auth records of these uids, from the Identity Toolkit admin
+ * `accounts:lookup` (100 per call), keyed by uid. A uid with no account is
+ * simply absent. Throws on any failure (callers treat that as "unknown").
+ * The records have the same shape as the token lookup in auth.ts, so
+ * `isGuestAccount` applies to them unchanged.
+ */
+export const lookupAuthAccounts = async (
+  uids: string[],
+  options: { signal?: AbortSignal; fetchImpl?: typeof fetch } = {}
+): Promise<Map<string, any>> => {
+  const out = new Map<string, any>();
+  const wanted = [...new Set(uids.filter((u) => typeof u === 'string' && u.length > 0))];
+  if (wanted.length === 0) return out;
+  const token = await getIdentityToolkitToken();
+  const doFetch = options.fetchImpl ?? fetch;
+  for (let i = 0; i < wanted.length; i += ACCOUNT_LOOKUP_BATCH) {
+    const response = await doFetch(
+      `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(projectId())}/accounts:lookup`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ localId: wanted.slice(i, i + ACCOUNT_LOOKUP_BATCH) }),
+        signal: options.signal ?? AbortSignal.timeout(TIMEOUT_MS),
+      }
+    );
+    if (!response.ok) throw new Error(`accounts_lookup_${response.status}`);
+    const data: any = await response.json();
+    for (const user of Array.isArray(data?.users) ? data.users : []) {
+      if (typeof user?.localId === 'string') out.set(user.localId, user);
+    }
+  }
+  return out;
 };
 
 /**
