@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
@@ -9,6 +11,8 @@ const state = vi.hoisted(() => ({
   pushStatus: new Map<string, number>(),
   failQueryNo: 0,
   queryNo: 0,
+  /** Plain-text payloads handed to the encryption step, in order. */
+  payloads: [] as string[],
 }));
 
 const ROOT = 'projects/p/databases/d/documents/push_subscriptions/';
@@ -55,19 +59,23 @@ vi.mock('./service-account.ts', async (importOriginal) => {
 
 vi.mock('./web-push-crypto.ts', () => ({
   readVapidKeys: () => ({ publicKey: 'pub', privateKey: 'priv', subject: 'mailto:x@example.test' }),
-  buildPushRequest: (subscription: any) => ({
+  buildPushRequest: (subscription: any, payload: string) => (state.payloads.push(payload), {
     url: subscription.endpoint,
     init: { method: 'POST', headers: {}, body: new Uint8Array([1]) },
   }),
 }));
 
 import {
+  MAX_PAYLOAD_BYTES,
   MAX_SUBSCRIPTIONS_PER_AREA,
   PAGE_SIZE,
   findSubscriptions,
+  pushPayload,
   sendPushToArea,
+  sendPushToUser,
   type PushMessage,
 } from './push-send.ts';
+import type { Briefing } from './briefing-model.ts';
 
 const message: PushMessage = { titleBn: 'শিরোনাম', titleEn: 'Title', bodyBn: 'বার্তা', bodyEn: 'Body', url: '/#community-radar' };
 
@@ -91,6 +99,7 @@ beforeEach(() => {
   state.pushStatus.clear();
   state.failQueryNo = 0;
   state.queryNo = 0;
+  state.payloads = [];
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.stubGlobal(
     'fetch',
@@ -194,5 +203,170 @@ describe('sendPushToArea', () => {
     addSubscription(1);
     expect(await sendPushToArea('pabna__ishurdi" OR 1=1', message)).toBe(0);
     expect(state.queries).toHaveLength(0);
+  });
+});
+
+describe('pushPayload with a briefing attached', () => {
+  const briefing = (lang: 'bn' | 'en', extra = ''): Briefing => ({
+    date: '2026-12-01',
+    lang,
+    headline: lang === 'bn' ? 'আজ স্প্রে করবেন না, বৃষ্টি হতে পারে।' : 'Do not spray today, rain is likely.',
+    lines: [lang === 'bn' ? `সেচ দিতে পারেন।${extra}` : `You can irrigate.${extra}`],
+    source: 'rules',
+    createdAt: '2026-11-30T23:30:00.000Z',
+  });
+  const withBriefing: PushMessage = {
+    ...message,
+    tag: 'briefing-2026-12-01',
+    url: '/#home',
+    briefing: { bn: briefing('bn'), en: briefing('en') },
+    briefingOwner: 'farmer1',
+  };
+
+  it('keeps the old payload shape when there is no briefing', () => {
+    expect(JSON.parse(pushPayload(message, 'bn'))).toEqual({ title: 'শিরোনাম', body: 'বার্তা', url: '/#community-radar' });
+    expect(JSON.parse(pushPayload(message, 'en'))).toEqual({ title: 'Title', body: 'Body', url: '/#community-radar' });
+  });
+
+  it("puts the briefing in the phone's own language", () => {
+    const bn = JSON.parse(pushPayload(withBriefing, 'bn'));
+    expect(bn.title).toBe('শিরোনাম');
+    expect(bn.briefing).toEqual(briefing('bn'));
+    const en = JSON.parse(pushPayload(withBriefing, 'en'));
+    expect(en.title).toBe('Title');
+    expect(en.briefing).toEqual(briefing('en'));
+    expect(en.tag).toBe('briefing-2026-12-01');
+  });
+
+  it('carries the owner uid next to the briefing, and attaches no briefing without an owner', () => {
+    const bn = JSON.parse(pushPayload(withBriefing, 'bn'));
+    expect(bn.briefingOwner).toBe('farmer1');
+    const ownerless: PushMessage = { ...withBriefing, briefingOwner: undefined };
+    const plain = JSON.parse(pushPayload(ownerless, 'bn'));
+    expect(plain.briefing).toBeUndefined();
+    expect(plain.briefingOwner).toBeUndefined();
+    expect(plain.title).toBe('শিরোনাম');
+    // No briefing: no owner either.
+    expect(JSON.parse(pushPayload({ ...message, briefingOwner: 'farmer1' }, 'bn')).briefingOwner).toBeUndefined();
+  });
+
+  it('sends no briefing to a phone whose language has none', () => {
+    const onlyBn: PushMessage = { ...withBriefing, briefing: { bn: briefing('bn') } };
+    const en = JSON.parse(pushPayload(onlyBn, 'en'));
+    expect(en.briefing).toBeUndefined();
+    expect(en.title).toBe('Title');
+  });
+
+  it(`drops the briefing (never the notification) when the payload would pass ${MAX_PAYLOAD_BYTES} bytes`, () => {
+    // Bangla letters are 3 bytes each in UTF-8: 1000 of them is already 3000 bytes.
+    const big: PushMessage = { ...withBriefing, briefing: { bn: briefing('bn', 'ক'.repeat(1000)) } };
+    const text = pushPayload(big, 'bn');
+    const parsed = JSON.parse(text);
+    expect(parsed.briefing).toBeUndefined();
+    expect(parsed.title).toBe('শিরোনাম');
+    expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(MAX_PAYLOAD_BYTES);
+  });
+
+  it('keeps a briefing that fits right up to the limit', () => {
+    const base = pushPayload({ ...withBriefing, briefing: { en: briefing('en') } }, 'en');
+    const room = MAX_PAYLOAD_BYTES - new TextEncoder().encode(base).length;
+    const exact: PushMessage = { ...withBriefing, briefing: { en: briefing('en', 'x'.repeat(room)) } };
+    const text = pushPayload(exact, 'en');
+    expect(new TextEncoder().encode(text).length).toBe(MAX_PAYLOAD_BYTES);
+    expect(JSON.parse(text).briefing).toBeDefined();
+    const over: PushMessage = { ...withBriefing, briefing: { en: briefing('en', 'x'.repeat(room + 1)) } };
+    expect(JSON.parse(pushPayload(over, 'en')).briefing).toBeUndefined();
+  });
+
+  it("sendPushToUser encrypts each phone's own-language payload", async () => {
+    process.env.FIREBASE_SERVICE_ACCOUNT = 'set';
+    state.subscriptions.set('a1', {
+      uid: 'farmer1',
+      endpoint: 'https://fcm.googleapis.com/fcm/send/a1',
+      p256dh: 'p'.repeat(40),
+      auth: 'a'.repeat(16),
+      lang: 'bn',
+    });
+    state.subscriptions.set('a2', {
+      uid: 'farmer1',
+      endpoint: 'https://fcm.googleapis.com/fcm/send/a2',
+      p256dh: 'p'.repeat(40),
+      auth: 'a'.repeat(16),
+      lang: 'en',
+    });
+    expect(await sendPushToUser('farmer1', withBriefing)).toBe(2);
+    const langs = state.payloads.map((p) => JSON.parse(p).briefing?.lang).sort();
+    expect(langs).toEqual(['bn', 'en']);
+    expect(state.payloads.every((p) => JSON.parse(p).briefingOwner === 'farmer1')).toBe(true);
+  });
+
+  it('bounds every request by the deadline it is given, and sends nothing once it has passed', async () => {
+    process.env.FIREBASE_SERVICE_ACCOUNT = 'set';
+    state.subscriptions.set('a1', {
+      uid: 'farmer1',
+      endpoint: 'https://fcm.googleapis.com/fcm/send/a1',
+      p256dh: 'p'.repeat(40),
+      auth: 'a'.repeat(16),
+      lang: 'bn',
+    });
+    const fetchMock = globalThis.fetch as any;
+    expect(await sendPushToUser('farmer1', withBriefing, { deadline: Date.now() + 2_000 })).toBe(1);
+    const init = fetchMock.mock.calls[0][1];
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    fetchMock.mockClear();
+    state.queries = [];
+    expect(await sendPushToUser('farmer1', withBriefing, { deadline: Date.now() - 1 })).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(state.queries).toEqual([]);
+  });
+});
+
+describe('push-sw.js keeps the briefing per account', () => {
+  const source = readFileSync(new URL('../../../public/push-sw.js', import.meta.url), 'utf8');
+
+  /** Runs the service worker with a fake cache and delivers one push. */
+  const deliver = async (data: unknown) => {
+    const store = new Map<string, string>([['/__briefing/latest', '{"old":true}']]);
+    const shown: string[] = [];
+    const listeners: Record<string, (event: any) => void> = {};
+    const cache = {
+      put: async (key: string, response: Response) => void store.set(key, await response.text()),
+      delete: async (key: string) => store.delete(key),
+    };
+    const self = {
+      addEventListener: (type: string, fn: (event: any) => void) => (listeners[type] = fn),
+      registration: { showNotification: async (title: string) => void shown.push(title) },
+      location: { origin: 'https://app.example' },
+      clients: {},
+    };
+    vm.runInNewContext(source, {
+      self,
+      caches: { open: async (name: string) => (name === 'agri-briefing' ? cache : null) },
+      Response,
+      Promise,
+      setTimeout,
+      URL,
+      encodeURIComponent,
+      JSON,
+    });
+    let waited: Promise<unknown> = Promise.resolve();
+    listeners.push({ data: { json: () => data }, waitUntil: (p: Promise<unknown>) => (waited = p) });
+    await waited;
+    return { store, shown };
+  };
+
+  const briefing = { date: '2026-12-01', lang: 'bn', headline: 'h', lines: ['l'], source: 'rules', createdAt: 'x' };
+
+  it("stores it only under the owner's key, URI-encoded, and drops the old shared key", async () => {
+    const { store, shown } = await deliver({ title: 'T', body: 'B', url: '/#home', briefing, briefingOwner: 'u/1 x' });
+    expect(JSON.parse(store.get('/__briefing/u/u%2F1%20x')!)).toEqual(briefing);
+    expect(store.has('/__briefing/latest')).toBe(false);
+    expect(shown).toEqual(['T']);
+  });
+
+  it('does not store a briefing without an owner, and still shows the notification', async () => {
+    const { store, shown } = await deliver({ title: 'T', body: 'B', url: '/#home', briefing });
+    expect([...store.keys()]).toEqual([]);
+    expect(shown).toEqual(['T']);
   });
 });

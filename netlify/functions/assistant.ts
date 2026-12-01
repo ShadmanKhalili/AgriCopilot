@@ -38,15 +38,7 @@ import {
   type GenerateResult,
 } from './_shared/assistant-core.ts';
 import { TOOL_NAMES, createAssistantTools, quickAnswerFromTools, resolveLocation } from './_shared/assistant-tools.ts';
-import {
-  getFreshMarketBulletin,
-  getStaleMarketBulletin,
-  loadMarketBulletin,
-  refreshMarketBulletinInBackground,
-  rememberMarketBulletin,
-  type BulletinPayload,
-} from './_shared/market-bulletin.ts';
-import { handler as weatherHandler } from './weathernext-3.ts';
+import { fetchWeatherFeed, getBulletin, onceByKey } from './_shared/farm-feeds.ts';
 
 /**
  * Phase 9: POST /api/assistant — the farm assistant: talk, read and (Phase 10)
@@ -187,56 +179,8 @@ const geminiGenerate = (apiKey: string): GenerateFn => async (req) => {
   }
 };
 
-/**
- * One fetch per point per turn: a prefetch started at the top of the handler
- * and the tools share it. A failed fetch is forgotten so a tool may try again.
- */
-const onceByKey = <T,>(load: (key: string) => Promise<T>) => {
-  const cache = new Map<string, Promise<T>>();
-  return (key: string): Promise<T> => {
-    let p = cache.get(key);
-    if (!p) {
-      p = load(key);
-      cache.set(key, p);
-      p.catch(() => cache.delete(key));
-    }
-    return p;
-  };
-};
-
-/** The /api/weathernext-3 payload, from the very handler the Home card calls. */
-const fetchWeatherFeed = (clientIp: string | null) => async (lat: number, lon: number): Promise<unknown> => {
-  const result: any = await weatherHandler(
-    {
-      httpMethod: 'GET',
-      queryStringParameters: { latitude: String(lat), longitude: String(lon), timezone: 'auto' },
-      headers: clientIp ? { 'x-real-ip': clientIp } : {},
-    } as any,
-    {} as any
-  );
-  if (!result || result.statusCode !== 200 || typeof result.body !== 'string') {
-    throw new Error(`weather_${result?.statusCode ?? 'none'}`);
-  }
-  return JSON.parse(result.body);
-};
-
-/** The bulletin as /api/market-prices serves it: fresh cache, else stale (refreshing), else a fetch. */
-const getBulletin = async (): Promise<BulletinPayload> => {
-  const fresh = getFreshMarketBulletin();
-  if (fresh) return fresh;
-  const stale = getStaleMarketBulletin();
-  if (stale) {
-    refreshMarketBulletinInBackground();
-    return stale;
-  }
-  // The fetch keeps going if the tool times out, so the next question finds it cached.
-  const loading = loadMarketBulletin().then((payload) => {
-    rememberMarketBulletin(payload);
-    return payload;
-  });
-  loading.catch(() => {});
-  return loading;
-};
+// The weather feed, the bulletin and `onceByKey` live in _shared/farm-feeds.ts
+// (shared with the daily briefing).
 
 export default async (request: Request, _context?: unknown): Promise<Response> => {
   const startedAt = Date.now();

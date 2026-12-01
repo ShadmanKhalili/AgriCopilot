@@ -164,6 +164,54 @@ export const parseBulletin = (html: string): BulletinItem[] => {
   return items;
 };
 
+const BN_MONTHS: Record<string, number> = {
+  জানুয়ারি: 1, জানুয়ারী: 1, ফেব্রুয়ারি: 2, ফেব্রুয়ারী: 2, মার্চ: 3, এপ্রিল: 4, মে: 5, জুন: 6, জুলাই: 7,
+  আগস্ট: 8, আগষ্ট: 8, সেপ্টেম্বর: 9, অক্টোবর: 10, নভেম্বর: 11, ডিসেম্বর: 12,
+};
+const EN_MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+const realDay = (y: number, m: number, d: number): string | null => {
+  if (!(y >= 2000 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+};
+
+/**
+ * The bulletin's own date ('YYYY-MM-DD'), when the page prints one; else null.
+ *
+ * Only a date next to a "তারিখ" / "Date" label, or written with a month name
+ * ("০১ ডিসেম্বর ২০২৬", "1 December 2026"), is taken, so a phone number or a
+ * price is never read as a date. Numeric dates are day-first, as in Bangladesh.
+ * As measured on 1 Dec 2026 the page prints no date at all (only an empty date
+ * picker), so this is null today; callers must treat that as "date unknown".
+ */
+export const parseBulletinDate = (html: string): string | null => {
+  const lines = bulletinToLines(String(html || '')).map((line) =>
+    // NFC: 'য়' as য + nukta, the form the month names below are written in.
+    line.replace(new RegExp(`[${ANCHOR_OPEN}${ANCHOR_CLOSE}]`, 'g'), ' ').normalize('NFC')
+  );
+  for (const line of lines) {
+    const labelled = /(?:তারিখ|date)\s*[:ঃ\-]?\s*(\d{1,4})[./-](\d{1,2})[./-](\d{1,4})/i.exec(line);
+    if (labelled) {
+      const [a, b, c] = labelled.slice(1).map(Number);
+      const day = labelled[1].length === 4 ? realDay(a, b, c) : realDay(c, b, a);
+      if (day) return day;
+    }
+    const bn = /(\d{1,2})\s*(জানুয়ার[িী]|ফেব্রুয়ার[িী]|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগ[সষ]্ট|সেপ্টেম্বর|অক্টোবর|নভেম্বর|ডিসেম্বর)[,\s]+(\d{4})/.exec(line);
+    if (bn) {
+      const day = realDay(Number(bn[3]), BN_MONTHS[bn[2]] ?? 0, Number(bn[1]));
+      if (day) return day;
+    }
+    const en = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+(\d{4})\b/i.exec(line);
+    if (en) {
+      const day = realDay(Number(en[3]), EN_MONTHS.indexOf(en[2].toLowerCase()) + 1, Number(en[1]));
+      if (day) return day;
+    }
+  }
+  return null;
+};
+
 /**
  * The commodities the app asks about, and how to find each one in the
  * bulletin.

@@ -60,6 +60,8 @@ describe('refreshMarketBulletinInBackground', () => {
     expect(fresh?.fetchedAt).not.toBe('2020-01-01T00:00:00.000Z');
     expect(fresh?.itemCount).toBe(1);
     expect(fresh?.stale).toBe(false);
+    // The test page prints no date: unknown, never the fetch day.
+    expect(fresh?.bulletinDate).toBeNull();
   });
 
   it('does not start a second fetch while one refresh is running', async () => {

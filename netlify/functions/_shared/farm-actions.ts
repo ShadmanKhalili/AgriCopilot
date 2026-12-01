@@ -231,6 +231,37 @@ export function todayConditionsFromFeed(feed: unknown): TodayConditions | null {
   };
 }
 
+/**
+ * Today's numbers for the WHOLE day, for advice given before the day has
+ * warmed up (the 05:30 morning briefing): like `todayConditionsFromFeed`, but
+ * the temperature and wind are the higher of the current reading and today's
+ * maximum (`daily.temperature_2m_max` / `daily.wind_speed_10m_max` for the
+ * feed's own date), the way `weekActionsFromFeed` judges a later day. A dawn
+ * reading is cool and calm; the afternoon may not be. Without a daily row for
+ * today, the current reading is kept. Null when there is no current reading.
+ */
+export function dayConditionsFromFeed(feed: unknown): TodayConditions | null {
+  const c = todayConditionsFromFeed(feed);
+  if (!c) return null;
+  const f = feed as any;
+  const daily = f?.daily;
+  const dates = arr(daily?.time);
+  const todayKey = String(f?.current?.time || '').slice(0, 10);
+  // The row for the feed's own today; a feed without dates is taken to start today.
+  const i =
+    dates.length === 0
+      ? 0
+      : dates.findIndex((d) => typeof d === 'string' && todayKey.length === 10 && d.slice(0, 10) === todayKey);
+  if (i < 0) return c;
+  const tMax = numOrNull(arr(daily?.temperature_2m_max)[i]);
+  const wMax = numOrNull(arr(daily?.wind_speed_10m_max)[i]);
+  return {
+    ...c,
+    temp: tMax !== null ? Math.max(c.temp, tMax) : c.temp,
+    windSpeed: wMax !== null ? Math.max(c.windSpeed ?? wMax, wMax) : c.windSpeed,
+  };
+}
+
 /** The rule input for today's conditions. */
 export function todayActionInput(c: TodayConditions): ActionInput {
   return {

@@ -1,27 +1,28 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import {
-  BellRing, Camera, CloudSun, Grid, HeartHandshake,
-  Loader2, MapPin, MessageCircle, TrendingUp, ChevronRight,
-} from 'lucide-react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { BellRing, Grid, Loader2, MapPin, MessageCircle } from 'lucide-react';
 import type { Language } from '../utils/translations';
 import type { Tab } from '../nav/tabs';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { useTodayWeather } from '../hooks/useTodayWeather';
 import { signalsSpeech, todaySignals } from '../utils/todaySignals';
 import toBn from '../utils/banglaNum';
-import { timeLabel } from '../utils/bnTime';
-import BigActionButton from './ui/BigActionButton';
 import Card from './ui/Card';
-import ListenButton from './ui/ListenButton';
 import HomeCalendarTasks from './HomeCalendarTasks';
 import { AskBar } from './assistant/AskBar';
 import { ASK_HEADING } from '../constants/assistant';
 import AreaWarningStrip from './home/AreaWarningStrip';
-import SignalList from './weather/SignalList';
+import TodayLightsRow from './home/TodayLightsRow';
+import ToolGrid from './home/ToolGrid';
+import { todayForRequest } from './assistant/assistantView';
 import { useAuth } from './AuthProvider';
 import { dhakaDateString, isTaskDue, restoreTask } from '../utils/farmTaskDates';
 import toast from 'react-hot-toast';
 import type { FarmTask } from '../services/farmTasks';
+
+// The briefing and season cards bring the request code and the crop-cost
+// tables, so they load in their own chunk instead of the first download.
+const BriefingCard = lazy(() => import('./home/BriefingCard'));
+const MySeasonCard = lazy(() => import('./home/MySeasonCard'));
 
 interface Props {
   lang: Language;
@@ -37,8 +38,9 @@ interface Props {
 }
 
 /**
- * The simple Home screen: what to do on the farm today, then four big doors
- * into the tools a farmer uses most.
+ * The simple Home screen, top to bottom: the daily briefing, the Ask bar (mic,
+ * camera, live video), today's spray / irrigate / fertilise lights, my season,
+ * my tasks, then eight big doors into the tools a farmer uses most.
  */
 export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetArea, locationName, unreadExpertCount, onAsk }: Props) {
   const { location } = useAppSettings();
@@ -87,11 +89,36 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
     return bn ? `${num(days)} দিন পর` : `In ${days} day${days === 1 ? '' : 's'}`;
   };
 
+  // The same reading the assistant is given, so the briefing and Home never disagree.
+  const todayReading = useMemo(
+    () => (state.status === 'ready'
+      ? todayForRequest({ readingAt: new Date(state.fetchedAt).toISOString(), weather: state.weather })
+      : null),
+    [state]
+  );
+  const fallbackText = state.status === 'ready' ? signalsSpeech(signals, lang) : null;
+
   return (
     <div className="max-w-xl mx-auto w-full space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-stone-900 dark:text-white">{bn ? 'আজ আপনার খামারে' : 'Your farm today'}</h1>
-      </div>
+      <h1 className="sr-only">{bn ? 'আজ আপনার খামারে' : 'Your farm today'}</h1>
+
+      <Suspense fallback={<div className="min-h-[120px] rounded-3xl bg-stone-100 dark:bg-emerald-950/40 animate-pulse" aria-hidden="true" />}>
+        <BriefingCard lang={lang} uid={uid} todayReading={todayReading} fallbackText={fallbackText} />
+      </Suspense>
+
+      <Card>
+        <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900 dark:text-white mb-3">
+          <MessageCircle className="w-6 h-6 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+          <span>{ASK_HEADING[bn ? 'bn' : 'en']}</span>
+        </h2>
+        <AskBar
+          lang={lang}
+          compact
+          onAsk={onAsk}
+          onCamera={() => onNavigate('agri-copilot')}
+          onLive={() => onNavigate('crop-health')}
+        />
+      </Card>
 
       <Card>
         {!location ? (
@@ -101,7 +128,7 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
               {bn ? 'আপনার এলাকা ঠিক করুন' : 'Set your area'}
             </p>
             <p className="text-base text-stone-700 dark:text-stone-300">
-              {bn ? 'তাহলে আজকের আবহাওয়া ও করণীয় দেখাতে পারব।' : 'Then we can show today\'s weather and what to do.'}
+              {bn ? 'তাহলে আজকের আবহাওয়া ও করণীয় দেখাতে পারব।' : "Then we can show today's weather and what to do."}
             </p>
             <button
               type="button"
@@ -112,46 +139,18 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
             </button>
           </div>
         ) : state.status === 'ready' ? (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <button type="button" onClick={onSetArea} className="flex items-center gap-1.5 min-h-[44px] text-left text-base font-bold text-stone-700 dark:text-stone-200">
-                <MapPin className="w-5 h-5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-                <span className="truncate max-w-[180px]">{locationName || (bn ? 'আপনার এলাকা' : 'Your area')}</span>
-              </button>
-              <ListenButton text={signalsSpeech(signals, lang)} lang={lang} />
-            </div>
-
-            <div className="flex items-center gap-4 text-stone-900 dark:text-white">
-              <CloudSun className="w-10 h-10 text-sky-600 shrink-0" aria-hidden="true" />
-              <span className="text-4xl font-bold leading-none">{num(state.weather.temp)}°</span>
-              <span className="text-base font-bold text-stone-700 dark:text-stone-300">
-                {state.weather.rainChanceToday === undefined
-                  ? (bn ? 'বৃষ্টির সম্ভাবনা —' : 'Chance of rain —')
-                  : (bn ? `বৃষ্টির সম্ভাবনা ${num(state.weather.rainChanceToday)}%` : `Chance of rain ${num(state.weather.rainChanceToday)}%`)}
-              </span>
-            </div>
-
-            <p className="text-sm text-stone-600 dark:text-stone-400">
-              {bn
-                ? `${timeLabel(state.fetchedAt, true)} পর্যন্ত হালনাগাদ`
-                : `Updated ${timeLabel(state.fetchedAt, false)}`}
-            </p>
-
-            <SignalList signals={signals} lang={lang} />
-
-            <button
-              type="button"
-              onClick={() => onNavigate('weather-advisory')}
-              className="flex items-center justify-center gap-1 w-full min-h-[48px] text-base font-bold text-emerald-800 dark:text-emerald-300"
-            >
-              <span>{bn ? 'পুরো আবহাওয়া দেখুন' : 'See the full weather'}</span>
-              <ChevronRight className="w-5 h-5" aria-hidden="true" />
-            </button>
-          </div>
+          <TodayLightsRow
+            lang={lang}
+            signals={signals}
+            weather={state.weather}
+            locationName={locationName}
+            onSetArea={onSetArea}
+            onOpenWeather={() => onNavigate('weather-advisory')}
+          />
         ) : state.status === 'error' ? (
           <div className="text-center space-y-3 py-2">
             <p className="text-lg font-bold text-stone-900 dark:text-white">
-              {bn ? 'আজকের আবহাওয়া আনা যায়নি' : 'Could not load today\'s weather'}
+              {bn ? 'আজকের আবহাওয়া আনা যায়নি' : "Could not load today's weather"}
             </p>
             <p className="text-base text-stone-700 dark:text-stone-300">
               {bn ? 'ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।' : 'Check your connection and try again.'}
@@ -167,18 +166,14 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
         ) : (
           <div className="flex items-center justify-center gap-3 py-8 text-stone-700 dark:text-stone-300" role="status">
             <Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" />
-            <span className="text-base font-bold">{bn ? 'আজকের আবহাওয়া আনা হচ্ছে...' : 'Loading today\'s weather...'}</span>
+            <span className="text-base font-bold">{bn ? 'আজকের আবহাওয়া আনা হচ্ছে...' : "Loading today's weather..."}</span>
           </div>
         )}
       </Card>
 
-      <Card>
-        <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900 dark:text-white mb-3">
-          <MessageCircle className="w-6 h-6 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-          <span>{ASK_HEADING[bn ? 'bn' : 'en']}</span>
-        </h2>
-        <AskBar lang={lang} compact onAsk={onAsk} />
-      </Card>
+      <Suspense fallback={null}>
+        <MySeasonCard lang={lang} uid={uid} onNavigate={onNavigate} />
+      </Suspense>
 
       <AreaWarningStrip lang={lang} onNavigate={onNavigate} />
 
@@ -226,37 +221,7 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
 
       <HomeCalendarTasks lang={lang} onNavigate={onNavigate} signals={signals} />
 
-      <div className="grid grid-cols-2 gap-3">
-        <BigActionButton
-          icon={Camera}
-          label={bn ? 'ফসল দেখান' : 'Check my crop'}
-          hint={bn ? 'রোগ ও পোকা চিনুন' : 'Find disease and pests'}
-          tone="green"
-          onClick={() => onNavigate('agri-copilot')}
-        />
-        <BigActionButton
-          icon={CloudSun}
-          label={bn ? 'আবহাওয়া' : 'Weather'}
-          hint={bn ? 'বৃষ্টি ও পরামর্শ' : 'Rain and advice'}
-          tone="sky"
-          onClick={() => onNavigate('weather-advisory')}
-        />
-        <BigActionButton
-          icon={TrendingUp}
-          label={bn ? 'বাজার দর' : 'Market price'}
-          hint={bn ? 'আজকের দাম' : 'Today\'s prices'}
-          tone="amber"
-          onClick={() => onNavigate('market-connect')}
-        />
-        <BigActionButton
-          icon={HeartHandshake}
-          label={bn ? 'বিশেষজ্ঞের সাথে কথা' : 'Talk to an expert'}
-          hint={bn ? 'মানুষের পরামর্শ' : 'Advice from a person'}
-          tone="rose"
-          badge={unreadExpertCount > 0 ? num(unreadExpertCount) : undefined}
-          onClick={() => onNavigate('expert-hub')}
-        />
-      </div>
+      <ToolGrid lang={lang} onNavigate={onNavigate} unreadExpertCount={unreadExpertCount} />
 
       <button
         type="button"

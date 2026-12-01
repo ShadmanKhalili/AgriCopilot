@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchCommodities, type BulletinItem } from './market-prices';
+import { matchCommodities, parseBulletinDate, type BulletinItem } from './market-prices';
 
 const item = (name: string, low = 10, high = 20): BulletinItem => ({
   name,
@@ -37,5 +37,29 @@ describe('matchCommodities', () => {
     const result = find([item('চিনি (দেশী)')], 'faridpur_onion');
     expect(result?.found).toBe(false);
     expect(result?.item).toBeNull();
+  });
+});
+
+describe('parseBulletinDate', () => {
+  it('reads a labelled date, day first, in Bangla or ASCII digits', () => {
+    expect(parseBulletinDate('<div>তারিখ: ০১/১২/২০২৬</div>')).toBe('2026-12-01');
+    expect(parseBulletinDate('<p>Date: 30-11-2026</p>')).toBe('2026-11-30');
+    expect(parseBulletinDate('<span>তারিখঃ 2026-12-01</span>')).toBe('2026-12-01');
+  });
+
+  it('reads a date written with a month name', () => {
+    expect(parseBulletinDate('<h3>দৈনিক বাজারদর, ০১ ডিসেম্বর ২০২৬</h3>')).toBe('2026-12-01');
+    expect(parseBulletinDate('<h3>Daily prices, 1 December 2026</h3>')).toBe('2026-12-01');
+    expect(parseBulletinDate('<h3>29th Nov, 2026</h3>')).toBe('2026-11-29');
+  });
+
+  it('is null when the page prints no date (as the live page did on 1 Dec 2026), or only numbers that are not one', () => {
+    const live =
+      '<div class="input_label">তারিখ*</div><input type="text" id="date" name="date" readonly/>' +
+      '<span class="stockbox"><a href="#x">পেঁয়াজ - দেশী</a>:&nbsp;৬০.০০ - ৬৪.০০ <span>&#x25B2;০.০০%</span></span>' +
+      '<em>Need Help? Call Us +88 02 9114093</em>';
+    expect(parseBulletinDate(live)).toBeNull();
+    expect(parseBulletinDate('<p>Date: 31/02/2026</p>')).toBeNull();
+    expect(parseBulletinDate('')).toBeNull();
   });
 });

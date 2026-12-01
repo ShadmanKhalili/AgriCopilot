@@ -281,7 +281,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       );
       if (!confirmed) return;
     }
+    const leavingUid = auth.currentUser?.uid ?? null;
     await logout();
+    // This phone must not keep the briefing of the account that just left.
+    if (leavingUid) {
+      try {
+        const { clearBriefingCaches } = await import('../services/briefing');
+        await clearBriefingCaches(leavingUid);
+      } catch {
+        // Clearing is best effort; reads are per account anyway.
+      }
+    }
   };
 
   // NOTE: there used to be an `upgradeToPremium()` helper here that PATCHed the

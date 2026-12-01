@@ -28,6 +28,7 @@ import historicalDataHandler from "./netlify/functions/historical-data.ts";
 import wbIndicatorsHandler from "./netlify/functions/wb-indicators.ts";
 import sentinelHandler from "./netlify/functions/sentinel.ts";
 import assistantHandler from "./netlify/functions/assistant.ts";
+import briefingHandler from "./netlify/functions/briefing.ts";
 import { normalizeWeatherQuery, serverWeatherKey } from "./netlify/functions/_shared/weather-request.ts";
 import {
   getFreshMarketBulletin,
@@ -98,6 +99,15 @@ async function startServer() {
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: { error: "AI request rate limit exceeded. Please wait a few moments before trying again." }
+  });
+
+  // Phase 11 briefing: same per-IP limit as the Netlify function's config (30 a minute).
+  const briefingLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 30,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: "Too many briefing requests. Please wait a minute and try again." }
   });
 
   // Apply general rate limiter to all /api routes
@@ -454,6 +464,9 @@ async function startServer() {
 
   // Phase 9 assistant (talk and read). Same handler as the Netlify function.
   app.post("/api/assistant", aiLimiter, (req, res) => callFetchHandler(assistantHandler, req, res));
+
+  // Phase 11 daily briefing: today's stored briefing or a rule-built one (no AI). Same handler as the Netlify function.
+  app.post("/api/briefing", briefingLimiter, (req, res) => callFetchHandler(briefingHandler, req, res));
 
   app.post("/api/ai-proxy", aiLimiter, async (req, res) => {
     try {

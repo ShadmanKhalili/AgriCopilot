@@ -8,7 +8,7 @@
  */
 
 import { safeFetch, readTextWithLimit } from './safe-url.ts';
-import { matchCommodities, parseBulletin, type BulletinItem } from './market-prices.ts';
+import { matchCommodities, parseBulletin, parseBulletinDate, type BulletinItem } from './market-prices.ts';
 
 /** The one source this reads. */
 export const BULLETIN_URL = 'https://market.dam.gov.bd/market_daily_price_report';
@@ -43,6 +43,11 @@ export interface BulletinPayload {
   fetchedAt: string;
   /** True when the source could not be reached and a cached copy is served. */
   stale: boolean;
+  /**
+   * The day the bulletin itself says it is for ('YYYY-MM-DD'), when the page
+   * prints one (`parseBulletinDate`); null when it does not. Not the fetch day.
+   */
+  bulletinDate?: string | null;
   items: BulletinItem[];
   matched: ReturnType<typeof matchCommodities>['matched'];
   missing: ReturnType<typeof matchCommodities>['missing'];
@@ -86,6 +91,7 @@ const fetchBulletinOnce = async (timeoutMs: number): Promise<BulletinPayload> =>
     sourceUrl: BULLETIN_URL,
     fetchedAt: new Date().toISOString(),
     stale: false,
+    bulletinDate: parseBulletinDate(html),
     items,
     matched,
     missing,
