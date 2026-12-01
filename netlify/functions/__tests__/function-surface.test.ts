@@ -185,6 +185,58 @@ describe('netlify/functions surface', () => {
     expect(server).toMatch(/app\.post\("\/api\/assistant",[^\n]*callFetchHandler\(assistantHandler/);
   });
 
+  it('keeps the live tool endpoint authenticated, App-Check-gated, rate-limited, AI-free, quota-free and mirrored', () => {
+    const source = readFileSync(path.join(FUNCTIONS_DIR, 'live-tool.ts'), 'utf8');
+    expect(source).toContain("path: '/api/live-tool'");
+    expect(source).toMatch(/rateLimit:\s*\{\s*windowLimit:\s*60,\s*windowSize:\s*60/);
+    expect(source).not.toMatch(/Access-Control-Allow-Origin/i);
+    expect(source).toMatch(/\bauthenticate,/);
+    expect(source).toMatch(/\bverifyAppCheck,/);
+    // The core: token, then App Check, then the body; never a model call or the farmer's allowance.
+    const core = readFileSync(path.join(FUNCTIONS_DIR, '_shared', 'live-tools.ts'), 'utf8');
+    const authAt = core.indexOf('deps.authenticate(request)');
+    const appCheckAt = core.indexOf('deps.verifyAppCheck(request)');
+    const bodyAt = core.indexOf('request.text()');
+    expect(authAt).toBeGreaterThan(-1);
+    expect(appCheckAt).toBeGreaterThan(authAt);
+    expect(bodyAt).toBeGreaterThan(appCheckAt);
+    expect(core).toContain('validateTodayReading(body.today, nowMs)');
+    for (const file of [source, core]) {
+      expect(file).not.toMatch(/@google\/genai|GEMINI_API_KEY|recordAiUsage|chargeGlobalAiCall|countAiUsageToday/);
+      expect(file).not.toMatch(/method:\s*['"](POST|PATCH|PUT|DELETE)['"]/i);
+    }
+    expect(topLevelFiles).not.toContain('live-tools.ts');
+    const server = readFileSync(path.join(REPO_ROOT, 'server.ts'), 'utf8');
+    expect(server).toContain('import liveToolHandler from "./netlify/functions/live-tool.ts"');
+    expect(server).toMatch(/const liveToolLimiter = rateLimit\(/);
+    expect(server).toMatch(/app\.post\("\/api\/live-tool", liveToolLimiter,[^\n]*callFetchHandler\(liveToolHandler/);
+  });
+
+  it('keeps the live summary authenticated, App-Check-gated, validated before the charge, rate-limited and mirrored', () => {
+    const source = readFileSync(path.join(FUNCTIONS_DIR, 'live-summary.ts'), 'utf8');
+    expect(source).toContain("path: '/api/live-summary'");
+    expect(source).toMatch(/rateLimit:\s*\{/);
+    expect(source).not.toMatch(/Access-Control-Allow-Origin/i);
+    // Token, App Check, the body check, then the allowance and the charge, all before the model call.
+    const authAt = source.indexOf('authenticate(request)');
+    const appCheckAt = source.indexOf('verifyAppCheck(request)');
+    const validateAt = source.indexOf('validateLiveSummaryRequest(raw)');
+    const quotaAt = source.indexOf('countAiUsageToday(');
+    const runAt = source.indexOf('runLiveSummary(req');
+    expect(authAt).toBeGreaterThan(-1);
+    expect(appCheckAt).toBeGreaterThan(authAt);
+    expect(validateAt).toBeGreaterThan(appCheckAt);
+    expect(quotaAt).toBeGreaterThan(validateAt);
+    expect(runAt).toBeGreaterThan(quotaAt);
+    expect(source).toContain("recordAiUsage(user.uid, idToken, dayNumber, 'text')");
+    expect(source).toContain("chargeGlobalAiCall('text')");
+    expect(source).toContain('jsonResponse(400, { error: SAFETY_BLOCK_MESSAGE, code: SAFETY_BLOCK_CODE })');
+    expect(topLevelFiles).not.toContain('live-summary-core.ts');
+    const server = readFileSync(path.join(REPO_ROOT, 'server.ts'), 'utf8');
+    expect(server).toContain('import liveSummaryHandler from "./netlify/functions/live-summary.ts"');
+    expect(server).toMatch(/app\.post\("\/api\/live-summary", aiLimiter,[^\n]*callFetchHandler\(liveSummaryHandler/);
+  });
+
   it('keeps the briefing endpoint authenticated, App-Check-gated, rate-limited, on a custom path and AI-free', () => {
     const source = readFileSync(path.join(FUNCTIONS_DIR, 'briefing.ts'), 'utf8');
     expect(source).toContain("path: '/api/briefing'");

@@ -954,6 +954,11 @@ export default function AgriCopilot({
     if (setPersistedCopilotMode) setPersistedCopilotMode(copilotMode);
   }, [copilotMode, setPersistedCopilotMode]);
 
+  // Home's Camera / Live video buttons set the mode from outside (via Layout).
+  useEffect(() => {
+    if (persistedCopilotMode) setCopilotMode(persistedCopilotMode);
+  }, [persistedCopilotMode]);
+
   // Cancel every in-flight AI request when this screen goes away, and ignore
   // any state update that arrives after that point.
   useEffect(() => {
@@ -2079,6 +2084,8 @@ export default function AgriCopilot({
                 });
               }
             }}
+            onNavigateTab={onNavigateTab}
+            onRequestExpert={onRequestExpert}
           />
           </Suspense>
         </div>
@@ -3164,6 +3171,8 @@ export default function AgriCopilot({
                                     diagnosisContext={`Crop: ${crop}. Stage: ${cropStage}. Diagnosis: ${diagnosis.diagnosis}. Symptoms recognized: ${diagnosis.symptomsBreakdown?.join(', ')}. Action plan: ${diagnosis.verificationAdvice}`} 
                                     lang={lang} 
                                     locationContext={globalLocation ? `GPS: ${globalLocation.latitude}, ${globalLocation.longitude}` : "Bangladesh"} 
+                                    onNavigateTab={onNavigateTab}
+                                    onRequestExpert={onRequestExpert}
                                   />
                                   </Suspense>
 

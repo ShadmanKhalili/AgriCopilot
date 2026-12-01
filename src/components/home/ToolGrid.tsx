@@ -8,6 +8,9 @@ import toBn from '../../utils/banglaNum';
 
 type IconType = React.ComponentType<{ className?: string }>;
 
+/** How the crop doctor opens: a photo, or live video. */
+export type CropDoctorMode = 'static_upload' | 'live_stream';
+
 interface Tool {
   tab: Tab;
   icon: IconType;
@@ -15,12 +18,14 @@ interface Tool {
   en: string;
   /** Icon colour, light and dark. */
   tone: string;
+  /** For the crop doctor tab: open it in photo or live video mode. */
+  mode?: CropDoctorMode;
 }
 
 /** The eight tools a farmer reaches for most, in the order they are shown. */
 export const HOME_TOOLS: Tool[] = [
-  { tab: 'agri-copilot', icon: Stethoscope, bn: 'ফসলের ডাক্তার', en: 'Crop doctor', tone: 'text-emerald-700 dark:text-emerald-400' },
-  { tab: 'crop-health', icon: Video, bn: 'লাইভ ভিডিও', en: 'Live video', tone: 'text-rose-700 dark:text-rose-400' },
+  { tab: 'agri-copilot', mode: 'static_upload', icon: Stethoscope, bn: 'ফসলের ডাক্তার', en: 'Crop doctor', tone: 'text-emerald-700 dark:text-emerald-400' },
+  { tab: 'agri-copilot', mode: 'live_stream', icon: Video, bn: 'লাইভ ভিডিও', en: 'Live video', tone: 'text-rose-700 dark:text-rose-400' },
   { tab: 'weather-advisory', icon: CloudSun, bn: 'আবহাওয়া', en: 'Weather', tone: 'text-sky-700 dark:text-sky-400' },
   { tab: 'market-connect', icon: TrendingUp, bn: 'বাজার দর', en: 'Market price', tone: 'text-amber-700 dark:text-amber-400' },
   { tab: 'krishi-profit', icon: Wallet, bn: 'লাভ-খরচ', en: 'Profit and cost', tone: 'text-emerald-700 dark:text-emerald-400' },
@@ -34,21 +39,23 @@ interface Props {
   onNavigate: (tab: Tab) => void;
   /** Expert replies the farmer has not read yet. */
   unreadExpertCount: number;
+  /** Opens the crop doctor in photo or live video mode; without it the tab just opens. */
+  onOpenCropDoctor?: (mode: CropDoctorMode) => void;
 }
 
 /** Eight big tiles, two to a row, each at least 72px tall: an icon and a few words. */
-export default function ToolGrid({ lang, onNavigate, unreadExpertCount }: Props) {
+export default function ToolGrid({ lang, onNavigate, unreadExpertCount, onOpenCropDoctor }: Props) {
   const bn = lang === 'bn';
   return (
     <ul className="grid grid-cols-2 gap-3">
-      {HOME_TOOLS.map(({ tab, icon: Icon, bn: labelBn, en: labelEn, tone }) => {
+      {HOME_TOOLS.map(({ tab, mode, icon: Icon, bn: labelBn, en: labelEn, tone }) => {
         const label = bn ? labelBn : labelEn;
         const badge = tab === 'expert-hub' && unreadExpertCount > 0 ? (bn ? toBn(unreadExpertCount) : String(unreadExpertCount)) : null;
         return (
-          <li key={tab} className="min-w-0">
+          <li key={mode ? `${tab}-${mode}` : tab} className="min-w-0">
             <button
               type="button"
-              onClick={() => onNavigate(tab)}
+              onClick={() => (mode && onOpenCropDoctor ? onOpenCropDoctor(mode) : onNavigate(tab))}
               aria-label={badge ? (bn ? `${label}, ${badge}টি নতুন উত্তর` : `${label}, ${badge} new ${unreadExpertCount === 1 ? 'reply' : 'replies'}`) : undefined}
               className="relative flex flex-col items-center justify-center gap-1.5 w-full min-h-[88px] rounded-2xl border border-stone-200 dark:border-emerald-900/50 bg-white dark:bg-[#0c1c13] px-2 py-3 text-center shadow-sm active:scale-[0.97] transition-transform focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400/60"
             >

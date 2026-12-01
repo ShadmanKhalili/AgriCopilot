@@ -1325,5 +1325,12 @@ service cloud.firestore {
     match /briefing_usage/{date} {
       allow read, write: if false;
     }
+
+    // Per-account Live counters (Phase 12): /api/live-tool calls and uncharged
+    // tools-off retry tokens per UTC day ('{uid}_{YYYYMMDD}'). Written only by
+    // the server (service account); never readable or writable by clients.
+    match /liveUsage/{docId} {
+      allow read, write: if false;
+    }
   }
 }

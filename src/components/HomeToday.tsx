@@ -12,7 +12,7 @@ import { AskBar } from './assistant/AskBar';
 import { ASK_HEADING } from '../constants/assistant';
 import AreaWarningStrip from './home/AreaWarningStrip';
 import TodayLightsRow from './home/TodayLightsRow';
-import ToolGrid from './home/ToolGrid';
+import ToolGrid, { type CropDoctorMode } from './home/ToolGrid';
 import { todayForRequest } from './assistant/assistantView';
 import { useAuth } from './AuthProvider';
 import { dhakaDateString, isTaskDue, restoreTask } from '../utils/farmTaskDates';
@@ -27,6 +27,8 @@ const MySeasonCard = lazy(() => import('./home/MySeasonCard'));
 interface Props {
   lang: Language;
   onNavigate: (tab: Tab) => void;
+  /** Opens the crop doctor in photo or live video mode (live video is inside the crop doctor). */
+  onOpenCropDoctor?: (mode: CropDoctorMode) => void;
   onOpenAllServices: () => void;
   onSetArea: () => void;
   /** The area's name as shown in the header, when known. */
@@ -42,7 +44,7 @@ interface Props {
  * camera, live video), today's spray / irrigate / fertilise lights, my season,
  * my tasks, then eight big doors into the tools a farmer uses most.
  */
-export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetArea, locationName, unreadExpertCount, onAsk }: Props) {
+export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetArea, locationName, unreadExpertCount, onAsk, onOpenCropDoctor }: Props) {
   const { location } = useAppSettings();
   const { state, retry } = useTodayWeather(location);
   const bn = lang === 'bn';
@@ -115,8 +117,8 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
           lang={lang}
           compact
           onAsk={onAsk}
-          onCamera={() => onNavigate('agri-copilot')}
-          onLive={() => onNavigate('crop-health')}
+          onCamera={() => (onOpenCropDoctor ? onOpenCropDoctor('static_upload') : onNavigate('agri-copilot'))}
+          onLive={() => (onOpenCropDoctor ? onOpenCropDoctor('live_stream') : onNavigate('agri-copilot'))}
         />
       </Card>
 
@@ -221,7 +223,7 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
 
       <HomeCalendarTasks lang={lang} onNavigate={onNavigate} signals={signals} />
 
-      <ToolGrid lang={lang} onNavigate={onNavigate} unreadExpertCount={unreadExpertCount} />
+      <ToolGrid lang={lang} onNavigate={onNavigate} unreadExpertCount={unreadExpertCount} onOpenCropDoctor={onOpenCropDoctor} />
 
       <button
         type="button"

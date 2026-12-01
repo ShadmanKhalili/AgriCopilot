@@ -342,6 +342,62 @@ export const chargeGlobalAiCall = async (
   }
 };
 
+// ── Server-only per-account Live counters (Phase 12) ───────────────────────
+//
+//   liveUsage/{uid}_{YYYYMMDD}      (UTC day, like the aiUsage events)
+//     toolCalls: /api/live-tool calls today
+//     retries:   uncharged "tools off" retry tokens today
+//
+// Written only with the service account; the Firestore rules close the
+// collection to every client. Incremented atomically (`documents:commit`
+// field transform), so parallel instances never lose a count.
+
+export type AdminFetchLike = (path: string, init?: RequestInit) => Promise<Response>;
+
+/** Default budget for one counter write. */
+export const COUNTER_TIMEOUT_MS = 1_500;
+
+/** The day's `liveUsage` document path for one account. */
+export const liveUsageDocPath = (uid: string, when: Date = new Date()): string =>
+  `liveUsage/${uid.replace(/[^A-Za-z0-9_-]/g, '_')}_${utcDayKey(when)}`;
+
+/**
+ * Add 1 to `field` of the server-only document `docPath` and return the new
+ * value, or null when the counter could not be reached (the caller decides
+ * whether that fails open or closed). Never throws.
+ */
+export const incrementAdminCounter = async (
+  fetcher: AdminFetchLike,
+  docPath: string,
+  field: string,
+  timeoutMs: number = COUNTER_TIMEOUT_MS
+): Promise<number | null> => {
+  try {
+    const response = await fetcher('/documents:commit', {
+      method: 'POST',
+      signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
+      body: JSON.stringify({
+        writes: [
+          {
+            update: { name: firestoreDocumentName(docPath), fields: {} },
+            updateMask: { fieldPaths: [] },
+            updateTransforms: [
+              { fieldPath: field, increment: { integerValue: '1' } },
+              { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+            ],
+          },
+        ],
+      }),
+    });
+    if (!response.ok) return null;
+    const data: any = await response.json();
+    const count = Number(data?.writeResults?.[0]?.transformResults?.[0]?.integerValue);
+    return Number.isFinite(count) ? count : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * The account's plan. Premium is stored on the profile and only an admin can
  * set it, so it wins. Otherwise a guest account (`isGuest` from the verified
