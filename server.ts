@@ -14,7 +14,8 @@ import { extractClientIpFromHeaders } from "./netlify/functions/_shared/ip-limit
 import { extractBearerTokenFromHeader, verifyIdToken } from "./netlify/functions/_shared/auth.ts";
 import { countAiUsageToday, dailyAiLimit, dailyLimitMessage, getUserPlan, recordAiUsage, utcDayNumber } from "./netlify/functions/_shared/usage-quota.ts";
 import { maxOutputTokensFromEnv, sanitizeGenerationConfig, findUnsupportedContent, configTextChars, MAX_CONFIG_TEXT_CHARS } from "./netlify/functions/_shared/ai-config.ts";
-import { issueLiveToken, liveTokenMessage } from "./netlify/functions/_shared/live-token.ts";
+import { issueLiveToken, liveTokenMessage, reserveLiveRetry, serverFarmContext } from "./netlify/functions/_shared/live-token.ts";
+import { adminFetch } from "./netlify/functions/_shared/service-account.ts";
 import { farmActionsFromFeed } from "./netlify/functions/_shared/farm-actions.ts";
 import { isSafeSprayWindowHour } from "./netlify/functions/_shared/spray-window.ts";
 import { parseIpLiteral, isNonPublicIp } from "./netlify/functions/_shared/client-ip.ts";
@@ -29,6 +30,8 @@ import wbIndicatorsHandler from "./netlify/functions/wb-indicators.ts";
 import sentinelHandler from "./netlify/functions/sentinel.ts";
 import assistantHandler from "./netlify/functions/assistant.ts";
 import briefingHandler from "./netlify/functions/briefing.ts";
+import liveToolHandler from "./netlify/functions/live-tool.ts";
+import liveSummaryHandler from "./netlify/functions/live-summary.ts";
 import { normalizeWeatherQuery, serverWeatherKey } from "./netlify/functions/_shared/weather-request.ts";
 import {
   getFreshMarketBulletin,
@@ -108,6 +111,15 @@ async function startServer() {
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: { error: "Too many briefing requests. Please wait a minute and try again." }
+  });
+
+  // Phase 12 live tools: same per-IP limit as the Netlify function's config (60 a minute).
+  const liveToolLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 60,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: "Too many live tool requests. Please wait a minute and try again." }
   });
 
   // Apply general rate limiter to all /api routes
@@ -406,7 +418,11 @@ async function startServer() {
 
       // The body carries only small validated inputs; the system instruction
       // is built and locked into the token by the shared builder.
-      const result = await issueLiveToken(client as any, user.uid, idToken, req.body, user.isGuest);
+      // Phase 12: the farm context comes from the farmer's own records; the client's text is the fallback.
+      const result = await issueLiveToken(client as any, user.uid, idToken, req.body, user.isGuest, {
+        loadFarmContext: (farmLang, maxChars) => serverFarmContext(user.uid, farmLang, { adminFetch, maxChars }),
+        reserveRetry: () => reserveLiveRetry(user.uid, { adminFetch }),
+      });
       if (result.ok === false) {
         return res.status(result.status).json({ code: result.code, error: result.error });
       }
@@ -414,7 +430,8 @@ async function startServer() {
       return res.json({
         token: result.token,
         expireTime: result.expireTime,
-        model: result.model
+        model: result.model,
+        tools: result.tools
       });
     } catch (err: any) {
       // Details stay in the server log; the caller gets a generic message.
@@ -467,6 +484,12 @@ async function startServer() {
 
   // Phase 11 daily briefing: today's stored briefing or a rule-built one (no AI). Same handler as the Netlify function.
   app.post("/api/briefing", briefingLimiter, (req, res) => callFetchHandler(briefingHandler, req, res));
+
+  // Phase 12: one tool call from a Live session (no AI call, no quota). Same handler as the Netlify function.
+  app.post("/api/live-tool", liveToolLimiter, (req, res) => callFetchHandler(liveToolHandler, req, res));
+
+  // Phase 12 live session summary: one AI call (charged like an assistant turn), rule summary as the fallback. Same handler as the Netlify function.
+  app.post("/api/live-summary", aiLimiter, (req, res) => callFetchHandler(liveSummaryHandler, req, res));
 
   app.post("/api/ai-proxy", aiLimiter, async (req, res) => {
     try {

@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Mic, MicOff, PhoneOff, Phone, Loader2, Volume2, Bot, BrainCircuit, Zap, Sparkles, ChevronDown, ChevronUp, Square } from 'lucide-react';
-import { getLiveAiClient, LIVE_API_MODEL, LIVE_EXTENDED_THINKING_MODEL, type LiveSessionOptions } from '../services/ai';
+import { getLiveAiClient, liveClientHasTools, LIVE_API_MODEL, LIVE_EXTENDED_THINKING_MODEL, type LiveSessionOptions } from '../services/ai';
 import { LiveServerMessage, Modality, ThinkingLevel } from '@google/genai';
 import { motion, AnimatePresence } from 'motion/react';
 import toast from 'react-hot-toast';
@@ -10,22 +10,40 @@ import {
   liveResilienceConfig,
   withResumeHandle,
   type LiveReconnector,
+  type ReconnectStopReason,
 } from '../utils/liveSession';
+import { createToolsFallback } from '../utils/liveToolsFallback';
+import { appendTranscriptChunk, type LiveCallTurn } from '../utils/liveTranscript';
+import { locationFromContext } from '../utils/liveLocation';
+import { auth } from '../firebase';
+import { useAuth } from './AuthProvider';
+import { useLiveTools } from '../hooks/useLiveTools';
+import { getTodayReading } from '../hooks/useTodayWeather';
+import { LiveActionCards } from './live/LiveActionCards';
+import { expertSeedFrom, openScreenTarget, todayForRequest } from './assistant/assistantView';
+import { saveLiveSummary } from '../services/liveSummary';
+import type { OpenScreen } from '../constants/assistant';
+import type { Tab } from '../nav/tabs';
 
 interface LiveExpertCallProps {
   diagnosisContext: string;
   lang: string;
   locationContext?: string;
+  /** Phase 12: a button on a live card opens another tab (the call ends first). */
+  onNavigateTab?: (tab: Tab, payload?: { crop: string }) => void;
+  /** Phase 12: the "ask an expert" button on a live card hands this seed to the expert request. */
+  onRequestExpert?: (seed: { category?: string; crop?: string; diagnosisSummary?: string }) => void;
 }
 
-export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bangladesh" }: LiveExpertCallProps) {
+export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bangladesh", onNavigateTab, onRequestExpert }: LiveExpertCallProps) {
+  const { user } = useAuth();
   const [isCalling, setIsCalling] = useState(false);
   const [isRinging, setIsRinging] = useState(false);
   const [isConnected, setIsConnected] = useState(false);
   const [isExtendedThinking, setIsExtendedThinking] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [callStatus, setCallStatus] = useState<'idle' | 'listening' | 'thinking' | 'speaking'>('idle');
+  const [callStatusRaw, setCallStatus] = useState<'idle' | 'listening' | 'thinking' | 'speaking'>('idle');
   const [audioLevel, setAudioLevel] = useState<number[]>(new Array(32).fill(0));
   const [callDuration, setCallDuration] = useState(0);
   const [liveThinkingText, setLiveThinkingText] = useState<string>('');
@@ -60,6 +78,10 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
   // so this keeps the turn open until the model says it is idle.
   const isModelBusyRef = useRef<boolean>(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  // Phase 12: what was said, in order (role 'user' is the farmer). The call had
+  // no transcript; the live tools read the farmer's words from it and the
+  // summary at the end is made from it.
+  const turnsRef = useRef<LiveCallTurn[]>([]);
 
   // Sound effects generator
   const playSystemSound = (type: 'ring' | 'connect' | 'end' | 'hangup') => {
@@ -189,46 +211,76 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
       console.warn("Live call already in progress or ringing. Ignoring duplicate call request.");
       return;
     }
+    // Clean up any previous call artifacts first. This must come BEFORE the call
+    // takes its number: endCall() also moves sessionIdRef on, so a number taken
+    // earlier would already be out of date and every callback of this call (and
+    // the check after connect) would treat it as an old call and drop it.
+    endCall();
     isStartingCallRef.current = true;
     sessionIdRef.current += 1;
     const currentSessionId = sessionIdRef.current;
-
-    // Clean up any previous call artifacts first
-    endCall();
+    // True once the farmer hung up (or another call started) while this flow was
+    // waiting: everything after an `await` must check it before it touches state,
+    // refs, the visualizer or a socket, so a stale flow never ends or overwrites
+    // a newer call.
+    const isStale = () => sessionIdRef.current !== currentSessionId;
+    // The audio contexts THIS flow made. endCall() only closes the ones in the
+    // refs, and a stale flow never puts its own there, so it closes them itself.
+    const ownContexts: AudioContext[] = [];
+    const closeOwnContexts = () => {
+      for (const ctx of ownContexts) {
+        if (ctx.state === 'closed') continue;
+        try { void ctx.close().catch(() => {}); } catch (e) {}
+      }
+      ownContexts.length = 0;
+    };
     // A previous call can end mid-reasoning; don't carry a stale busy flag
     // into the new session or the first turn would never release the lock.
     isModelBusyRef.current = false;
     setIsCalling(true);
     setIsRinging(true);
-    
+
     try {
       // Output AudioContext (24kHz for crystal-clear model speech playback)
-      const outputAudioCtx = new (window.AudioContext || (window as any).webkitAudioContext)({ 
+      const outputAudioCtx = new (window.AudioContext || (window as any).webkitAudioContext)({
         sampleRate: 24000,
         latencyHint: 'interactive'
       });
+      ownContexts.push(outputAudioCtx);
       if (outputAudioCtx.state === 'suspended') {
         await outputAudioCtx.resume();
       }
+      if (isStale()) { closeOwnContexts(); return; }
       outputAudioContextRef.current = outputAudioCtx;
 
       // Input AudioContext (16kHz for microphone capture)
-      const inputAudioCtx = new (window.AudioContext || (window as any).webkitAudioContext)({ 
+      const inputAudioCtx = new (window.AudioContext || (window as any).webkitAudioContext)({
         sampleRate: 16000,
         latencyHint: 'interactive'
       });
+      ownContexts.push(inputAudioCtx);
       if (inputAudioCtx.state === 'suspended') {
         await inputAudioCtx.resume();
       }
+      if (isStale()) { closeOwnContexts(); return; }
       audioContextRef.current = inputAudioCtx;
-      
-      // Start Ringing Loop (3-4 seconds delay)
+
+      // Start Ringing Loop (3-4 seconds delay). The ring only plays while this
+      // call is still the current one (a newer call must not hear an old ring).
       playSystemSound('ring');
-      const ringInterval = setInterval(() => playSystemSound('ring'), 2500);
-      
+      const ringInterval = setInterval(() => {
+        if (!isStale()) playSystemSound('ring');
+      }, 2500);
+
       // Wait for "Ringing" delay to complete for realism
-      await new Promise(resolve => setTimeout(resolve, 4000));
-      clearInterval(ringInterval);
+      try {
+        await new Promise(resolve => setTimeout(resolve, 4000));
+      } finally {
+        clearInterval(ringInterval);
+      }
+      // The farmer hung up while it rang: do not ask for a token (it counts as a
+      // live session) and do not open a socket.
+      if (isStale()) { closeOwnContexts(); return; }
 
       // The live token is locked to one model, so pick it before asking for one.
       const selectedLiveModel = isExtendedThinking ? LIVE_EXTENDED_THINKING_MODEL : LIVE_API_MODEL;
@@ -242,11 +294,18 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
         locationContext,
         diagnosisContext,
       };
+      // What the CURRENT token was asked for. A resume (or any other new token)
+      // must ask for the same tools setting; the one-time retry without tools
+      // (utils/liveToolsFallback) is the only thing that changes it.
+      let sessionOptions: LiveSessionOptions = liveSessionOptions;
 
       let ai: any = null;
       try {
         ai = await getLiveAiClient(selectedLiveModel, liveSessionOptions);
       } catch (err: any) {
+        // The call ended or a newer one began while the token was requested: the
+        // newer call owns the toasts and the state now.
+        if (isStale()) { closeOwnContexts(); return; }
         const errorMsg = String(err?.message || err || '');
         const isKeySuspended = errorMsg.includes('suspended') || errorMsg.includes('API key') || errorMsg.includes('403');
         const isLimitReached = err?.status === 429;
@@ -264,15 +323,19 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
                 ? "ভয়েস কল সার্ভারের সাথে সংযুক্ত হতে পারেনি। অনুগ্রহ করে আবার চেষ্টা করুন।" 
                 : "Could not establish secure Live voice session. Please try again.")
         );
-        setIsCalling(false);
-        setIsRinging(false);
+        // Hang up cleanly: release the audio contexts and the "starting" flag, or
+        // the start button would stay blocked until the page is reloaded.
+        endCall();
         return;
       }
+
+      // The token arrived after the farmer hung up: nothing to connect.
+      if (isStale()) { closeOwnContexts(); return; }
 
       if (!ai) {
         throw new Error("Gemini AI instance unavailable");
       }
-      
+
       const analyser = outputAudioCtx.createAnalyser();
       analyser.fftSize = 64;
       analyserRef.current = analyser;
@@ -304,6 +367,9 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
       // the same ones (the fallback below can change both).
       let connectModel: string = selectedLiveModel;
       let connectConfig: any = liveConfig;
+      // True once the first connection's `onopen` has opened the microphone. A
+      // later connection (a resume, or the retry without tools) then skips that.
+      let initStarted = false;
 
       // One set of callbacks per connection. `isResume` is true for a
       // reconnect, whose `onopen` must not rebuild the microphone pipeline that
@@ -311,7 +377,12 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
       const makeLiveCallbacks = (connGen: number, isResume: boolean) => ({
         onopen: async () => {
           if (sessionIdRef.current !== currentSessionId || connGenRef.current !== connGen) return;
+          // The socket is open: from here a close before the server says anything
+          // is a refusal of the setup, which the retry without tools answers (a
+          // network failure before this point is not retried).
+          toolsFallback.markOpened();
           if (isResume) return;
+          initStarted = true;
           reconnector.markConnected();
           setIsConnected(true);
           setIsCalling(false);
@@ -328,10 +399,15 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
                 echoCancellation: true,
                 noiseSuppression: true,
                 autoGainControl: true,
-              } 
+              }
             });
+            // The call ended while the browser asked for the microphone: let it go.
+            if (sessionIdRef.current !== currentSessionId) {
+              stream.getTracks().forEach(track => track.stop());
+              return;
+            }
             streamRef.current = stream;
-            
+
             const source = inputAudioCtx.createMediaStreamSource(stream);
             
             const userAnalyser = inputAudioCtx.createAnalyser();
@@ -420,7 +496,8 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
             source.connect(processor);
           } catch (err) {
             console.error("Microphone access denied:", err);
-            endCall();
+            // Only end THIS call: a newer one may be running by now.
+            if (sessionIdRef.current === currentSessionId) endCall();
           }
         },
         onmessage: (message: LiveServerMessage) => {
@@ -430,6 +507,13 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
           if (message.sessionResumptionUpdate || message.goAway) {
             reconnector.handleMessage(message);
           }
+
+          // Any message means Gemini accepted the session's configuration: a
+          // later drop is no longer a failed start (no retry without tools).
+          toolsFallback.markServerMessage();
+
+          // Phase 12: a tool call (or the cancellation of one) carries no audio or text.
+          if (liveTools.handleMessage(message)) return;
 
           // 1. Audio stream playback
           const parts = message.serverContent?.modelTurn?.parts;
@@ -457,6 +541,7 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
           // 3. Spoken transcription from Live API
           const outputTransText = (message.serverContent as any)?.outputTranscription?.text;
           if (outputTransText && outputTransText.trim().length > 0) {
+            appendTranscriptChunk(turnsRef.current, 'model', outputTransText);
             isAiTurnInProgressRef.current = true;
             setLiveTranscription(prev => (prev ? prev + ' ' + outputTransText : outputTransText).slice(-300));
             setCallStatus('speaking');
@@ -464,6 +549,7 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
 
           const inputTransText = (message.serverContent as any)?.inputTranscription?.text;
           if (inputTransText) {
+            appendTranscriptChunk(turnsRef.current, 'user', inputTransText);
             setUserSpeechTranscript(inputTransText);
             setCallStatus('listening');
           }
@@ -515,12 +601,16 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
         // latest handle, or gives up with a message and ends the call.
         onclose: () => {
           if (sessionIdRef.current === currentSessionId && connGenRef.current === connGen) {
+            // A close before the server said anything is a failed start: one
+            // silent retry without tools comes first (see utils/liveToolsFallback).
+            if (toolsFallback.handleDrop()) return;
             reconnector.handleClose();
           }
         },
         onerror: (err: any) => {
           if (sessionIdRef.current === currentSessionId && connGenRef.current === connGen) {
             console.error("Live API Error:", err);
+            if (toolsFallback.handleDrop()) return;
             reconnector.handleError();
           }
         }
@@ -529,6 +619,32 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
       // Reconnects keep the microphone, audio contexts and timer running; only
       // the WebSocket is replaced.
       const reconnectToastId = 'live-call-reconnect';
+      // Drop the old socket. Empty sessionRef first so audio stops going to it,
+      // then bump the generation so its late callbacks are ignored.
+      const dropOldSocket = () => {
+        const old = sessionRef.current;
+        // Tool calls still waiting for an answer: tell the old connection they
+        // failed before it is closed (a dead socket just throws, which is
+        // caught). The resumed session does not get them: it starts from before
+        // the call, see liveToolsController.
+        if (old) liveTools.failPending(old);
+        sessionRef.current = null;
+        connGenRef.current += 1;
+        try { old?.close(); } catch (e) {}
+      };
+      // The call cannot go on: tell the farmer and stop cleanly.
+      const giveUpCall = (reason: ReconnectStopReason) => {
+        toast.dismiss(reconnectToastId);
+        toast.error(
+          reason === 'limit' || reason === 'resume-cap'
+            ? liveReconnectMessage(reason, lang)
+            : reason === 'never-connected' && lang !== 'bn'
+            ? "Live API connection failed. This might be due to iframe security policies. Please try opening the app in a new tab."
+            : liveReconnectMessage('failed', lang),
+          { id: 'live-call-disconnected' }
+        );
+        endCall();
+      };
       const reconnector = createLiveReconnector<any, any>({
         connect: (client, handle) => {
           const gen = ++connGenRef.current;
@@ -539,16 +655,10 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
           });
         },
         // A new token counts one more live session against the daily allowance.
-        getFreshClient: () => getLiveAiClient(connectModel, liveSessionOptions),
+        // It asks for the same tools setting as the call's current token.
+        getFreshClient: () => getLiveAiClient(connectModel, sessionOptions),
         isCurrent: () => sessionIdRef.current === currentSessionId,
-        closeOld: () => {
-          // Empty sessionRef first so audio stops going to the old socket, then
-          // bump the generation so its late callbacks are ignored.
-          const old = sessionRef.current;
-          sessionRef.current = null;
-          connGenRef.current += 1;
-          try { old?.close(); } catch (e) {}
-        },
+        closeOld: dropOldSocket,
         onReconnecting: () => {
           // Do not mix the old connection's half-spoken turn into the new one.
           isAiTurnInProgressRef.current = false;
@@ -565,23 +675,44 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
           setCallStatus('listening');
           toast.dismiss(reconnectToastId);
         },
-        onGiveUp: (reason) => {
-          toast.dismiss(reconnectToastId);
-          toast.error(
-            reason === 'limit' || reason === 'resume-cap'
-              ? liveReconnectMessage(reason, lang)
-              : reason === 'never-connected' && lang !== 'bn'
-              ? "Live API connection failed. This might be due to iframe security policies. Please try opening the app in a new tab."
-              : liveReconnectMessage('failed', lang),
-            { id: 'live-call-disconnected' }
-          );
-          endCall();
-        },
+        onGiveUp: giveUpCall,
       });
       reconnectorRef.current = reconnector;
 
+      // Phase 12: if the server refuses the tool lock when the socket opens (the
+      // socket opens, then closes before the server says anything), try once more
+      // without tools, silently. A failure before the socket opened (offline, a
+      // blocked WebSocket) is not a refusal and is not retried. The microphone and
+      // timers keep running.
+      const toolsFallback = createToolsFallback<any, any>({
+        toolsOn: liveClientHasTools(ai),
+        isCurrent: () => sessionIdRef.current === currentSessionId,
+        closeOld: dropOldSocket,
+        getFreshClient: () => {
+          // Resumes must ask for the same setting, but only THIS request is the
+          // free retry (the server does not charge it, 2 a day).
+          sessionOptions = { ...liveSessionOptions, tools: false };
+          return getLiveAiClient(connectModel, { ...sessionOptions, retry: true });
+        },
+        connect: (client) => {
+          const gen = ++connGenRef.current;
+          return client.live.connect({
+            model: connectModel,
+            config: connectConfig,
+            callbacks: makeLiveCallbacks(gen, initStarted),
+          });
+        },
+        onConnected: (session) => {
+          sessionRef.current = session;
+          isStartingCallRef.current = false;
+        },
+        onFailed: (error) => giveUpCall((error as { status?: number } | null)?.status === 429 ? 'limit' : 'never-connected'),
+      });
+
       let activeSession: any = null;
       const firstGen = ++connGenRef.current;
+      // The connection number of the socket this flow is waiting for.
+      let waitingGen = firstGen;
       try {
         activeSession = await ai.live.connect({
           model: selectedLiveModel,
@@ -589,7 +720,13 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
           callbacks: makeLiveCallbacks(firstGen, false)
         });
       } catch (connectError) {
-        if (isExtendedThinking && sessionIdRef.current === currentSessionId) {
+        // The call ended (or a newer one began) while the socket was opening: this
+        // flow is stale and must not touch the newer call's state.
+        if (isStale()) return;
+        // The socket's own close or error already started the retry without tools
+        // (it moved the connection number on): that retry owns the session now.
+        if (connGenRef.current !== waitingGen) return;
+        if (isExtendedThinking) {
           console.warn("Live Extended Thinking connection error, falling back to Gemini 3.8 Live Extended:", connectError);
           toast(lang === 'bn'
             ? 'লাইভ এক্সটেন্ডেড মডেলে (Gemini 3.8 Live Extended) কল সংযোগ করা হচ্ছে...'
@@ -598,21 +735,40 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
           delete fallbackConfig.thinkingConfig;
           // The first token is locked to the extended model and single-use,
           // so the fallback model needs a token of its own.
-          const fallbackAi: any = await getLiveAiClient(LIVE_API_MODEL, liveSessionOptions);
+          const fallbackAi: any = await getLiveAiClient(LIVE_API_MODEL, sessionOptions);
+          if (isStale()) return;
+          toolsFallback.setToolsOn(liveClientHasTools(fallbackAi));
           const fallbackGen = ++connGenRef.current;
+          waitingGen = fallbackGen;
           // A reconnect must use the model and config this connection uses.
           connectModel = LIVE_API_MODEL;
           connectConfig = fallbackConfig;
-          activeSession = await fallbackAi.live.connect({
-            model: LIVE_API_MODEL,
-            config: fallbackConfig,
-            callbacks: makeLiveCallbacks(fallbackGen, false)
-          });
+          try {
+            activeSession = await fallbackAi.live.connect({
+              model: LIVE_API_MODEL,
+              config: fallbackConfig,
+              callbacks: makeLiveCallbacks(fallbackGen, false)
+            });
+          } catch (fallbackError) {
+            if (isStale()) return;
+            // The retry without tools may already have started (see above).
+            if (connGenRef.current !== waitingGen) return;
+            // A connect() that throws is a network failure, not a refusal of the
+            // tools: no retry without them.
+            throw fallbackError;
+          }
         } else {
           throw connectError;
         }
       }
-      if (sessionIdRef.current !== currentSessionId) {
+      // The call ended while the socket was opening: close the socket that
+      // opened and leave the newer call (if any) alone.
+      if (isStale()) {
+        try { activeSession.close(); } catch (e) {}
+        return;
+      }
+      // The retry without tools took over this connection while it was opening.
+      if (connGenRef.current !== waitingGen) {
         try { activeSession.close(); } catch (e) {}
         return;
       }
@@ -621,8 +777,12 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
       
     } catch (error) {
       console.error("Failed to start live call:", error);
-      setIsCalling(false);
-      isStartingCallRef.current = false;
+      // A stale flow (the farmer hung up, or a newer call began) must not touch
+      // the state, the flags or the call of whoever owns them now.
+      if (isStale()) {
+        closeOwnContexts();
+        return;
+      }
       endCall();
     }
   };
@@ -691,6 +851,29 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
   };
 
   const endCall = () => {
+    // Phase 12: one short summary line in the Krishi Sathi conversation and one
+    // timeline event per call (skipped when the farmer said nothing). The user
+    // is read from `auth` because this function can run from a callback made
+    // before the guest account existed. Never throws; not awaited.
+    const callTurns = turnsRef.current;
+    turnsRef.current = [];
+    const summaryUser = auth.currentUser ?? user;
+    const summaryLang = lang === 'bn' ? 'bn' : 'en';
+    // The call is over: its cards, tool calls and actions are forgotten at once
+    // (a new call can start). The actions for the summary come back after a "yes"
+    // whose save is still in flight has had a moment (at most 2 s) to finish, so
+    // hanging up right after tapping "হ্যাঁ" still says "saved".
+    void liveTools.closeSession().then((callActions) =>
+      saveLiveSummary({
+        uid: summaryUser?.uid ?? null,
+        lang: summaryLang,
+        kind: 'voice',
+        turns: callTurns,
+        actions: callActions,
+        fullName: summaryUser?.displayName ?? undefined,
+      }),
+    );
+
     sessionIdRef.current += 1;
     isStartingCallRef.current = false;
     // Cancel any pending reconnect so it cannot reopen a call the farmer ended.
@@ -753,6 +936,37 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
       endCall();
     };
   }, []);
+
+  // Phase 12: tools in the live call. The server locks the tool list into the
+  // token; a call arrives as a message, runs on the server, and a proposal comes
+  // back as a yes/no card. Declared AFTER the unmount cleanup above on purpose:
+  // React runs cleanups in declaration order, so the call's actions are still
+  // there when endCall() reads them for the summary.
+  const liveTools = useLiveTools({
+    lang: lang === 'bn' ? 'bn' : 'en',
+    uid: user?.uid ?? null,
+    getSession: () => sessionRef.current,
+    getFarmerTurns: () => turnsRef.current,
+    location: locationFromContext(locationContext),
+    getToday: async () => todayForRequest(await getTodayReading(locationFromContext(locationContext))),
+  });
+  // A tool call that is waiting for its answer shows the existing "thinking" state.
+  const callStatus = liveTools.busy && callStatusRaw !== 'speaking' ? 'thinking' : callStatusRaw;
+
+  // A button on a live card opens another screen. The call ends first (its
+  // summary is saved), then the app goes there. When this call was given no way
+  // to open it, the call carries on instead of ending for nothing.
+  const openLiveScreen = (screen: OpenScreen) => {
+    if (screen.screen === 'expert_request' && onRequestExpert) {
+      endCall();
+      onRequestExpert(expertSeedFrom(screen.seed));
+      return;
+    }
+    if (!onNavigateTab) return;
+    endCall();
+    const target = openScreenTarget(screen);
+    onNavigateTab(target.tab, target.payload);
+  };
 
   const toggleMute = () => {
     setIsMuted(prev => {
@@ -875,7 +1089,7 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
         >
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(34,197,94,0.15),transparent)] pointer-events-none"></div>
           <div className="absolute inset-0 bg-black/40 backdrop-blur-3xl pointer-events-none"></div>
-          
+
           <div className="flex flex-col items-center space-y-2 relative z-10 w-full pt-10">
             <motion.div 
               initial={{ scale: 0.9 }}
@@ -1003,7 +1217,24 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
             </div>
           </div>
 
-          <div className="relative flex items-center justify-center w-full h-48 relative z-10" aria-hidden="true">
+          {/* Phase 12: yes/no cards and "open this screen" buttons from the live
+              tools. They sit IN the flow, between the header (title, status,
+              the "thinking details" toggle, subtitles) and the controls, so they
+              can never cover the toggle or the stop, mic and hang-up buttons on
+              a short panel; the panel grows by the height of the cards instead,
+              and the decorative level bars below make room (h-24). */}
+          <LiveActionCards
+            uid={user?.uid ?? null}
+            lang={lang === 'bn' ? 'bn' : 'en'}
+            cards={liveTools.cards}
+            onDismiss={liveTools.dismissCard}
+            onCardEnd={liveTools.recordOutcome}
+            onCardSaving={liveTools.trackSave}
+            onOpenScreen={openLiveScreen}
+            className="relative z-20 w-full shrink-0 my-3"
+          />
+
+          <div className={`relative flex items-center justify-center w-full relative z-10 ${liveTools.cards.length > 0 ? 'h-24' : 'h-48'}`} aria-hidden="true">
             <div className="flex items-center justify-center gap-1 w-full max-w-sm px-4">
               {audioLevel.map((level, i) => (
                 <motion.div

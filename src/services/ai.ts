@@ -176,13 +176,43 @@ export interface LiveSessionOptions {
   locationContext?: string;
   diagnosisContext?: string;
   farmContext?: string;
+  /**
+   * Phase 12: the token carries the server's tool list unless this is `false`.
+   * It is sent only when `false` (the one-time retry after a connect that
+   * failed with tools on, see utils/liveToolsFallback), and a resume must pass
+   * the same value as the session's current token. The browser can only turn
+   * tools off, never choose them.
+   */
+  tools?: boolean;
+  /**
+   * Phase 12: this token is THE one retry without tools, asked for because the
+   * socket opened and then closed before the server said anything (see
+   * utils/liveToolsFallback). It goes out as `{ tools: false, retry: true }` and
+   * only together with `tools: false`; the server does not charge such a token
+   * (2 a day at most). A resume's token never sets it: it asks for `tools: false`
+   * alone, and counts as a live session like any other resume.
+   */
+  retry?: boolean;
 }
 
-// Ephemeral Live API Token retrieval for direct WebSocket sessions. The server
-// locks the token to `model` and to the instructions it builds from `options`,
-// so a session must connect with that same model and send no instructions or
-// tools of its own.
-export const getEphemeralLiveToken = async (model: string, options: LiveSessionOptions): Promise<string> => {
+// The body of the token request. Only small validated inputs go out; `tools`
+// is sent only when it is `false` (the server's default is "with tools"), and
+// `retry` only together with it.
+export const buildLiveTokenBody = (model: string, options: LiveSessionOptions) => ({
+  model,
+  kind: options.kind,
+  mode: options.mode,
+  lang: options.lang,
+  thinkingLevel: options.thinkingLevel,
+  locationContext: options.locationContext,
+  diagnosisContext: options.diagnosisContext,
+  farmContext: options.farmContext,
+  ...(options.tools === false ? { tools: false, ...(options.retry === true ? { retry: true } : {}) } : {}),
+});
+
+// A minted token and whether it carries the tool list (the server says; it may
+// have minted without tools after Gemini refused the lock).
+const requestLiveToken = async (model: string, options: LiveSessionOptions): Promise<{ token: string; tools: boolean }> => {
   const idToken = await ensureAiSession();
   const response = await fetchWithTimeout('/api/gemini/live-token', {
     method: 'POST',
@@ -191,16 +221,7 @@ export const getEphemeralLiveToken = async (model: string, options: LiveSessionO
       Authorization: `Bearer ${idToken}`,
       ...(await getAppCheckHeader()),
     },
-    body: JSON.stringify({
-      model,
-      kind: options.kind,
-      mode: options.mode,
-      lang: options.lang,
-      thinkingLevel: options.thinkingLevel,
-      locationContext: options.locationContext,
-      diagnosisContext: options.diagnosisContext,
-      farmContext: options.farmContext,
-    }),
+    body: JSON.stringify(buildLiveTokenBody(model, options)),
     timeoutMs: 15000,
     retries: 0
   });
@@ -229,15 +250,35 @@ export const getEphemeralLiveToken = async (model: string, options: LiveSessionO
   if (!data.token) {
     throw new Error("No token returned by live-token service");
   }
-  return data.token;
+  return { token: data.token, tools: typeof data.tools === 'boolean' ? data.tools : options.tools !== false };
 };
+
+// Ephemeral Live API Token retrieval for direct WebSocket sessions. The server
+// locks the token to `model` and to the instructions (and tool list) it builds
+// from `options`, so a session must connect with that same model and send no
+// instructions or tools of its own.
+export const getEphemeralLiveToken = async (model: string, options: LiveSessionOptions): Promise<string> =>
+  (await requestLiveToken(model, options)).token;
+
+// Whether the token behind each live client carries the tool list.
+const liveClientTools = new WeakMap<object, boolean>();
+
+/**
+ * True when the token this client was made from carries the tool list (also
+ * when it is not known). False means a session without tools: a failed
+ * connect then has nothing to do with tools, so it is not retried without them.
+ */
+export const liveClientHasTools = (client: unknown): boolean =>
+  client !== null && typeof client === 'object' ? liveClientTools.get(client) !== false : true;
 
 // Returns a fresh GoogleGenAI instance initialized with a single-use ephemeral token.
 // The token is minted server-side; no long-lived provider key reaches the browser.
 export const getLiveAiClient = async (model: string, options: LiveSessionOptions): Promise<GoogleGenAI> => {
-  const token = await getEphemeralLiveToken(model, options);
+  const { token, tools } = await requestLiveToken(model, options);
   const GenAI = await loadGoogleGenAI();
-  return new GenAI({ apiKey: token });
+  const client = new GenAI({ apiKey: token });
+  liveClientTools.set(client, tools);
+  return client;
 };
 
 // All text generation is proxied through the server. This keeps GEMINI_API_KEY

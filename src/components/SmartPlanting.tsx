@@ -568,6 +568,7 @@ Crops to Avoid:
 ${results.avoid?.map((r:any) => `- ${r.crop}: ${r.evidence}`).join('\n')}`}
                 lang={lang}
                 locationContext={effectiveLocation ? `GPS: ${effectiveLocation.latitude}, ${effectiveLocation.longitude}` : (activeUpazila ? `${activeUpazila.name}, ${activeDistrict?.name}` : "Bangladesh")}
+                onNavigateTab={onNavigateTab}
               />
             </div>
           </div>

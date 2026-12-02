@@ -2,7 +2,8 @@ import { Handler } from '@netlify/functions';
 import { GoogleGenAI } from '@google/genai';
 import { extractBearerTokenFromHeader, verifyIdToken } from './_shared/auth.ts';
 import { checkIpRateLimit, extractClientIpFromHeaders, liveTokensPerIpPerMinute } from './_shared/ip-limit.ts';
-import { issueLiveToken, liveTokenMessage } from './_shared/live-token.ts';
+import { issueLiveToken, liveTokenMessage, reserveLiveRetry, serverFarmContext } from './_shared/live-token.ts';
+import { adminFetch } from './_shared/service-account.ts';
 import { APP_CHECK_HEADER_NAME, verifyAppCheck } from './_shared/app-check.ts';
 import { chargeGlobalAiCall } from './_shared/usage-quota.ts';
 
@@ -28,7 +29,9 @@ const json = (statusCode: number, body: Record<string, unknown>) => ({
  *
  * The request carries small validated inputs only (screen, mode, language,
  * place name, farm-memory text). The server builds the system instruction and
- * locks it into the token (see `_shared/live-token.ts`). Errors returned to
+ * locks it into the token with the tool list (see `_shared/live-token.ts`).
+ * Phase 12: the farm context is built here from the farmer's own records
+ * (`serverFarmContext`); the client's `farmContext` is only the fallback. Errors returned to
  * the caller are generic; details go to the server log.
  */
 export const handler: Handler = async (event) => {
@@ -132,7 +135,10 @@ export const handler: Handler = async (event) => {
       });
     }
 
-    const result = await issueLiveToken(client, user.uid, token, requestBody, user.isGuest);
+    const result = await issueLiveToken(client, user.uid, token, requestBody, user.isGuest, {
+      loadFarmContext: (farmLang, maxChars) => serverFarmContext(user.uid, farmLang, { adminFetch, maxChars }),
+      reserveRetry: () => reserveLiveRetry(user.uid, { adminFetch }),
+    });
     if (result.ok === false) {
       return json(result.status, { code: result.code, error: result.error });
     }
@@ -140,7 +146,8 @@ export const handler: Handler = async (event) => {
     return json(200, {
       token: result.token,
       expireTime: result.expireTime,
-      model: result.model
+      model: result.model,
+      tools: result.tools
     });
   } catch (err: any) {
     // Details stay in the server log; the caller gets a generic message.

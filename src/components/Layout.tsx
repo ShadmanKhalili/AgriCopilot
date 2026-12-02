@@ -1252,6 +1252,10 @@ export default function Layout() {
                         <HomeToday
                           lang={lang}
                           onNavigate={(tab) => handleNavigateTab(tab)}
+                          onOpenCropDoctor={(mode) => {
+                            setAgriCopilotMode(mode);
+                            handleNavigateTab('agri-copilot');
+                          }}
                           onOpenAllServices={() => {
                             setSelectedPillarFilter('all');
                             setIsMobileMenuOpen(true);

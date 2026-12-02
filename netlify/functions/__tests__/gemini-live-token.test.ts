@@ -24,7 +24,15 @@ vi.mock('../_shared/usage-quota.ts', () => ({
   chargeGlobalAiCall: vi.fn(async () => ({ ok: true, enabled: false })),
 }));
 
+// The farmer's records on the server (Firestore REST as the service account).
+const adminFetch = vi.fn(async (_path: string, _init?: RequestInit) => new Response('{}', { status: 404 }));
+vi.mock('../_shared/service-account.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../_shared/service-account.ts')>()),
+  adminFetch: (path: string, init?: RequestInit) => adminFetch(path, init),
+}));
+
 import { handler } from '../gemini-live-token.ts';
+import { __resetLiveTokenLocksForTests } from '../_shared/live-token.ts';
 
 const call = (body: unknown, method = 'POST') =>
   (handler as any)(
@@ -40,6 +48,9 @@ const call = (body: unknown, method = 'POST') =>
 beforeEach(() => {
   process.env.GEMINI_API_KEY = 'test-key';
   create.mockReset();
+  adminFetch.mockReset();
+  adminFetch.mockImplementation(async () => new Response('{}', { status: 404 }));
+  __resetLiveTokenLocksForTests();
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -73,6 +84,42 @@ describe('gemini-live-token handler', () => {
     const params = create.mock.calls[0][0];
     expect(params.config.liveConnectConstraints.config.systemInstruction).toContain('Rice');
     expect(params.config.lockAdditionalFields).toContain('tools');
+  });
+
+  it('locks the server tool list in the token and says so', async () => {
+    create.mockResolvedValue({ name: 'auth_tokens/xyz' });
+    const res = await call({ kind: 'video', mode: 'quick', lang: 'bn' });
+    expect(JSON.parse(res.body).tools).toBe(true);
+    const params = create.mock.calls[0][0];
+    expect(params.config.liveConnectConstraints.config.tools[0].functionDeclarations.length).toBeGreaterThan(5);
+    expect(params.config.lockAdditionalFields).toContain('tools');
+  });
+
+  it('mints without tools when the body asks for tools: false', async () => {
+    create.mockResolvedValue({ name: 'auth_tokens/xyz' });
+    const res = await call({ kind: 'video', mode: 'quick', lang: 'bn', tools: false });
+    expect(JSON.parse(res.body).tools).toBe(false);
+    expect(create.mock.calls[0][0].config.liveConnectConstraints.config.tools).toBeUndefined();
+  });
+
+  it('builds the farm context from the server records, the client text only as fallback', async () => {
+    create.mockResolvedValue({ name: 'auth_tokens/xyz' });
+    adminFetch.mockImplementation(async (path: string) =>
+      path === '/documents/users/u1/farm_profile/main'
+        ? new Response(
+            JSON.stringify({
+              name: 'projects/p/databases/(default)/documents/users/u1/farm_profile/main',
+              fields: { mainCrop: { stringValue: 'potato' } },
+            }),
+            { status: 200 }
+          )
+        : new Response('{}', { status: 404 })
+    );
+    await call({ kind: 'video', mode: 'quick', lang: 'en', farmContext: 'Client says jute' });
+    const text = create.mock.calls[0][0].config.liveConnectConstraints.config.systemInstruction;
+    expect(text).toContain('FARMER CONTEXT');
+    expect(text).toMatch(/potato/i);
+    expect(text).not.toContain('Client says jute');
   });
 
   it('locks compression but not session resumption in the token', async () => {

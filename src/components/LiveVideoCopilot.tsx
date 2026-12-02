@@ -6,7 +6,7 @@ import {
   BrainCircuit, Cpu, ChevronDown, ChevronUp, Square, Briefcase, FileText, Download, Play, Layers, Award,
   CalendarDays, HelpCircle, ListChecks, Share2, X
 } from 'lucide-react';
-import { getLiveAiClient, generateSpeech, LIVE_API_MODEL, LIVE_EXTENDED_THINKING_MODEL, type LiveSessionOptions } from '../services/ai';
+import { getLiveAiClient, generateSpeech, liveClientHasTools, LIVE_API_MODEL, LIVE_EXTENDED_THINKING_MODEL, type LiveSessionOptions } from '../services/ai';
 import { auth, ensureAiSession, getAppCheckHeader } from '../firebase';
 import { buildFarmMemoryContext } from '../utils/farmMemory';
 import { captureToDataUrl } from '../utils/imageCapture';
@@ -18,7 +18,17 @@ import {
   liveResilienceConfig,
   withResumeHandle,
   type LiveReconnector,
+  type ReconnectStopReason,
 } from '../utils/liveSession';
+import { createToolsFallback } from '../utils/liveToolsFallback';
+import { appendTranscriptChunk, type LiveCallTurn } from '../utils/liveTranscript';
+import { useLiveTools } from '../hooks/useLiveTools';
+import { getTodayReading } from '../hooks/useTodayWeather';
+import { LiveActionCards } from './live/LiveActionCards';
+import { expertSeedFrom, openScreenTarget, screensForHost, todayForRequest } from './assistant/assistantView';
+import { liveTimelineEvent, saveLiveSummary, summaryActions } from '../services/liveSummary';
+import type { OpenScreen } from '../constants/assistant';
+import type { Tab } from '../nav/tabs';
 import type { LiveServerMessage } from '@google/genai';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -61,6 +71,10 @@ interface LiveVideoCopilotProps {
   locationContext?: string;
   globalLocation?: { latitude: number; longitude: number } | null;
   onCaptureFrameForDeepDiagnosis?: (imageDataUrl: string) => void;
+  /** Phase 12: a button on a live card opens another tab (the call ends first). */
+  onNavigateTab?: (tab: Tab, payload?: { crop: string }) => void;
+  /** Phase 12: the "ask an expert" button on a live card hands this seed to the expert request. */
+  onRequestExpert?: (seed: { category?: string; crop?: string; diagnosisSummary?: string }) => void;
 }
 
 interface TranscriptTurn {
@@ -127,7 +141,9 @@ export default function LiveVideoCopilot({
   lang,
   locationContext = "Bangladesh",
   globalLocation = null,
-  onCaptureFrameForDeepDiagnosis
+  onCaptureFrameForDeepDiagnosis,
+  onNavigateTab,
+  onRequestExpert
 }: LiveVideoCopilotProps) {
   const { user, userRole } = useAuth();
   const [isSessionActive, setIsSessionActive] = useState(false);
@@ -271,6 +287,13 @@ export default function LiveVideoCopilot({
   const isMutedRef = useRef(false);
   const speechRecognitionRef = useRef<any>(null);
   const transcriptsRef = useRef<TranscriptTurn[]>([]);
+  // Phase 12: what was said, in order, built from the RAW pieces of the live
+  // transcription (appendTranscriptChunk joins the pieces of one speaker as they
+  // came, spaces included). The subtitles above keep their own sentence-by-sentence
+  // turns; the live tools (the farmer's words for the amount check), the dossier
+  // and the session summary read this one, so a number the farmer said in pieces
+  // ("৫০" + "০ টাকা") is never torn apart. Role 'user' is the farmer.
+  const liveTurnsRef = useRef<LiveCallTurn[]>([]);
   const callDurationRef = useRef<number>(0);
 
   // Subtitle Sentence Queue & Interval Management
@@ -454,6 +477,33 @@ export default function LiveVideoCopilot({
     };
   }, []);
 
+  // Phase 12: tools in the live session. The server locks the tool list into the
+  // token; a call arrives as a message, runs on the server, and a proposal comes
+  // back as a yes/no card. Declared AFTER the unmount cleanup above on purpose:
+  // React runs cleanups in declaration order, so the session's actions are still
+  // there when stopAllMedia() reads them for the summary.
+  const liveTools = useLiveTools({
+    lang: lang === 'bn' ? 'bn' : 'en',
+    uid: user?.uid ?? null,
+    getSession: () => sessionRef.current,
+    // The whole transcript (raw pieces joined per speaker); role 'user' is the farmer, anything else the assistant.
+    getFarmerTurns: () => liveTurnsRef.current,
+    location: globalLocation,
+    getToday: async () => todayForRequest(await getTodayReading(globalLocation)),
+  });
+  // A tool call that is waiting for its answer shows the existing "analyzing" state.
+  const shownLiveState = liveTools.busy && liveState !== 'speaking' ? 'analyzing' : liveState;
+  // The camera view is the crop doctor already: no button back to it.
+  const liveCards = liveTools.cards.filter((card) => card.kind !== 'screen' || screensForHost([card.screen], 'crop_doctor').length > 0);
+  // On a phone a card needs the room of the full-screen view (the small inline
+  // view is only about 280px tall). Only a NEW card does this, so leaving
+  // full screen while a card waits is respected.
+  useEffect(() => {
+    if (liveCards.length > 0 && isSessionActive && typeof window !== 'undefined' && window.innerWidth < 768) {
+      setIsFullscreen(true);
+    }
+  }, [liveCards.length, isSessionActive]);
+
   // System sounds
   const playTone = useCallback((freq: number, duration: number, volume: number = 0.05) => {
     try {
@@ -475,7 +525,12 @@ export default function LiveVideoCopilot({
   }, []);
 
   // Initialize Camera Feed
-  const startCamera = async (targetFacingMode: 'environment' | 'user' = facingMode) => {
+  // `forSession`: the number of the live session that asks (startLiveSession).
+  // When it is no longer the current one by the time the browser has answered
+  // the camera / microphone prompt, the new stream is stopped and null comes
+  // back, so a stopped (or replaced) session never leaves the devices on or
+  // overwrites the newer session's stream.
+  const startCamera = async (targetFacingMode: 'environment' | 'user' = facingMode, forSession?: number) => {
     try {
       setCameraError(null);
       if (mediaStreamRef.current) {
@@ -518,6 +573,10 @@ export default function LiveVideoCopilot({
         }
       }
 
+      if (forSession !== undefined && sessionIdRef.current !== forSession) {
+        stream.getTracks().forEach(t => t.stop());
+        return null;
+      }
       mediaStreamRef.current = stream;
 
       if (videoRef.current && stream.getVideoTracks().length > 0) {
@@ -536,6 +595,8 @@ export default function LiveVideoCopilot({
       return stream;
     } catch (err: any) {
       console.warn("Camera/microphone permission notice:", err?.name || err?.message || err);
+      // A session that was stopped meanwhile owns no error message or screen state.
+      if (forSession !== undefined && sessionIdRef.current !== forSession) return null;
       const isDenied = err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError';
       const msg = lang === 'bn' 
         ? (isDenied
@@ -814,14 +875,33 @@ export default function LiveVideoCopilot({
       console.warn("Live session already active or connecting. Ignoring duplicate start request.");
       return;
     }
-    // Ensure clean slate before opening new session
-    isStartingSessionRef.current = true;
+    // Ensure clean slate before opening new session. This must come BEFORE the
+    // session takes its number and sets the "starting" flag: stopAllMedia()
+    // moves sessionIdRef on and clears the flag, so a flag set earlier would be
+    // lost (a second tap during the camera prompt would start a second session)
+    // and a number taken earlier would already be out of date.
     stopAllMedia();
+    isStartingSessionRef.current = true;
     setIsConnecting(true);
     setCameraError(null);
 
     sessionIdRef.current += 1;
     const currentSessionId = sessionIdRef.current;
+    // True once the farmer stopped the session (or another one began) while this
+    // flow was waiting: everything after an `await` checks it before it touches
+    // state, refs, the visualizer or a socket, so a stale flow never ends or
+    // overwrites a newer session.
+    const isStale = () => sessionIdRef.current !== currentSessionId;
+    // The audio contexts THIS flow made. stopAllMedia() only closes the ones in
+    // the refs, and a stale flow never puts its own there, so it closes them itself.
+    const ownContexts: AudioContext[] = [];
+    const closeOwnContexts = () => {
+      for (const ctx of ownContexts) {
+        if (ctx.state === 'closed') continue;
+        try { void ctx.close().catch(() => {}); } catch (e) {}
+      }
+      ownContexts.length = 0;
+    };
 
     // Auto-enter fullscreen on mobile screens for native camera app feel
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
@@ -831,7 +911,18 @@ export default function LiveVideoCopilot({
     try {
       // The Live session authenticates with a single-use ephemeral token minted
       // server-side (/api/gemini/live-token), so no client-side API key is needed.
-      const stream = await startCamera();
+      const stream = await startCamera(facingMode, currentSessionId);
+      if (isStale()) {
+        // Stopped while the browser asked for the camera: let the devices go.
+        if (stream) {
+          stream.getTracks().forEach(t => t.stop());
+          if (mediaStreamRef.current === stream) {
+            mediaStreamRef.current = null;
+            setIsCameraActive(false);
+          }
+        }
+        return;
+      }
       if (!stream) {
         setIsConnecting(false);
         isStartingSessionRef.current = false;
@@ -840,6 +931,7 @@ export default function LiveVideoCopilot({
 
       // Explicitly reset session transcript refs to guarantee clear session boundaries
       transcriptsRef.current = [];
+      liveTurnsRef.current = [];
       setTranscripts([]);
       callDurationRef.current = 0;
       setCallDuration(0);
@@ -849,9 +941,11 @@ export default function LiveVideoCopilot({
         sampleRate: 24000,
         latencyHint: 'interactive'
       });
+      ownContexts.push(outputAudioCtx);
       if (outputAudioCtx.state === 'suspended') {
         await outputAudioCtx.resume();
       }
+      if (isStale()) { closeOwnContexts(); return; }
       outputAudioContextRef.current = outputAudioCtx;
 
       // Input AudioContext (16kHz for microphone capture)
@@ -859,9 +953,11 @@ export default function LiveVideoCopilot({
         sampleRate: 16000,
         latencyHint: 'interactive'
       });
+      ownContexts.push(inputAudioCtx);
       if (inputAudioCtx.state === 'suspended') {
         await inputAudioCtx.resume();
       }
+      if (isStale()) { closeOwnContexts(); return; }
       audioContextRef.current = inputAudioCtx;
 
       const analyser = outputAudioCtx.createAnalyser();
@@ -894,6 +990,10 @@ export default function LiveVideoCopilot({
       } catch (memErr) {
         console.warn('Farm memory unavailable:', memErr);
       }
+      // Stopped while the farm memory loaded: nothing of this flow may go on
+      // (the contexts and the visualizer are in the refs and stopAllMedia has
+      // closed and cancelled them; this flow owns nothing else yet).
+      if (isStale()) return;
       setMemoryLoaded(!!farmMemoryBlock);
 
       // The live token is locked to one model, so pick it before asking for one.
@@ -909,11 +1009,18 @@ export default function LiveVideoCopilot({
         locationContext,
         farmContext: farmMemoryBlock,
       };
+      // What the CURRENT token was asked for. A resume (or any other new token)
+      // must ask for the same tools setting; the one-time retry without tools
+      // (utils/liveToolsFallback) is the only thing that changes it.
+      let sessionOptions: LiveSessionOptions = liveSessionOptions;
 
       let ai: any = null;
       try {
         ai = await getLiveAiClient(selectedLiveModel, liveSessionOptions);
       } catch (err: any) {
+        // The session was stopped (or a newer one began) while the token was
+        // requested: the newer session owns the toasts and the state now.
+        if (isStale()) return;
         const errorMsg = String(err?.message || err || '');
         const isKeySuspended = errorMsg.includes('suspended') || errorMsg.includes('API key') || errorMsg.includes('403');
         const isLimitReached = err?.status === 429;
@@ -935,6 +1042,9 @@ export default function LiveVideoCopilot({
         isStartingSessionRef.current = false;
         return;
       }
+
+      // The token arrived after the session was stopped: nothing to connect.
+      if (isStale()) return;
 
       if (!ai) {
         throw new Error("Gemini AI instance unavailable");
@@ -970,6 +1080,10 @@ export default function LiveVideoCopilot({
       // the same ones (the fallback below can change both).
       let connectModel: string = selectedLiveModel;
       let connectConfig: any = liveConfig;
+      // True once the first connection's `onopen` has built the microphone, frame
+      // loop and timers. A later connection (a resume, or the retry without
+      // tools) then skips that part.
+      let initStarted = false;
 
       // One set of callbacks per connection. `connGen` ties them to that
       // connection; `isResume` is true for a reconnect, whose `onopen` must not
@@ -977,7 +1091,12 @@ export default function LiveVideoCopilot({
       const makeLiveCallbacks = (connGen: number, isResume: boolean) => ({
         onopen: async () => {
           if (sessionIdRef.current !== currentSessionId || connGenRef.current !== connGen) return;
+          // The socket is open: from here a close before the server says anything
+          // is a refusal of the setup, which the retry without tools answers (a
+          // network failure before this point is not retried).
+          toolsFallback.markOpened();
           if (isResume) return;
+          initStarted = true;
           reconnector.markConnected();
           setIsConnecting(false);
           isStartingSessionRef.current = false;
@@ -1121,6 +1240,21 @@ export default function LiveVideoCopilot({
             reconnector.handleMessage(message);
           }
 
+          // Any message means Gemini accepted the session's configuration: a
+          // later drop is no longer a failed start (no retry without tools).
+          toolsFallback.markServerMessage();
+
+          // Phase 12: a tool call (or the cancellation of one) carries no audio
+          // or text. It is answered even after a barge-in, because the model
+          // waits for the answer.
+          if (liveTools.handleMessage(message)) return;
+
+          // The farmer's own words go into the tools / summary transcript as the
+          // raw pieces they came in, even after a barge-in: they are not part of
+          // the answer that was cancelled, and the amount check needs them whole.
+          const rawFarmerPiece = (message.serverContent as any)?.inputTranscription?.text;
+          if (typeof rawFarmerPiece === 'string') appendTranscriptChunk(liveTurnsRef.current, 'user', rawFarmerPiece);
+
           // Discard subsequent chunks if the response was cancelled or stopped by user
           if (isAiTurnCancelledRef.current) {
             if (message.serverContent?.turnComplete || message.serverContent?.interrupted) {
@@ -1143,12 +1277,14 @@ export default function LiveVideoCopilot({
 
           // 2. Extract spoken transcription returned by Gemini Live
           const spokenText = message.serverContent?.outputTranscription?.text;
+          if (typeof spokenText === 'string') appendTranscriptChunk(liveTurnsRef.current, 'model', spokenText);
           if (spokenText && spokenText.trim().length > 0) {
             isAiTurnInProgressRef.current = true;
             processIncomingModelText(spokenText);
           }
 
           // 3. Extract farmer input transcription returned by Gemini Live
+          // (The subtitles below keep the old trimmed piece-by-piece turns.)
           const userSpokenText = (message.serverContent as any)?.inputTranscription?.text;
           if (userSpokenText && userSpokenText.trim().length > 0) {
             const userTurn: TranscriptTurn = {
@@ -1223,6 +1359,9 @@ export default function LiveVideoCopilot({
         // from the latest handle, or gives up with a message and stops.
         onclose: () => {
           if (sessionIdRef.current === currentSessionId && connGenRef.current === connGen) {
+            // A close before the server said anything is a failed start: one
+            // silent retry without tools comes first (see utils/liveToolsFallback).
+            if (toolsFallback.handleDrop()) return;
             reconnector.handleClose();
           }
         },
@@ -1230,6 +1369,7 @@ export default function LiveVideoCopilot({
         onerror: (err: any) => {
           if (sessionIdRef.current === currentSessionId && connGenRef.current === connGen) {
             console.error("Gemini 3.8 Live Extended Error:", err);
+            if (toolsFallback.handleDrop()) return;
             reconnector.handleError();
           }
         }
@@ -1238,6 +1378,30 @@ export default function LiveVideoCopilot({
       // Reconnects keep the camera, microphone, audio contexts, transcript and
       // timers running; only the WebSocket is replaced.
       const reconnectToastId = 'live-video-reconnect';
+      // Drop the old socket. Empty sessionRef first so audio and frames stop
+      // going to it, then bump the generation so its late callbacks are ignored.
+      const dropOldSocket = () => {
+        const old = sessionRef.current;
+        // Tool calls still waiting for an answer: tell the old connection they
+        // failed before it is closed (a dead socket just throws, which is
+        // caught). The resumed session does not get them: it starts from before
+        // the call, see liveToolsController.
+        if (old) liveTools.failPending(old);
+        sessionRef.current = null;
+        connGenRef.current += 1;
+        try { old?.close(); } catch (e) {}
+      };
+      // The session cannot go on: tell the farmer and stop cleanly.
+      const giveUpSession = (reason: ReconnectStopReason) => {
+        toast.dismiss(reconnectToastId);
+        toast.error(
+          reason === 'limit' || reason === 'resume-cap'
+            ? liveReconnectMessage(reason, lang)
+            : liveReconnectMessage('failed', lang),
+          { id: 'live-video-disconnected' }
+        );
+        stopAllMedia();
+      };
       const reconnector = createLiveReconnector<any, any>({
         connect: (client, handle) => {
           const gen = ++connGenRef.current;
@@ -1248,16 +1412,10 @@ export default function LiveVideoCopilot({
           });
         },
         // A new token counts one more live session against the daily allowance.
-        getFreshClient: () => getLiveAiClient(connectModel, liveSessionOptions),
+        // It asks for the same tools setting as the session's current token.
+        getFreshClient: () => getLiveAiClient(connectModel, sessionOptions),
         isCurrent: () => sessionIdRef.current === currentSessionId,
-        closeOld: () => {
-          // Empty sessionRef first so audio and frames stop going to the old
-          // socket, then bump the generation so its late callbacks are ignored.
-          const old = sessionRef.current;
-          sessionRef.current = null;
-          connGenRef.current += 1;
-          try { old?.close(); } catch (e) {}
-        },
+        closeOld: dropOldSocket,
         onReconnecting: () => {
           // Do not mix the old connection's half-spoken turn into the new one.
           flushRemainingModelText();
@@ -1275,21 +1433,44 @@ export default function LiveVideoCopilot({
           setLiveState('listening');
           toast.dismiss(reconnectToastId);
         },
-        onGiveUp: (reason) => {
-          toast.dismiss(reconnectToastId);
-          toast.error(
-            reason === 'limit' || reason === 'resume-cap'
-              ? liveReconnectMessage(reason, lang)
-              : liveReconnectMessage('failed', lang),
-            { id: 'live-video-disconnected' }
-          );
-          stopAllMedia();
-        },
+        onGiveUp: giveUpSession,
       });
       reconnectorRef.current = reconnector;
 
+      // Phase 12: if the server refuses the tool lock when the socket opens (the
+      // socket opens, then closes before the server says anything), try once more
+      // without tools, silently. A failure before the socket opened (offline, a
+      // blocked WebSocket) is not a refusal and is not retried. The camera,
+      // microphone and timers keep running.
+      const toolsFallback = createToolsFallback<any, any>({
+        toolsOn: liveClientHasTools(ai),
+        isCurrent: () => sessionIdRef.current === currentSessionId,
+        closeOld: dropOldSocket,
+        getFreshClient: () => {
+          // Resumes must ask for the same setting, but only THIS request is the
+          // free retry (the server does not charge it, 2 a day).
+          sessionOptions = { ...liveSessionOptions, tools: false };
+          return getLiveAiClient(connectModel, { ...sessionOptions, retry: true });
+        },
+        connect: (client) => {
+          const gen = ++connGenRef.current;
+          return client.live.connect({
+            model: connectModel,
+            config: connectConfig,
+            callbacks: makeLiveCallbacks(gen, initStarted),
+          });
+        },
+        onConnected: (session) => {
+          sessionRef.current = session;
+          isStartingSessionRef.current = false;
+        },
+        onFailed: (error) => giveUpSession((error as { status?: number } | null)?.status === 429 ? 'limit' : 'never-connected'),
+      });
+
       let activeSession: any = null;
       const firstGen = ++connGenRef.current;
+      // The connection number of the socket this flow is waiting for.
+      let waitingGen = firstGen;
       try {
         activeSession = await ai.live.connect({
           model: selectedLiveModel,
@@ -1297,7 +1478,13 @@ export default function LiveVideoCopilot({
           callbacks: makeLiveCallbacks(firstGen, false)
         });
       } catch (connectError) {
-        if (isExtendedThinking && sessionIdRef.current === currentSessionId) {
+        // The session ended (or a newer one began) while the socket was opening:
+        // this flow is stale and must not touch the newer session's state.
+        if (isStale()) return;
+        // The socket's own close or error already started the retry without tools
+        // (it moved the connection number on): that retry owns the session now.
+        if (connGenRef.current !== waitingGen) return;
+        if (isExtendedThinking) {
           console.warn("Live Video Extended Thinking connection error, falling back to Gemini 3.8 Live Extended:", connectError);
           toast(lang === 'bn'
             ? 'লাইভ এক্সটেন্ডেড মডেলে (Gemini 3.8 Live Extended) ভিডিও সংযোগ করা হচ্ছে...'
@@ -1306,21 +1493,40 @@ export default function LiveVideoCopilot({
           delete fallbackConfig.thinkingConfig;
           // The first token is locked to the extended model and single-use,
           // so the fallback model needs a token of its own.
-          const fallbackAi: any = await getLiveAiClient(LIVE_API_MODEL, liveSessionOptions);
+          const fallbackAi: any = await getLiveAiClient(LIVE_API_MODEL, sessionOptions);
+          if (isStale()) return;
+          toolsFallback.setToolsOn(liveClientHasTools(fallbackAi));
           const fallbackGen = ++connGenRef.current;
+          waitingGen = fallbackGen;
           // A reconnect must use the model and config this connection uses.
           connectModel = LIVE_API_MODEL;
           connectConfig = fallbackConfig;
-          activeSession = await fallbackAi.live.connect({
-            model: LIVE_API_MODEL,
-            config: fallbackConfig,
-            callbacks: makeLiveCallbacks(fallbackGen, false)
-          });
+          try {
+            activeSession = await fallbackAi.live.connect({
+              model: LIVE_API_MODEL,
+              config: fallbackConfig,
+              callbacks: makeLiveCallbacks(fallbackGen, false)
+            });
+          } catch (fallbackError) {
+            if (isStale()) return;
+            // The retry without tools may already have started (see above).
+            if (connGenRef.current !== waitingGen) return;
+            // A connect() that throws is a network failure, not a refusal of the
+            // tools: no retry without them.
+            throw fallbackError;
+          }
         } else {
           throw connectError;
         }
       }
-      if (sessionIdRef.current !== currentSessionId) {
+      // The session ended while the socket was opening: close the socket that
+      // opened and leave the newer session (if any) alone.
+      if (isStale()) {
+        try { activeSession.close(); } catch (e) {}
+        return;
+      }
+      // The retry without tools took over this connection while it was opening.
+      if (connGenRef.current !== waitingGen) {
         try { activeSession.close(); } catch (e) {}
         return;
       }
@@ -1329,6 +1535,12 @@ export default function LiveVideoCopilot({
 
     } catch (err: any) {
       console.error("Failed to start Live Video Copilot:", err);
+      // A stale flow (stopped, or a newer session began) must not toast, clear the
+      // flags or stop the newer session's camera and microphone.
+      if (isStale()) {
+        closeOwnContexts();
+        return;
+      }
       toast.error(
         lang === 'bn'
           ? 'লাইভ ভিডিও চালু করা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।'
@@ -1341,8 +1553,25 @@ export default function LiveVideoCopilot({
     }
   };
 
-  // Extraction of live session data into farmer profile & credit dossier (Summary Only - Never verbatim)
-  const saveLiveSessionDossier = async (dialogueTurns: TranscriptTurn[], duration: number) => {
+  // Extraction of live session data into farmer profile & credit dossier (Summary Only - Never verbatim).
+  // Resolves with the session's AI summary text when the AI produced one (the
+  // same text that goes into the dossier), else null. The Krishi Sathi
+  // conversation line reuses that text, so a session costs ONE AI call, not two.
+  const saveLiveSessionDossier = async (
+    dialogueTurns: LiveCallTurn[],
+    duration: number,
+    toolActions: { name: string; status: string }[] = []
+  ): Promise<string | null> => {
+    // Phase 12: what the farmer confirmed on a live card, as key facts
+    // ("Saved: reminder [Farmer-confirmed]"). The first line of the shared
+    // timeline event is the method, which this record states itself.
+    const savedFacts = liveTimelineEvent({
+      kind: 'video',
+      lang: lang === 'bn' ? 'bn' : 'en',
+      summary: '',
+      actions: summaryActions(toolActions),
+    }).keyFacts.slice(1);
+
     // Isolated temporary guest session to prevent attribution to shared identifiers
     let guestSessionId = typeof window !== 'undefined' ? sessionStorage.getItem('agri_temp_guest_session_id') : null;
     if (!guestSessionId) {
@@ -1362,6 +1591,9 @@ export default function LiveVideoCopilot({
     const defaultActionSteps = lang === 'bn'
       ? ['সন্দেহজনক আক্রান্ত পাতা আলাদা করে ফেলুন', 'পরিষ্কার ছবি তুলে সংরক্ষণ করুন', '৩ দিন পর আবার লাইভ ভিডিওতে দেখান']
       : ['Isolate suspicious affected leaves', 'Keep clear photos for comparison', 'Re-check with live video in 3 days'];
+
+    // The AI's own summary text of this session, once the model has given one.
+    let aiSummaryText: string | null = null;
 
     // 1. If dialogue occurred, distill an executive summary via server-side AI proxy with explicit provenance
     if (dialogueTurns.length > 0) {
@@ -1422,17 +1654,23 @@ Return a JSON object with this exact structure:
         if (proxyResp.ok) {
           const proxyData = await readJsonWithTimeout<any>(proxyResp, 45000);
           const parsed = JSON.parse(proxyData.text || '{}');
+          if (typeof parsed.comprehensiveSummary === 'string' && parsed.comprehensiveSummary.trim()) {
+            aiSummaryText = parsed.comprehensiveSummary.trim();
+          }
           const title = parsed.sessionTitle || (lang === 'bn' ? 'লাইভ ভিডিও ও ভয়েস পরামর্শ সেশন' : 'Live Video & Voice Consultation Session');
           const summary = parsed.comprehensiveSummary || (lang === 'bn' 
             ? 'সরাসরি ভিডিও ক্যামেরায় ফসলের স্বাস্থ্য পর্যবেক্ষণ করা হয়েছে এবং বালাই ব্যবস্থাপনার প্রাথমিক পরামর্শ প্রদান করা হয়েছে (এআই অনুমান, অপ্রমাণিত)।'
             : 'Visual crop health inspection completed with IPM management advisory provided (AI-generated, unverified).');
-          const keyFacts: string[] = Array.isArray(parsed.keyFacts) && parsed.keyFacts.length > 0 
-            ? parsed.keyFacts 
-            : [
-                `কলের ব্যাপ্তি: ${Math.max(1, Math.round(duration))} সেকেন্ড [সিস্টেম রেকর্ড]`,
-                `পদ্ধতি: লাইভ ক্যামেরা ভিজ্যুয়াল মূল্যায়ন [AI-generated, unverified]`,
-                ...(parsed.crop ? [`ফসল: ${parsed.crop} [AI visual identification]`] : [])
-              ];
+          const keyFacts: string[] = [
+            ...(Array.isArray(parsed.keyFacts) && parsed.keyFacts.length > 0
+              ? parsed.keyFacts
+              : [
+                  `কলের ব্যাপ্তি: ${Math.max(1, Math.round(duration))} সেকেন্ড [সিস্টেম রেকর্ড]`,
+                  `পদ্ধতি: লাইভ ক্যামেরা ভিজ্যুয়াল মূল্যায়ন [AI-generated, unverified]`,
+                  ...(parsed.crop ? [`ফসল: ${parsed.crop} [AI visual identification]`] : [])
+                ]),
+            ...savedFacts,
+          ];
           const crop = parsed.crop || undefined;
           const insight = parsed.insightForCreditProfile || (lang === 'bn' ? 'লাইভ ক্যামেরায় ডিজিটাল পরামর্শ গ্রহণ' : 'Conducted live visual consultation');
           const actionSteps: string[] = Array.isArray(parsed.actionSteps)
@@ -1474,7 +1712,7 @@ Return a JSON object with this exact structure:
                   ? 'পরামর্শের সারসংক্ষেপ আপনার স্মার্ট কৃষক কার্ডে সংরক্ষিত হয়েছে (AI-generated, unverified)!' 
                   : 'Consultation summary logged to your Krishi Dossier (AI-generated, unverified)!')
           );
-          return;
+          return aiSummaryText;
         }
       } catch (aiErr) {
         console.warn("AI summary generation error, falling back to clean synthesis:", aiErr);
@@ -1493,7 +1731,8 @@ Return a JSON object with this exact structure:
     const title = lang === 'bn' ? 'লাইভ ক্যামেরা পরিদর্শন সেশন' : 'Live Camera Field Inspection';
     const keyFacts = [
       `কলের ব্যাপ্তি: ${Math.max(1, Math.round(duration))} সেকেন্ড [সিস্টেম রেকর্ড]`,
-      `উৎস: লাইভ ক্যামেরা ভিজ্যুয়াল চেক [AI-generated, unverified]`
+      `উৎস: লাইভ ক্যামেরা ভিজ্যুয়াল চেক [AI-generated, unverified]`,
+      ...savedFacts,
     ];
 
     await recordFarmerInteractionEvent({
@@ -1526,6 +1765,9 @@ Return a JSON object with this exact structure:
             ? 'পরিদর্শন খতিয়ান স্মার্ট কৃষক কার্ডে সংরক্ষিত হয়েছে (AI-generated, unverified)' 
             : 'Inspection summary logged to your Krishi Dossier (AI-generated, unverified)')
     );
+    // The model's own text when it gave one but the dossier write failed after
+    // it; null when the AI produced nothing (the chat line is then the rule summary).
+    return aiSummaryText;
   };
 
   // Stop all media & connections
@@ -1597,16 +1839,24 @@ Return a JSON object with this exact structure:
     }
 
     // Capture duration and transcripts for persistent dossier compounding (Meaningful evidence gate, NOT arbitrary 90s)
-    const currentTranscripts = [...transcriptsRef.current];
+    // The transcript the tools and the summary read: the raw pieces joined per speaker.
+    const currentTurns = liveTurnsRef.current.map((turn) => ({ ...turn }));
     const currentDuration = callDurationRef.current || callDuration;
+    // The user is read from `auth` because this function can run from a callback
+    // made before the guest account existed.
+    const summaryUser = auth.currentUser ?? user;
+    const summaryLang = lang === 'bn' ? 'bn' : 'en';
+    // Phase 12: the session is over, so its cards, tool calls and actions are
+    // forgotten at once (a new session can start). How the cards ended comes back
+    // after a "yes" whose save is still in flight has had a moment (at most 2 s)
+    // to finish, so stopping right after tapping "হ্যাঁ" still says "saved".
+    const toolActionsPromise = liveTools.closeSession();
 
     // A session is eligible for summary only if meaningful dialogue / crop symptoms were exchanged
-    const hasMeaningfulDialogue = currentTranscripts.some(t => t.text && t.text.trim().length > 3);
+    const hasMeaningfulDialogue = currentTurns.some(t => t.text && t.text.trim().length > 3);
 
     if (hasMeaningfulDialogue) {
       setIsSavingSummary(true);
-      saveLiveSessionDossier(currentTranscripts, currentDuration)
-        .finally(() => setIsSavingSummary(false));
     } else {
       if (currentDuration >= 2) {
         toast(
@@ -1618,8 +1868,41 @@ Return a JSON object with this exact structure:
       }
     }
 
+    void (async () => {
+      const toolActions = await toolActionsPromise;
+      // The dossier makes the session's ONE AI call and records the timeline
+      // event (with the crop and insight the farm record uses).
+      let dossierSummary: string | null = null;
+      if (hasMeaningfulDialogue) {
+        try {
+          dossierSummary = await saveLiveSessionDossier(currentTurns, currentDuration, toolActions);
+        } catch (dossierError) {
+          console.warn('Could not save the live session dossier:', dossierError);
+        }
+      }
+      // Phase 12: one short summary line in the Krishi Sathi conversation per
+      // session (skipped when the farmer said nothing). It reuses the dossier's
+      // own summary text, or the local rule summary when the dossier produced
+      // none: the summary endpoint is NOT called here (`endpoint: false`), so the
+      // session costs one AI call, not two, and no second timeline event is
+      // written (`timeline: false`). Never throws.
+      await saveLiveSummary({
+        uid: summaryUser?.uid ?? null,
+        lang: summaryLang,
+        kind: 'video',
+        turns: currentTurns,
+        actions: toolActions,
+        timeline: false,
+        endpoint: false,
+        ...(dossierSummary ? { summary: dossierSummary } : {}),
+      });
+    })().finally(() => {
+      if (hasMeaningfulDialogue) setIsSavingSummary(false);
+    });
+
     // Explicitly reset session and transcript state to prevent bleed across sessions
     transcriptsRef.current = [];
+    liveTurnsRef.current = [];
     setIsSessionActive(false);
     setIsConnecting(false);
     setIsCameraActive(false);
@@ -1630,6 +1913,21 @@ Return a JSON object with this exact structure:
     setLiveThinkingText('');
     setShowThinkingDetails(false);
     clearSubtitles();
+  };
+
+  // A button on a live card opens another screen. The call ends first (its
+  // summary is saved), then the app goes there. When this screen was given no
+  // way to open it, the call carries on instead of ending for nothing.
+  const openLiveScreen = (screen: OpenScreen) => {
+    if (screen.screen === 'expert_request' && onRequestExpert) {
+      stopAllMedia();
+      onRequestExpert(expertSeedFrom(screen.seed));
+      return;
+    }
+    if (!onNavigateTab) return;
+    stopAllMedia();
+    const target = openScreenTarget(screen);
+    onNavigateTab(target.tab, target.payload);
   };
 
   // Handle tap-to-focus: applies hardware autofocus constraints where supported
@@ -2607,13 +2905,13 @@ Return a JSON object with this exact structure:
                 </AnimatePresence>
 
                 <div className={`text-[11px] font-black px-3 py-1 rounded-full uppercase tracking-wider backdrop-blur-md shadow-lg ${
-                  liveState === 'speaking' ? 'bg-emerald-500 text-gray-950 animate-pulse' :
-                  liveState === 'analyzing' ? 'bg-purple-600 text-white animate-pulse' :
-                  liveState === 'listening' ? 'bg-blue-500 text-white' : 'bg-gray-900/80 text-gray-300'
+                  shownLiveState === 'speaking' ? 'bg-emerald-500 text-gray-950 animate-pulse' :
+                  shownLiveState === 'analyzing' ? 'bg-purple-600 text-white animate-pulse' :
+                  shownLiveState === 'listening' ? 'bg-blue-500 text-white' : 'bg-gray-900/80 text-gray-300'
                 }`}>
-                  {liveState === 'speaking' ? (lang === 'bn' ? '🎙️ এআই কথা বলছে' : '🎙️ AI Speaking') :
-                   liveState === 'analyzing' ? (lang === 'bn' ? '🧠 যুক্তি বিশ্লেষণ...' : '🧠 Reasoning...') :
-                   liveState === 'listening' ? (lang === 'bn' ? '👂 শুনছে...' : '👂 Listening...') :
+                  {shownLiveState === 'speaking' ? (lang === 'bn' ? '🎙️ এআই কথা বলছে' : '🎙️ AI Speaking') :
+                   shownLiveState === 'analyzing' ? (lang === 'bn' ? '🧠 যুক্তি বিশ্লেষণ...' : '🧠 Reasoning...') :
+                   shownLiveState === 'listening' ? (lang === 'bn' ? '👂 শুনছে...' : '👂 Listening...') :
                    (lang === 'bn' ? '👀 পর্যবেক্ষণ করছে' : '👀 Inspecting')}
                 </div>
 
@@ -2633,7 +2931,7 @@ Return a JSON object with this exact structure:
             </div>
 
             {/* Real-time Extended Thinking Inspector for Live Video */}
-            {isExtendedThinking && (liveThinkingText || liveState === 'analyzing') && (
+            {isExtendedThinking && (liveThinkingText || shownLiveState === 'analyzing') && (
               <div className="absolute top-16 left-4 right-4 z-30 flex justify-center pointer-events-auto">
                 <div className="w-full max-w-md bg-purple-950/85 border border-purple-500/40 rounded-2xl p-2.5 backdrop-blur-md shadow-2xl text-left">
                   <button
@@ -2708,8 +3006,8 @@ Return a JSON object with this exact structure:
                   }}
                   style={{ transition: VISUALIZER_BAR_TRANSITION }}
                   className={`w-1 rounded-full transition-colors ${
-                    liveState === 'speaking' ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' :
-                    liveState === 'listening' ? 'bg-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.8)]' : 'bg-gray-600/60'
+                    shownLiveState === 'speaking' ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' :
+                    shownLiveState === 'listening' ? 'bg-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.8)]' : 'bg-gray-600/60'
                   }`}
                 />
               ))}
@@ -2826,6 +3124,31 @@ Return a JSON object with this exact structure:
             </div>
           </>
         )}
+
+        {/* Phase 12: yes/no cards and "open this screen" buttons from the live
+            tools. Always mounted (it draws nothing without a card), so a save the
+            farmer just tapped finishes even when the call ends. The wrapper
+            takes the taps so they do not reach the tap-to-focus handler of the
+            viewfinder (`contents`: it adds no box to the layout). The cards sit
+            above the bottom dock (about 116px tall full screen with the safe
+            area, about 76px inline), so the stop and mic buttons stay free;
+            only the cards themselves take taps. */}
+        <div className="contents" onClick={(e) => e.stopPropagation()}>
+          <LiveActionCards
+            uid={user?.uid ?? null}
+            lang={lang === 'bn' ? 'bn' : 'en'}
+            cards={liveCards}
+            onDismiss={liveTools.dismissCard}
+            onCardEnd={liveTools.recordOutcome}
+            onCardSaving={liveTools.trackSave}
+            onOpenScreen={openLiveScreen}
+            className={`absolute inset-x-0 z-40 px-3 flex flex-col justify-end [&>div]:max-h-[min(60dvh,100%)] ${
+              isFullscreen
+                ? 'top-[calc(env(safe-area-inset-top)_+_5rem)] bottom-[calc(max(env(safe-area-inset-bottom),1.25rem)_+_7rem)]'
+                : 'top-14 bottom-24'
+            }`}
+          />
+        </div>
       </div>
 
       {/* Low-literacy Tap-to-Answer Questions (active session only) */}
