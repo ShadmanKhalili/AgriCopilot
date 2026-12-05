@@ -48,7 +48,7 @@ export default function AreaWarningStrip({ lang, onNavigate }: Props) {
             >
               <p className={`flex items-center gap-2 text-sm font-bold ${urgent ? 'text-red-800 dark:text-red-300' : 'text-stone-700 dark:text-stone-300'}`}>
                 <Megaphone className="w-5 h-5 shrink-0" aria-hidden="true" />
-                <span>{bn ? 'AgriCopilot দলের কাছ থেকে' : 'From AgriCopilot team'}</span>
+                <span>{bn ? 'কৃষি সেবা দলের কাছ থেকে' : 'From the Agri-Tools team'}</span>
               </p>
               <p className="text-base font-bold text-stone-900 dark:text-white leading-snug">{message}</p>
               <ListenButton text={message} lang={lang} />

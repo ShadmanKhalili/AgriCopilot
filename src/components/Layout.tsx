@@ -26,6 +26,7 @@ const LiveMandiTicker = lazy(() =>
 );
 // The area picker carries the full list of districts and upazilas.
 const RegionModal = lazyWithRetry(() => import('./RegionModal'));
+const Onboarding = lazyWithRetry(() => import('./Onboarding'));
 
 // Lazy load tab components
 const AgriCopilot = lazyWithRetry(() => import('./AgriCopilot'));
@@ -67,9 +68,8 @@ import { HOME_TAB, hashForTab, partitionTabsByMode, tabFromHash, type PillarKey,
 import { useAppSettings } from '../context/AppSettingsContext';
 import { useUiMode } from '../context/useUiMode';
 import HomeToday from './HomeToday';
-import Onboarding from './Onboarding';
 import FarmProfileSync from './FarmProfileSync';
-import { ASSISTANT_NAME } from '../constants/assistant';
+import { ASSISTANT_NAME, NAMES } from '../constants/names';
 import { withoutAnswerExtras } from './assistant/assistantView';
 
 interface TabItem {
@@ -283,11 +283,11 @@ export default function Layout() {
   const allTabs: TabItem[] = [
     {
       id: 'home',
-      name: lang === 'bn' ? 'আজ' : 'Today',
+      name: NAMES.home[lang],
       icon: HomeIcon,
       description: lang === 'bn' ? 'আজকের আবহাওয়া ও করণীয়' : "Today's weather and what to do",
       pillar: 'home',
-      subcategory: lang === 'bn' ? 'হোম' : 'Home'
+      subcategory: NAMES.home[lang]
     },
     {
       id: 'assistant',
@@ -295,7 +295,7 @@ export default function Layout() {
       icon: MessageCircle,
       description: lang === 'bn' ? 'কথা বলে বা লিখে যা খুশি জিজ্ঞাসা করুন' : 'Ask anything by voice or text',
       pillar: 'support',
-      subcategory: lang === 'bn' ? 'এআই সহকারী' : 'AI assistant'
+      subcategory: lang === 'bn' ? 'প্রশ্ন ও উত্তর' : 'Questions and answers'
     },
     // Pillar 1: Crop Health & Protection (শস্য স্বাস্থ্য ও সুরক্ষা)
     { 
@@ -304,24 +304,21 @@ export default function Layout() {
       icon: Leaf, 
       description: t.agriCopilotDesc, 
       pillar: 'health', 
-      subcategory: t.subcatDoctor || (lang === 'bn' ? 'এআই রোগ নিদান' : 'AI Crop Doctor')
-    },
+      subcategory: t.subcatDoctor},
     { 
       id: 'crop-health', 
       name: t.cropHealth, 
       icon: Satellite, 
       description: t.cropHealthDesc, 
       pillar: 'health', 
-      subcategory: t.subcatSatellite || (lang === 'bn' ? 'স্যাটেলাইট নজরদারি' : 'Satellite NDVI')
-    },
+      subcategory: t.subcatSatellite},
     { 
       id: 'community-radar', 
       name: t.communityRadar, 
       icon: Radar, 
       description: t.communityRadarDesc, 
       pillar: 'health', 
-      subcategory: t.subcatRadar || (lang === 'bn' ? 'বালাই প্রাদুর্ভাব রাডার' : 'Pest Alerts')
-    },
+      subcategory: t.subcatRadar},
 
     // Pillar 2: Weather & Climate Intelligence (আবহাওয়া ও জলবায়ু বুদ্ধিমত্তা)
     { 
@@ -330,24 +327,21 @@ export default function Layout() {
       icon: Cloud, 
       description: t.weatherAdvisoryDesc, 
       pillar: 'weather', 
-      subcategory: t.subcatWeather || (lang === 'bn' ? 'আবহাওয়া ও রাডার' : 'Forecast & Radar')
-    },
+      subcategory: t.subcatWeather},
     { 
       id: 'smart-planting', 
       name: t.smartPlanting, 
       icon: Sprout, 
       description: t.smartPlantingDesc, 
       pillar: 'weather', 
-      subcategory: t.subcatPlanting || (lang === 'bn' ? 'বপন ও বৃদ্ধি ক্যালেন্ডার' : 'Planting Calendar') 
-    },
+      subcategory: t.subcatPlanting},
     { 
       id: 'climate-resilience', 
       name: t.climateResilience, 
       icon: Waves, 
       description: t.climateResilienceDesc, 
       pillar: 'weather', 
-      subcategory: t.subcatResilience || (lang === 'bn' ? 'দুর্যোগ সহনশীল জাত' : 'Resilient Varieties')
-    },
+      subcategory: t.subcatResilience},
 
     // Pillar 3: Agri-Economics & Markets (কৃষি অর্থনীতি ও বাজার)
     { 
@@ -356,37 +350,33 @@ export default function Layout() {
       icon: Calculator, 
       description: t.krishiProfitDesc, 
       pillar: 'economics', 
-      subcategory: t.subcatProfit || (lang === 'bn' ? 'উৎপাদন খরচ ও লাভ' : 'Cost & Margin')
-    },
+      subcategory: t.subcatProfit},
     { 
       id: 'market-connect', 
       name: t.marketConnect, 
       icon: TrendingUp, 
       description: t.marketConnectDesc, 
       pillar: 'economics', 
-      subcategory: t.subcatMarket || (lang === 'bn' ? 'পাইকারি বাজার দর' : 'Wholesale Mandi')
-    },
+      subcategory: t.subcatMarket},
     { 
       id: 'smart-grade', 
       name: t.smartGrade, 
       icon: Award, 
       description: t.smartGradeDesc, 
       pillar: 'economics', 
-      subcategory: t.subcatGrading || (lang === 'bn' ? 'মান যাচাই ও সঠিক দর' : 'Quality Grading') 
-    },
+      subcategory: t.subcatGrading},
     { 
       id: 'gov-schemes', 
       name: t.govSchemes, 
       icon: Landmark, 
       description: t.govSchemesDesc, 
       pillar: 'economics', 
-      subcategory: t.subcatSchemes || (lang === 'bn' ? 'সরকারি প্রণোদনা ও সার' : 'DAE Subsidies') 
-    },
+      subcategory: t.subcatSchemes},
 
     // Pillar 4: Support & Farm Settings (সহায়তা ও প্রোফাইল)
     {
       id: 'expert-hub',
-      name: lang === 'bn' ? 'মানুষ বিশেষজ্ঞ সহায়তা' : 'Human Expert Help',
+      name: NAMES.experts[lang],
       icon: HeartHandshake,
       description: lang === 'bn' ? 'যাচাইকৃত কৃষি বিশেষজ্ঞের সাথে পরামর্শ ও সম্মতিভিত্তিক তথ্য শেয়ার' : 'Consult verified agri experts with consent-first data sharing',
       pillar: 'support',
@@ -406,7 +396,7 @@ export default function Layout() {
     },
     {
       id: 'farmer-dossier',
-      name: lang === 'bn' ? 'স্মার্ট কৃষক কার্ড' : 'Smart Krishi Card',
+      name: NAMES.farmRecord[lang],
       icon: ShieldCheck,
       description: lang === 'bn' ? 'খামার রেকর্ড ও লাইভ পরামর্শের ইতিহাস' : 'Farm record & consultation history',
       pillar: 'support',
@@ -418,16 +408,14 @@ export default function Layout() {
       icon: BookOpen, 
       description: t.userGuideDesc, 
       pillar: 'support', 
-      subcategory: t.subcatGuide || (lang === 'bn' ? 'ব্যবহার সহায়িকা ও টিপস' : 'Tutorial & Guide') 
-    },
+      subcategory: t.subcatGuide},
     { 
       id: 'profile', 
       name: t.profile, 
       icon: UserCircle, 
       description: t.profileDesc, 
       pillar: 'support', 
-      subcategory: t.subcatProfile || (lang === 'bn' ? 'খামারি প্রোফাইল ও জমি' : 'Farmer Profile') 
-    },
+      subcategory: t.subcatProfile},
     { 
       id: 'admin-dashboard' as const, 
       name: lang === 'bn' ? 'অপারেশন ও এডমিন হাব' : 'Admin Operations Hub', 
@@ -445,25 +433,25 @@ export default function Layout() {
   const pillarDefinitions: PillarMeta[] = [
     {
       key: 'health',
-      title: t.pillarHealth || (lang === 'bn' ? 'শস্য স্বাস্থ্য ও সুরক্ষা' : 'Crop Health & Protection'),
+      title: t.pillarHealth,
       subtitle: lang === 'bn' ? 'এআই রোগ নিদান, স্যাটেলাইট ও বালাই সতর্কতা' : 'AI diagnostics, satellite NDVI & pest tracking',
       icon: ShieldCheck,
     },
     {
       key: 'weather',
-      title: t.pillarWeather || (lang === 'bn' ? 'আবহাওয়া ও জলবায়ু বুদ্ধিমত্তা' : 'Weather & Climate Intelligence'),
+      title: t.pillarWeather,
       subtitle: lang === 'bn' ? 'মাইক্রোক্লাইমেট রাডার, বপন ক্যালেন্ডার ও সহনশীল জাত' : 'Microclimate radar, planting calendar & resilient seeds',
       icon: Cloud,
     },
     {
       key: 'economics',
-      title: t.pillarEconomics || (lang === 'bn' ? 'কৃষি অর্থনীতি ও বাজার' : 'Agri-Economics & Markets'),
+      title: t.pillarEconomics,
       subtitle: lang === 'bn' ? 'উৎপাদন খরচ, পাইকারি বাজার, গ্রেডিং ও সরকারি অনুদান' : 'Cost of production, mandi prices, grading & subsidies',
       icon: TrendingUp,
     },
     {
       key: 'support',
-      title: t.pillarSupport || (lang === 'bn' ? 'সহায়তা ও খামারি সেটিংস' : 'Support & Settings'),
+      title: t.pillarSupport,
       subtitle: lang === 'bn' ? 'ব্যবহার সহায়িকা, কৃষক প্রোফাইল ও সেটিংস' : 'User guide, farm profile & administration',
       icon: BookOpen,
     },
@@ -554,8 +542,8 @@ export default function Layout() {
             <Icon className="w-4 h-4" aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1 pr-1">
-            <div className="flex items-center space-x-1.5 truncate">
-              <span className={`font-bold ${simple ? 'text-sm' : 'text-xs'} tracking-tight truncate ${isActive ? 'text-white dark:text-emerald-950' : 'text-slate-800 dark:text-emerald-50'}`}>
+            <div className="flex items-center space-x-1.5">
+              <span className={`font-bold ${simple ? 'text-sm' : 'text-xs'} tracking-tight ${isActive ? 'text-white dark:text-emerald-950' : 'text-slate-800 dark:text-emerald-50'}`}>
                 {tab.name}
               </span>
             </div>
@@ -567,7 +555,7 @@ export default function Layout() {
               }`}>
                 {tab.subcategory}
               </span>}
-              <span className={`${simple ? 'text-sm' : 'text-[11px]'} truncate ${isActive ? 'text-emerald-50 dark:text-emerald-900' : 'text-slate-600 dark:text-emerald-200'}`}>
+              <span className={`${simple ? 'text-sm' : 'text-[11px] truncate'} ${isActive ? 'text-emerald-50 dark:text-emerald-900' : 'text-slate-600 dark:text-emerald-200'}`}>
                 {tab.description}
               </span>
             </div>
@@ -591,12 +579,12 @@ export default function Layout() {
   useEffect(() => {
     document.documentElement.lang = lang;
     if (activeTabDetails) {
-      document.title = `${activeTabDetails.name} | Agri-Copilot`;
+      document.title = `${activeTabDetails.name} | ${NAMES.app[lang]}`;
       const metaDesc = document.querySelector('meta[name="description"]');
       if (metaDesc) {
         metaDesc.setAttribute(
           'content',
-          `${activeTabDetails.name} - ${activeTabDetails.description} | Agri-Copilot: AI-Powered Climate Intelligence Tools for Bangladesh Agriculture.`
+          `${activeTabDetails.name} - ${activeTabDetails.description} | ${NAMES.app[lang]}`
         );
       }
     }
@@ -636,7 +624,7 @@ export default function Layout() {
     <>
       {/* Keeps the farmer's crop, area and crop plan saved to their account. */}
       <FarmProfileSync />
-      {!hasOnboarded && <Onboarding onDone={() => undefined} />}
+      {!hasOnboarded && <Suspense fallback={<div className="fixed inset-0 z-[100] bg-[#F4F6F4] dark:bg-stone-950" aria-hidden="true" />}><Onboarding onDone={() => undefined} /></Suspense>}
       <OfflineBanner lang={lang} />
       
       {/* While the welcome screens cover the app, the app behind them is taken
@@ -687,11 +675,11 @@ export default function Layout() {
               </motion.div>
               <div className="flex flex-col">
                 <span className="font-display font-black text-lg sm:text-xl tracking-tight leading-none text-emerald-950 dark:text-white">
-                  {lang === 'bn' ? 'স্মার্ট কৃষি-সেবা' : 'Smart Agri-Tools'}
+                  {NAMES.app[lang]}
                 </span>
                 <div className="flex items-center space-x-2 mt-1">
                   <span className="text-[11px] font-medium text-emerald-800 dark:text-emerald-300">
-                    Smart Krishi Platform
+                    {lang === 'bn' ? 'কৃষকের ডিজিটাল সাথী' : 'Your digital farming partner'}
                   </span>
                   {(userRole === 'admin' || user?.email === 'sadmankhalili@gmail.com') && (
                     <span className="text-[11px] bg-amber-100 text-amber-900 border border-amber-300/80 font-bold px-1.5 py-0.2 rounded-md">
@@ -865,7 +853,7 @@ export default function Layout() {
               <label className="flex items-center justify-between gap-3 min-h-[44px] cursor-pointer">
                 <span className="min-w-0">
                   <span className="block text-sm font-bold text-slate-900 dark:text-white">
-                    {lang === 'bn' ? 'সব ফিচার দেখান' : 'Show all features'}
+                    {lang === 'bn' ? 'সব সেবা দেখুন' : 'Show all services'}
                   </span>
                   <span className="block text-xs text-slate-600 dark:text-emerald-200">
                     {lang === 'bn' ? 'বন্ধ রাখলে সহজ ভিউ থাকবে' : 'Off keeps the simple view'}
@@ -913,17 +901,18 @@ export default function Layout() {
                     <div className="font-black tracking-tight truncate max-w-[90px] text-slate-900 dark:text-white">
                       {user.displayName || (isGuest ? (lang === 'bn' ? 'অতিথি কৃষক' : 'Guest farmer') : '')}
                     </div>
-                    <div className="text-emerald-700 dark:text-emerald-400 text-[11px] font-bold uppercase tracking-wider">
-                      {isGuest ? (lang === 'bn' ? 'গেস্ট' : 'Guest') : userRole}
+                    <div className="text-emerald-700 dark:text-emerald-400 text-sm font-bold">
+                      {isGuest ? '' : lang === 'bn' ? (userRole === 'admin' ? 'প্রশাসক' : userRole === 'expert' ? NAMES.experts.bn : 'কৃষক') : userRole}
                     </div>
                   </div>
                 </button>
                 <button 
                   onClick={signOut} 
-                  className="p-2 hover:bg-red-500/20 rounded-xl text-slate-500 hover:text-red-600 dark:text-emerald-300 dark:hover:text-red-400 transition-all cursor-pointer" 
+                  className="min-h-[48px] min-w-[48px] flex items-center justify-center hover:bg-red-500/20 rounded-xl text-slate-500 hover:text-red-600 dark:text-emerald-300 dark:hover:text-red-400 transition-all cursor-pointer" 
                   title={t.signOut}
+                  aria-label={t.signOut}
                 >
-                  <LogOut className="w-4 h-4" />
+                  <LogOut className="w-5 h-5" aria-hidden="true" />
                 </button>
               </div>
             ) : (
@@ -1052,8 +1041,8 @@ export default function Layout() {
               <button 
                 type="button"
                 onClick={toggleLanguage} 
-                className="flex items-center space-x-1 min-h-[44px] font-black text-[11px] sm:text-xs bg-gray-100/90 hover:bg-gray-200 text-gray-800 dark:bg-emerald-950/80 dark:hover:bg-emerald-900/80 dark:text-emerald-200 px-2 sm:px-2.5 rounded-xl border border-gray-200 dark:border-emerald-800/60 transition-all active:scale-95 shrink-0 cursor-pointer"
-                title="Toggle Language"
+                className="flex items-center space-x-1 min-h-[48px] min-w-[48px] justify-center font-black text-sm bg-gray-100/90 hover:bg-gray-200 text-gray-800 dark:bg-emerald-950/80 dark:hover:bg-emerald-900/80 dark:text-emerald-200 px-2 sm:px-2.5 rounded-xl border border-gray-200 dark:border-emerald-800/60 transition-all active:scale-95 shrink-0 cursor-pointer"
+                aria-label={lang === 'bn' ? 'ভাষা বদলান' : 'Change language'}
               >
                 <Globe className="w-3.5 h-3.5 text-gray-500 dark:text-emerald-400" aria-hidden="true" />
                 <span>{lang === 'en' ? 'বাংলা' : 'EN'}</span>
@@ -1067,7 +1056,7 @@ export default function Layout() {
                 <button
                   onClick={() => setActiveTab('profile')}
                   className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1 sm:p-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 border border-gray-200 dark:bg-emerald-950/80 dark:hover:bg-emerald-900/80 dark:border-emerald-800/60 transition-all shrink-0 cursor-pointer"
-                  title="Profile"
+                  aria-label={lang === 'bn' ? 'আমার প্রোফাইল' : 'My profile'}
                 >
                   <div className="w-6 h-6 rounded-lg bg-emerald-600 text-white font-black text-[11px] flex items-center justify-center">
                     {user.displayName?.charAt(0) || (isGuest ? (lang === 'bn' ? 'অ' : 'G') : 'U')}

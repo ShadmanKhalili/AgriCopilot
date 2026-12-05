@@ -34,7 +34,7 @@ const PRINT_CSS = `
 }`;
 
 const FARMER = { bn: 'কৃষকের লেখা', en: "Farmer's entry" };
-const SERVER = { bn: 'সার্ভারের হিসাব', en: 'Calculated by the server' };
+const SERVER = { bn: 'অ্যাপের হিসাব', en: 'Calculated by the server' };
 
 function SourceTag({ lang, which }: { lang: Language; which: 'farmer' | 'server' }) {
   const words = which === 'farmer' ? FARMER : SERVER;
@@ -349,7 +349,7 @@ export default function LenderView({ lang, record, score, farmerName, district, 
           ) : (
             <p className="text-base">
               {t(
-                'রেকর্ড স্কোর নেই। অ্যাকাউন্টে সাইন ইন করে হিসাব রাখলে সার্ভার স্কোর হিসাব করে।',
+                'রেকর্ড স্কোর নেই। অ্যাকাউন্টে সাইন ইন করে হিসাব রাখলে অ্যাপ স্কোর হিসাব করে দেয়।',
                 'No record score. The server calculates it for farmers who keep their record in an account.'
               )}
             </p>
@@ -365,13 +365,13 @@ export default function LenderView({ lang, record, score, farmerName, district, 
           <p>
             <span className="font-bold">{t('রেকর্ড স্কোর: ', 'Record score: ')}</span>
             {t(
-              'এই লেখা হিসাব কতটা পূর্ণ ও নিয়মিত, তা অ্যাপের সার্ভার হিসাব করেছে। এটি ক্রেডিট স্কোর নয়।',
+              'এই লেখা হিসাব কতটা পূর্ণ ও নিয়মিত, তা অ্যাপ হিসাব করেছে। এটি ক্রেডিট স্কোর নয়।',
               'how complete and regular these entries are, as calculated by the app server. It is not a credit score.'
             )}
           </p>
           <p>
             {t(
-              'এখানে কোনো অনুমান, পূর্বাভাস বা এআই-এর লেখা নেই। অ্যাগ্রিকোপাইলট অ্যাপ থেকে তৈরি।',
+              'এখানে কোনো অনুমান বা পূর্বাভাস নেই। এই অ্যাপ থেকে তৈরি।',
               'No estimates, forecasts or AI text. Made with the AgriCopilot app.'
             )}
           </p>

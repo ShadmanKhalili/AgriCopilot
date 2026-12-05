@@ -217,14 +217,14 @@ export default function AssistantMemoryCard({ lang, active = true }: Props) {
       <Card role="region" aria-labelledby="assistant-memory-title" className="space-y-4">
         {header}
         <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-          {bn ? 'আপনার মনে রাখা কথা দেখতে সাইন ইন করুন।' : 'Sign in to see what is remembered.'}
+          {bn ? 'আপনার মনে রাখা কথা দেখতে প্রবেশ করুন।' : 'Sign in to see what is remembered.'}
         </p>
         <button
           type="button"
           onClick={() => void signIn()}
           className={`${buttonBase} w-full bg-emerald-700 hover:bg-emerald-800 text-white`}
         >
-          {bn ? 'সাইন ইন করুন' : 'Sign in'}
+          {bn ? 'প্রবেশ করুন' : 'Sign in'}
         </button>
       </Card>
     );

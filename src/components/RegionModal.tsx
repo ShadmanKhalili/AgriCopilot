@@ -4,6 +4,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { geoData, District, Upazila } from '../utils/geoData';
 import { detectGpsLocation, gpsFailureMessage } from '../utils/geolocation';
 import { Language } from '../utils/translations';
+import { useUiMode } from '../context/useUiMode';
+import AreaPicker from './area/AreaPicker';
 
 interface Props {
   isOpen: boolean;
@@ -29,6 +31,7 @@ export default function RegionModal({
   const [selectedDistrictId, setSelectedDistrictId] = useState<string>(geoData[0]?.id || '1');
   const [isDetecting, setIsDetecting] = useState(false);
   const [detectError, setDetectError] = useState<string | null>(null);
+  const simple = useUiMode() === 'simple';
 
   if (!isOpen) return null;
 
@@ -69,6 +72,43 @@ export default function RegionModal({
     });
     onClose();
   };
+
+  if (simple) {
+    return (
+      <div role="dialog" aria-modal="true" aria-label={lang === 'bn' ? 'আপনার এলাকা' : 'Your area'} className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+        <div className="fixed inset-0 bg-black/60" onClick={onClose} />
+        <div className="relative z-10 w-full max-w-md max-h-[92vh] overflow-y-auto bg-[#F4F6F4] dark:bg-stone-950 rounded-t-3xl sm:rounded-3xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] flex flex-col">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
+            className="self-end min-w-[48px] min-h-[48px] flex items-center justify-center rounded-2xl text-stone-700 dark:text-stone-200"
+          >
+            <X className="w-6 h-6" aria-hidden="true" />
+          </button>
+          <AreaPicker
+            lang={lang}
+            currentName={currentLocationName}
+            saveLabel={lang === 'bn' ? 'এলাকা ঠিক করুন' : 'Save my area'}
+            onSave={({ location, place }) => {
+              setGlobalLocation(location);
+              onPlaceChosen?.(place);
+              onClose();
+            }}
+            footer={
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full min-h-[48px] text-base font-bold text-stone-600 dark:text-stone-400 underline underline-offset-4"
+              >
+                {lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
+              </button>
+            }
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <AnimatePresence>

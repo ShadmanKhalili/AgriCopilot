@@ -63,14 +63,17 @@ describe('tool layers', () => {
     expect(isTabInMode('smart-planting', 'simple')).toBe(false);
   });
 
-  it('lists the seven simple tools in simple mode', () => {
+  it('lists the ten simple tools in simple mode', () => {
     const simple = TAB_IDS.filter((tab) => isTabInMode(tab, 'simple'));
     expect(simple).toEqual([
       'home',
       'assistant',
       'agri-copilot',
+      'krishi-profit',
       'market-connect',
       'weather-advisory',
+      'gov-schemes',
+      'farmer-dossier',
       'expert-hub',
       'profile',
     ]);
@@ -86,8 +89,11 @@ describe('partitionTabsByMode', () => {
       'home',
       'assistant',
       'agri-copilot',
+      'krishi-profit',
       'market-connect',
       'weather-advisory',
+      'gov-schemes',
+      'farmer-dossier',
       'expert-hub',
       'profile',
     ]);

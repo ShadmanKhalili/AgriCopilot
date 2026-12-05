@@ -8,6 +8,8 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { flushSync } from 'react-dom';
 import { useAuth } from './AuthProvider';
+import { useUiMode } from '../context/useUiMode';
+import ListenButton from './ui/ListenButton';
 import { 
   FarmerProfileData, 
   FarmerTimelineEventData, 
@@ -39,7 +41,9 @@ interface Props {
 }
 
 export default function FarmerDossier({ lang, onNavigateToTab, active = true }: Props) {
-  const { user, userRole, isGuest } = useAuth();
+  const { user, userRole, isGuest, signIn } = useAuth();
+  const simple = useUiMode() === 'simple';
+  const [resetOpen, setResetOpen] = useState(false);
   const [profile, setProfile] = useState<FarmerProfileData | null>(null);
   const [timeline, setTimeline] = useState<FarmerTimelineEventData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -138,11 +142,7 @@ export default function FarmerDossier({ lang, onNavigateToTab, active = true }: 
   };
 
   const handleResetProfile = async () => {
-    if (!window.confirm(lang === 'bn' 
-      ? 'আপনি কি নিশ্চিত যে সকল রেকর্ড মুছে ফেলে প্রোফাইল খালি করতে চান?' 
-      : 'Are you sure you want to clear all profile records and start fresh?')) {
-      return;
-    }
+    setResetOpen(false);
     try {
       const empty = await resetFarmerProfile(effectiveUid);
       setProfile(empty);
@@ -246,7 +246,18 @@ export default function FarmerDossier({ lang, onNavigateToTab, active = true }: 
         </span>
       </button>
 
+      {simple && (
+        <button
+          type="button"
+          onClick={() => setIsAppealModalOpen(true)}
+          className="min-h-[56px] w-full rounded-3xl border-2 border-stone-300 dark:border-stone-600 text-stone-900 dark:text-stone-100 bg-white dark:bg-stone-900 text-lg font-bold active:scale-[0.98]"
+        >
+          {lang === 'bn' ? 'হিসাবে ভুল থাকলে সংশোধনের আবেদন করুন' : 'Ask for a correction to your record'}
+        </button>
+      )}
+
       {/* Top Banner / Explanation */}
+      {!simple && (<>
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-900 via-teal-900 to-slate-900 text-white p-6 sm:p-8 shadow-xl border border-emerald-700/40">
         <div className="absolute top-0 right-0 -mt-8 -mr-8 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -256,7 +267,7 @@ export default function FarmerDossier({ lang, onNavigateToTab, active = true }: 
               {lang === 'bn' ? 'আপনার ব্যবহার থেকে তৈরি রেকর্ড' : 'Built from your app use'}
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              {lang === 'bn' ? 'স্মার্ট কৃষি কার্ড ও খামার রেকর্ড' : 'Smart Krishi Card & Farm Record'}
+              {lang === 'bn' ? 'খামারের খাতা' : 'Farm record'}
             </h1>
             <p className="text-sm sm:text-base text-emerald-100/80 leading-relaxed">
               {lang === 'bn' 
@@ -275,7 +286,7 @@ export default function FarmerDossier({ lang, onNavigateToTab, active = true }: 
               {lang === 'bn' ? 'তথ্য সম্পাদনা' : 'Edit Details'}
             </button>
             <button
-              onClick={handleResetProfile}
+              onClick={() => setResetOpen(true)}
               className="inline-flex items-center gap-1.5 px-3 py-2.5 min-h-[48px] rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/30 font-bold text-sm transition-all cursor-pointer active:scale-95"
               title={lang === 'bn' ? 'সকল রেকর্ড মুছে খালি করুন' : 'Reset All Records'}
             >
@@ -309,17 +320,20 @@ export default function FarmerDossier({ lang, onNavigateToTab, active = true }: 
         <div className="space-y-1">
           <p className="font-bold text-sm">
             {lang === 'bn' 
-              ? 'পদ্ধতিগত স্বচ্ছতা ও অ-স্বয়ংক্রিয় বরাদ্দ নির্দেশিকা (Transparency & Human Verification):' 
+              ? 'হিসাব কীভাবে কাজ করে, জেনে রাখুন:' 
               : 'Methodology Transparency & Non-Automated Aid Policy:'}
           </p>
           <p className="leading-relaxed opacity-95 text-sm">
             {lang === 'bn'
-              ? 'এখানে প্রদর্শিত স্কোর ও উপাত্তগুলো সিদ্ধান্ত-সহায়ক প্রাক-বিশ্লেষণ। এটি সংবিধিবদ্ধ প্রমাণিত বরাদ্দ পদ্ধতি নয় এবং কোনো সাহায্য, বীজ বা ঋণ স্বয়ংক্রিয়ভাবে প্রদান করে না। যেকোনো সহায়তার ক্ষেত্রে উপজেলা কৃষি কর্মকর্তা ও মাঠ পর্যায়ের কৃষিবিদের শারীরিক যাচাই (Human Field Assessment) বাধ্যতামূলক। তথ্যের ঘাটতি বা কম অ্যাপ ব্যবহারের কারণে কোনো খামারির অগ্রাধিকার কমে না — বরং অগ্রাধিকারমূলক মাঠ যাচাই সক্রিয় হয়।'
+              ? 'এখানকার স্কোর ও তথ্য শুধু আপনাকে সিদ্ধান্ত নিতে সাহায্য করে। এটি সরকারি বরাদ্দের নিয়ম নয়, আর এর ভিত্তিতে নিজে নিজে কোনো সাহায্য, বীজ বা ঋণ দেওয়া হয় না। যেকোনো সহায়তার আগে উপজেলা কৃষি কর্মকর্তা ও মাঠের কৃষিবিদ নিজে এসে যাচাই করেন। তথ্য কম থাকলে বা অ্যাপ কম ব্যবহার করলে আপনার অগ্রাধিকার কমে না; বরং মাঠে গিয়ে যাচাই করা হয়।'
               : 'The scores, indicators, and vulnerability models displayed are illustrative decision-support tools, NOT validated methodology for statutory or automated grant decisions. Software must never automatically allocate financial assistance or aid without human assessment by qualified field teams and agronomists. Missing data or low smartphone activity triggers field verification, not automated exclusion.'}
           </p>
         </div>
       </div>
 
+      </>)}
+
+      {!simple && (<>
       {/* Observation Channel Route: Direct Smartphone vs SAAO Assisted Route for Non-Smartphone Farmers */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
         <div>
@@ -709,6 +723,7 @@ export default function FarmerDossier({ lang, onNavigateToTab, active = true }: 
           </div>
         )}
       </div>
+      </>)}
 
       </div>
 
@@ -880,6 +895,29 @@ export default function FarmerDossier({ lang, onNavigateToTab, active = true }: 
         )}
       </AnimatePresence>
 
+      {resetOpen && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/60 print:hidden" role="alertdialog" aria-modal="true" aria-labelledby="reset-title">
+          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-stone-900 p-5 space-y-4 shadow-xl">
+            <h2 id="reset-title" className="text-lg font-bold text-stone-900 dark:text-stone-100">
+              {lang === 'bn' ? 'সব রেকর্ড মুছে ফেলবেন?' : 'Erase all records?'}
+            </h2>
+            <p className="text-base text-stone-700 dark:text-stone-300">
+              {lang === 'bn'
+                ? 'প্রোফাইলের সব তথ্য ও কার্যক্রমের তালিকা মুছে যাবে। এটি আর ফেরানো যাবে না।'
+                : 'Your profile details and activity list will be erased. This cannot be undone.'}
+            </p>
+            <div className="flex flex-col gap-2">
+              <button type="button" onClick={handleResetProfile} className="min-h-[48px] rounded-2xl bg-rose-700 hover:bg-rose-800 text-white font-bold text-base">
+                {lang === 'bn' ? 'হ্যাঁ, মুছে ফেলুন' : 'Yes, erase'}
+              </button>
+              <button type="button" autoFocus onClick={() => setResetOpen(false)} className="min-h-[48px] rounded-2xl border-2 border-stone-300 dark:border-stone-600 text-stone-800 dark:text-stone-100 font-bold text-base">
+                {lang === 'bn' ? 'না, থাক' : 'No, keep them'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Phase 15: correction request form + the farmer's own requests (lazy). */}
       {isAppealModalOpen && (
         <Suspense fallback={null}>
@@ -888,6 +926,7 @@ export default function FarmerDossier({ lang, onNavigateToTab, active = true }: 
             uid={hasAccountId && user ? user.uid : null}
             record={printRecord}
             onClose={closeAppeal}
+            onSignIn={() => { closeAppeal(); void signIn(); }}
           />
         </Suspense>
       )}

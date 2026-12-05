@@ -31,7 +31,7 @@ const NOTICE_TEXT: Record<Exclude<Notice, null>, { bn: string; en: string }> = {
 };
 
 const DISCLAIMER = {
-  bn: 'এই স্কোর দেখায় আপনার নিজের খামারের রেকর্ড কতটা পূর্ণ ও নিয়মিত। আপনার দেওয়া তথ্য থেকে অ্যাগ্রিকোপাইলটের সার্ভার এটি হিসাব করে। কেউ এটি যাচাই করেনি। এটি ঋণ অনুমোদন নয়।',
+  bn: 'এই স্কোর দেখায় আপনার নিজের খামারের রেকর্ড কতটা পূর্ণ ও নিয়মিত। আপনার দেওয়া তথ্য থেকে এই অ্যাপ এটি হিসাব করে। কেউ এটি যাচাই করেনি। এটি ঋণ অনুমোদন নয়।',
   en: "This score shows how complete and regular your own farm record is. It is calculated by AgriCopilot's server from what you entered, and nobody has checked it. It is not a loan approval.",
 };
 

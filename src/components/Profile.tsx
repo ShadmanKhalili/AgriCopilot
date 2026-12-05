@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { User, History, FileText, Award, Calendar, ChevronRight, ChevronDown, UserCircle, TrendingUp, Database, Loader2, HelpCircle, Crown, Sprout, ShieldCheck, Sparkles } from 'lucide-react';
 import { collection, query, where, orderBy, limit, getDocs } from 'firebase/firestore';
 import { db } from '../firestore';
@@ -16,7 +16,13 @@ import FarmerDossier from './FarmerDossier';
 import NotificationSettings from './NotificationSettings';
 import AssistantMemoryCard from './profile/AssistantMemoryCard';
 import { DataStatusCard } from './DataStatusCard';
+import { useAppSettings } from '../context/AppSettingsContext';
+import { useUiMode } from '../context/useUiMode';
+import CropPicker from './crop/CropPicker';
+import { MAIN_CROPS } from '../data/mainCrops';
 import { auth, needsEmailVerification, resendVerificationEmail } from '../firebase';
+
+const RegionModal = lazy(() => import('./RegionModal'));
 
 interface Props {
   lang: Language;
@@ -58,7 +64,11 @@ interface PlantingIntentRecord {
 }
 
 export default function Profile({ lang, onUpgrade, onNavigateToTab, active = true }: Props) {
-  const { user, userProfile, signIn, isGuest, saveGuestAccount } = useAuth();
+  const { user, userProfile, signIn, signOut, isGuest, saveGuestAccount } = useAuth();
+  const simple = useUiMode() === 'simple';
+  const { setLang, location, setLocation, place, setPlace, mainCrop, setMainCrop, setModePreference } = useAppSettings();
+  const [regionOpen, setRegionOpen] = useState(false);
+  const [cropOpen, setCropOpen] = useState(false);
   const { currentUsage, limit: usageLimit, tier } = useUsageTracking();
   const [savingGuest, setSavingGuest] = useState(false);
   const [viewMode, setViewMode] = useState<'dossier' | 'account'>('dossier');
@@ -111,7 +121,7 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
 
   useEffect(() => {
     const fetchHistory = async () => {
-      if (!user) return;
+      if (!user || simple) return;
 
       try {
         setLoading(true);
@@ -180,7 +190,112 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
     };
 
     fetchHistory();
-  }, [user]);
+  }, [user, simple]);
+
+  if (simple) {
+    const bn = lang === 'bn';
+    const cropEntry = MAIN_CROPS.find((c) => c.id === mainCrop);
+    const areaName = place ? (bn ? [place.upazilaBn, place.districtBn] : [place.upazila, place.district]).filter(Boolean).join(', ') : '';
+    const rowClass = 'w-full min-h-[64px] px-4 py-3 flex items-center justify-between gap-3 text-left bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-700 active:scale-[0.99] transition-transform';
+    const labelClass = 'block text-base font-bold text-stone-900 dark:text-stone-100';
+    const valueClass = 'block text-base text-stone-700 dark:text-stone-300';
+    return (
+      <div className="space-y-3 text-stone-900 dark:text-stone-100">
+        <h2 className="text-2xl font-bold">{bn ? 'আমার সেটিংস' : 'My settings'}</h2>
+
+        <div className="flex gap-2" role="group" aria-label={bn ? 'ভাষা' : 'Language'}>
+          {(['bn', 'en'] as const).map((code) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => setLang(code)}
+              aria-pressed={lang === code}
+              className={`flex-1 min-h-[56px] rounded-2xl border-2 text-xl font-bold ${lang === code ? 'bg-emerald-700 border-emerald-700 text-white' : 'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-600 text-stone-900 dark:text-stone-100'}`}
+            >
+              {code === 'bn' ? 'বাংলা' : 'English'}
+            </button>
+          ))}
+        </div>
+
+        <button type="button" onClick={() => setRegionOpen(true)} className={rowClass}>
+          <span>
+            <span className={labelClass}>{bn ? 'আমার এলাকা' : 'My area'}</span>
+            <span className={valueClass}>{areaName || (bn ? 'এলাকা বেছে নিন' : 'Choose your area')}</span>
+          </span>
+          <ChevronRight className="w-5 h-5 text-stone-500" aria-hidden="true" />
+        </button>
+
+        <button type="button" onClick={() => setCropOpen((v) => !v)} aria-expanded={cropOpen} className={rowClass}>
+          <span>
+            <span className={labelClass}>{bn ? 'আমার ফসল' : 'My crop'}</span>
+            <span className={valueClass}>{cropEntry ? `${cropEntry.emoji} ${cropEntry[lang]}` : (bn ? 'ফসল বেছে নিন' : 'Choose your crop')}</span>
+          </span>
+          <ChevronDown className={`w-5 h-5 text-stone-500 transition-transform ${cropOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+        {cropOpen && (
+          <CropPicker
+            lang={lang}
+            value={mainCrop}
+            onChange={(id) => {
+              setMainCrop(id);
+              setCropOpen(false);
+              toast.success(bn ? 'ফসল বদলানো হয়েছে।' : 'Crop changed.');
+            }}
+          />
+        )}
+
+        <button
+          type="button"
+          onClick={() => onNavigateToTab?.('farmer-dossier')}
+          className="w-full min-h-[60px] rounded-2xl bg-emerald-700 text-white text-xl font-bold active:scale-[0.98] transition-transform"
+        >
+          {bn ? 'খামারের খাতা খুলুন' : 'Open my farm record'}
+        </button>
+
+        <NotificationSettings lang={lang} />
+
+        <AssistantMemoryCard lang={lang} active={active} />
+
+        <button type="button" onClick={() => setModePreference('full')} className={rowClass}>
+          <span>
+            <span className={labelClass}>{bn ? 'সব সুবিধা দেখুন' : 'Show all tools'}</span>
+            <span className={valueClass}>{bn ? 'এখন সহজ ভিউ চালু আছে' : 'Simple view is on'}</span>
+          </span>
+          <ChevronRight className="w-5 h-5 text-stone-500" aria-hidden="true" />
+        </button>
+
+        <button type="button" onClick={() => setIsLegalOpen(true)} className={rowClass}>
+          <span className={labelClass}>{bn ? 'শর্ত ও গোপনীয়তা' : 'Terms and privacy'}</span>
+          <ChevronRight className="w-5 h-5 text-stone-500" aria-hidden="true" />
+        </button>
+        <LegalModal isOpen={isLegalOpen} onClose={() => setIsLegalOpen(false)} lang={lang} />
+
+        {user && !isGuest ? (
+          <button type="button" onClick={signOut} className="w-full min-h-[56px] rounded-2xl border-2 border-stone-400 dark:border-stone-500 text-lg font-bold text-stone-800 dark:text-stone-100">
+            {bn ? 'বের হন' : 'Sign out'}
+          </button>
+        ) : (
+          <button type="button" onClick={signIn} className="w-full min-h-[56px] rounded-2xl border-2 border-emerald-700 text-lg font-bold text-emerald-800 dark:text-emerald-300">
+            {bn ? 'প্রবেশ করুন' : 'Sign in'}
+          </button>
+        )}
+
+        {regionOpen && (
+          <Suspense fallback={null}>
+            <RegionModal
+              isOpen
+              onClose={() => setRegionOpen(false)}
+              lang={lang}
+              globalLocation={location}
+              setGlobalLocation={setLocation}
+              currentLocationName={areaName || null}
+              onPlaceChosen={setPlace}
+            />
+          </Suspense>
+        )}
+      </div>
+    );
+  }
 
   return (
     <motion.div 
@@ -196,10 +311,10 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
           </div>
           <div>
             <h2 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-white tracking-tight leading-tight">
-              {lang === 'bn' ? 'কৃষক প্রোফাইল ও স্মার্ট কৃষি কার্ড' : 'Farmer Profile & Smart Krishi Card'}
+              {lang === 'bn' ? 'কৃষক প্রোফাইল ও খামারের খাতা' : 'Farmer profile & farm record'}
             </h2>
             <p className="text-slate-500 dark:text-slate-400 text-sm">
-              {lang === 'bn' ? 'খামার রেকর্ড ও লাইভ পরামর্শের ইতিহাস' : 'Farm record & live session history'}
+              {lang === 'bn' ? 'খামারের খাতা ও আগের পরামর্শ' : 'Farm record & live session history'}
             </p>
           </div>
         </div>
@@ -215,7 +330,7 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
-            {lang === 'bn' ? 'স্মার্ট কৃষক কার্ড' : 'Smart Krishi Card'}
+            {lang === 'bn' ? 'খামারের খাতা' : 'Farm record'}
           </button>
           <button
             onClick={() => setViewMode('account')}
@@ -258,7 +373,7 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
               {t.signIn}
             </h3>
             <p className="text-sm text-slate-500 max-w-sm">
-              {lang === 'bn' ? 'আপনার পূর্ববর্তী রোগ নির্ণয় ও সনদের ক্লাউড হিস্টোরি দেখতে সাইন ইন করুন।' : 'Sign in to view your past diagnosis and certificate logs.'}
+              {lang === 'bn' ? 'আপনার আগের রোগ নির্ণয় ও সনদ দেখতে সাইন ইন করুন।' : 'Sign in to view your past diagnosis and certificate logs.'}
             </p>
           </div>
           <button
@@ -336,7 +451,7 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
                       <>
                         <p className="text-sm font-medium text-amber-700">
                           {lang === 'bn'
-                            ? 'ইমেইল যাচাই হয়নি। যাচাই না হওয়া পর্যন্ত প্রতিদিন ১০টি এআই পরামর্শ পাবেন; যাচাই করলে ১০০টি।'
+                            ? 'ইমেইল যাচাই হয়নি। যাচাই না হওয়া পর্যন্ত প্রতিদিন ১০টি পরামর্শ পাবেন; যাচাই করলে ১০০টি।'
                             : 'Email not verified. Until it is, you get 10 AI answers a day; after, 100.'}
                         </p>
                         <div className="flex flex-wrap gap-2">
@@ -676,10 +791,10 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
                   </div>
                   <div>
                     <span className="text-sm font-semibold text-stone-700 dark:text-stone-300 block">
-                      {lang === 'bn' ? 'সিস্টেম ক্যাশ ও অফলাইন মেমরি ফাংশন' : 'System Cache & Offline Storage'}
+                      {lang === 'bn' ? 'অ্যাপের সংরক্ষিত তথ্য' : 'System Cache & Offline Storage'}
                     </span>
                     <span className="text-sm text-stone-400 dark:text-stone-500 block">
-                      {lang === 'bn' ? 'প্রয়োজনে স্থানীয় মেমরি রিফ্রেশ বা ক্যাশ দেখতে ট্যাপ করুন' : 'Tap to view or manage local device storage'}
+                      {lang === 'bn' ? 'ফোনে রাখা তথ্য দেখতে বা নতুন করতে চাপ দিন' : 'Tap to view or manage local device storage'}
                     </span>
                   </div>
                 </div>
