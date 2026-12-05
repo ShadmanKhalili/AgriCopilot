@@ -14,8 +14,12 @@ import { farmActions, farmActionsFromFeed, todayActionInput, weekActionsFromFeed
 import { matchCommodities } from './market-prices.ts';
 import { cleanAnswer, type TodayReading } from './assistant-core.ts';
 import { signalsSpeech, todaySignals } from '../../../src/utils/todaySignals.ts';
-import type { FarmerFacts } from './farmer-context.ts';
+import type { FarmerFacts, ForecastInputFacts } from './farmer-context.ts';
 import type { BulletinPayload } from './market-bulletin.ts';
+import { seasonForecast } from './money-model.ts';
+import { historyPoints, isStorableCrop, priceTrend, sellHint, type PriceHistoryDoc } from './price-trend.ts';
+import { CROP_BENCHMARKS } from '../../../src/data/cropBenchmarks.ts';
+import { forecastHeadline, overItemLines } from '../../../src/utils/seasonForecastView.ts';
 
 const signal = new AbortController().signal;
 
@@ -116,6 +120,7 @@ describe('declarations', () => {
       'get_my_season',
       'get_my_money',
       'get_market_price',
+      'get_price_trend',
       'get_area_warnings',
       'get_open_tasks',
       'lookup_disease',
@@ -406,6 +411,24 @@ describe('quickAnswerFromTools', () => {
     expect(quickAnswerFromTools([{ name: 'get_market_price', result: potato }], 'en')).toContain('Potato is not in today');
   });
 
+  it('price trend: keeps the paddy-is-rice note so the hint is not read as the paddy price', () => {
+    const paddy = {
+      source: 'govt_bulletin',
+      crop: 'paddy',
+      cropName: 'ধান',
+      found: true,
+      related: true,
+      relatedNote: 'ধানের নিজের দাম তালিকায় নেই; এটি মোটা চালের দাম।',
+      hint: 'দাম গত ২ সপ্তাহে প্রায় একই আছে।',
+    };
+    const bn = quickAnswerFromTools([{ name: 'get_price_trend', result: paddy as any }], 'bn')!;
+    expect(bn).toContain('মোটা চালের দাম');
+    const onion = { ...paddy, crop: 'onion', cropName: 'পেঁয়াজ', related: false, relatedNote: undefined };
+    expect(quickAnswerFromTools([{ name: 'get_price_trend', result: onion as any }], 'bn')).toBe(
+      'পেঁয়াজ: দাম গত ২ সপ্তাহে প্রায় একই আছে। (আনুমানিক পরামর্শ)'
+    );
+  });
+
   it('is null when no today or market data came back', () => {
     expect(quickAnswerFromTools([], 'bn')).toBeNull();
     expect(quickAnswerFromTools([{ name: 'get_my_season', result: { source: 'farmer_records' } }], 'bn')).toBeNull();
@@ -465,5 +488,230 @@ describe('proposal tools and the farmer\'s own words', () => {
     await said.run('propose_log_cost', { amount: 900, category: 'fertilizer' }, signal);
     expect(said.actions!().proposals).toHaveLength(1);
     expect(paths.some((p) => p.startsWith('/documents/users/farmer-1/seasons?pageSize=100'))).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 14: the season estimate and the price trend
+// ---------------------------------------------------------------------------
+
+/** Potato on 1 bigha (33 decimals), sown 1 Nov, fertiliser well over typical. */
+const POTATO_INPUT: ForecastInputFacts = {
+  season: { crop: 'potato', stage: 'growing', sowingDate: '2026-11-01', expectedYieldMon: 0, expectedPricePerMon: 0 },
+  landDecimals: 33,
+  expenses: [
+    { category: 'seeds', amount: 8000 },
+    { category: 'fertilizer', amount: 12000 },
+    { category: 'labor', amount: 1500 },
+  ],
+  sales: [],
+};
+
+const homeForecast = (input: ForecastInputFacts, marketPrice: { perMon: number; source: 'bulletin' } | null = null) =>
+  seasonForecast({
+    ...input,
+    benchmark: CROP_BENCHMARKS[input.season.crop] ?? null,
+    today: '2026-11-28',
+    marketPrice,
+  });
+
+describe('get_my_money: the season estimate', () => {
+  it("gives the Home card's numbers and wording for the active season", async () => {
+    const facts: FarmerFacts = { ...FACTS, forecastInput: POTATO_INPUT };
+    const out: any = await make(facts).runner.run('get_my_money', {}, signal);
+    const home = homeForecast(POTATO_INPUT);
+    const head = forecastHeadline(home, 'bn')!;
+    expect(out.estimate).toMatchObject({
+      headline: `${head.label}: ${head.amount}`,
+      expectedNet: home.expectedNet,
+      costSoFar: 21500,
+      expectedCost: home.expectedCost,
+      pricePerMon: { value: home.pricePerMon!.value, source: 'benchmark', label: 'আনুমানিক' },
+      confidence: home.confidence,
+    });
+    expect(out.estimate.overTypical.map((o: any) => o.line)).toEqual(overItemLines(home, 'bn'));
+    expect(out.estimate.overTypical[0]).toMatchObject({ item: 'fertilizer', spent: 12000 });
+    expect(out.estimate.missing).toContain('বাজারদর বা বিক্রির দাম');
+    expect(out.notes.estimate).toMatch(/estimate/);
+    // Kept small for the model.
+    expect(JSON.stringify(out).length).toBeLessThan(2500);
+  });
+
+  it('uses the low end of the bulletin per mon for onion, as Home does; never rice for paddy', async () => {
+    const onion: ForecastInputFacts = { ...POTATO_INPUT, season: { ...POTATO_INPUT.season, crop: 'onion' } };
+    const facts: FarmerFacts = { ...FACTS, season: { ...FACTS.season!, crop: 'onion' }, forecastInput: onion };
+    const out: any = await make(facts).runner.run('get_my_money', {}, signal);
+    // পেঁয়াজ (দেশী) 110–120 a kg -> 110 × 40.
+    expect(out.estimate.pricePerMon).toMatchObject({ value: 4400, source: 'bulletin', label: 'সরকারি তথ্য' });
+    expect(out.estimate.expectedNet).toEqual(homeForecast(onion, { perMon: 4400, source: 'bulletin' }).expectedNet);
+
+    const paddy: ForecastInputFacts = { ...POTATO_INPUT, season: { ...POTATO_INPUT.season, crop: 'paddy_boro' } };
+    const getBulletin = vi.fn(async () => BULLETIN);
+    const p: any = await make(
+      { ...FACTS, season: { ...FACTS.season!, crop: 'paddy_boro' }, forecastInput: paddy },
+      null,
+      makeDeps({ getBulletin })
+    ).runner.run('get_my_money', {}, signal);
+    expect(getBulletin).not.toHaveBeenCalled();
+    expect(p.estimate.pricePerMon.source).not.toBe('bulletin');
+  });
+
+  it('a bulletin that cannot be read leaves the bulletin price out (Home has none either)', async () => {
+    const onion: ForecastInputFacts = { ...POTATO_INPUT, season: { ...POTATO_INPUT.season, crop: 'onion' } };
+    const deps = makeDeps({ getBulletin: async () => { throw new Error('down'); } });
+    const out: any = await make({ ...FACTS, season: { ...FACTS.season!, crop: 'onion' }, forecastInput: onion }, null, deps).runner.run('get_my_money', {}, signal);
+    expect(out.estimate.expectedNet).toEqual(homeForecast(onion).expectedNet);
+    expect(out.estimate.pricePerMon.source).toBe('benchmark');
+  });
+
+  it('says so when there is no estimate, without failing the money answer', async () => {
+    const none: any = await make({ ...FACTS, forecastInput: null }).runner.run('get_my_money', {}, signal);
+    expect(none).toMatchObject({ found: true, estimate: null, money: { costTotal: 12500 } });
+    expect(none.notes.estimate).toMatch(/No season estimate/);
+    const unknown: any = await make({ ...FACTS, forecastInput: undefined }).runner.run('get_my_money', {}, signal);
+    expect(unknown.estimate).toBeNull();
+    expect(unknown.notes.estimate).toMatch(/could not be read/);
+  });
+});
+
+const historyDoc = (date: string, items: Record<string, [number, number, string?]>) => ({
+  name: `projects/p/databases/(default)/documents/priceHistory/${date}`,
+  fields: {
+    date: { stringValue: date },
+    items: {
+      mapValue: {
+        fields: Object.fromEntries(
+          Object.entries(items).map(([id, [low, high, unit]]) => [
+            id,
+            { mapValue: { fields: { low: { integerValue: String(low) }, high: { integerValue: String(high) }, unit: { stringValue: unit ?? 'kg' } } } },
+          ])
+        ),
+      },
+    },
+  },
+});
+
+/** Onion rising from 80–90 to 100–110 over 20 days; rice flat. Newest first, as the list returns them. */
+const HISTORY = [
+  historyDoc('2026-11-28', { faridpur_onion: [100, 110], dinajpur_rice: [52, 55] }),
+  historyDoc('2026-11-24', { faridpur_onion: [96, 104], dinajpur_rice: [52, 55] }),
+  historyDoc('2026-11-20', { faridpur_onion: [90, 100], dinajpur_rice: [52, 55] }),
+  historyDoc('2026-11-14', { faridpur_onion: [85, 95], dinajpur_rice: [52, 55] }),
+  historyDoc('2026-11-08', { faridpur_onion: [80, 90], dinajpur_rice: [52, 55] }),
+];
+
+const historyDeps = (documents: unknown[] = HISTORY) => {
+  const paths: string[] = [];
+  const inits: Array<RequestInit | undefined> = [];
+  const adminFetch = vi.fn(async (path: string, init?: RequestInit) => {
+    paths.push(path);
+    inits.push(init);
+    return json(200, { documents });
+  });
+  return { deps: makeDeps({ adminFetch }), paths, inits, adminFetch };
+};
+
+const asDays = (docs: any[]): PriceHistoryDoc[] =>
+  docs.map((d) => ({
+    date: d.fields.date.stringValue,
+    items: Object.fromEntries(
+      Object.entries<any>(d.fields.items.mapValue.fields).map(([id, v]) => [
+        id,
+        { low: Number(v.mapValue.fields.low.integerValue), high: Number(v.mapValue.fields.high.integerValue), unit: 'kg' },
+      ])
+    ),
+  }));
+
+describe('get_price_trend', () => {
+  it('declares one crop argument', () => {
+    const d = TOOL_DECLARATIONS.find((t) => t.name === 'get_price_trend')!;
+    expect(Object.keys((d.parameters as any).properties)).toEqual(['crop']);
+  });
+
+  it("reads the last 60 stored days with one GET and gives the Market card's trend and hint", async () => {
+    const { deps, paths, inits } = historyDeps();
+    const { runner } = make(FACTS, null, deps);
+    const out: any = await runner.run('get_price_trend', { crop: 'পেঁয়াজ' }, signal);
+    const trend = priceTrend(historyPoints(asDays(HISTORY), 'faridpur_onion'), '2026-11-28');
+    const hint = sellHint({ trend, storable: true });
+    expect(out).toMatchObject({
+      source: 'govt_bulletin',
+      found: true,
+      inGovtList: true,
+      crop: 'onion',
+      storable: true,
+      related: false,
+      unit: 'কেজি',
+      latest: { date: '2026-11-28', low: 100, high: 110, lowPerMon: 4000, highPerMon: 4400 },
+      change14dPct: trend.change14d,
+      change30dPct: trend.change30d,
+      direction: 'up',
+      enoughData: true,
+      daysOfData: 5,
+      hint: hint.text.bn,
+      sources: { price: 'সরকারি তথ্য', hint: 'আনুমানিক' },
+    });
+    expect(out.hint).toContain('দাম আবার কমতেও পারে');
+    expect(paths).toEqual(['/documents/priceHistory?pageSize=60&orderBy=__name__%20desc']);
+    expect(inits[0]?.method).toBeUndefined();
+    // One read per turn.
+    await runner.run('get_price_trend', { crop: 'onion' }, signal);
+    expect(paths).toHaveLength(1);
+  });
+
+  it('answers in English and adds the local farmer price when the area has one for this crop', async () => {
+    const { deps } = historyDeps();
+    const local = { crop: 'onion', avgPerMon: 3600, lowPerMon: 3400, highPerMon: 3800, farmers: 4, lastDay: '2026-11-27' };
+    const facts: FarmerFacts = { ...FACTS, area: { ...FACTS.area!, localPrice: local } };
+    const out: any = await make(facts, null, deps, 'en').runner.run('get_price_trend', { crop: 'onion' }, signal);
+    const trend = priceTrend(historyPoints(asDays(HISTORY), 'faridpur_onion'), '2026-11-28');
+    expect(out.hint).toBe(sellHint({ trend, storable: true, localPrice: { avgPerMon: 3600, farmers: 4 } }).text.en);
+    expect(out.localPrice).toMatchObject({ avgPerMon: 3600, farmers: 4 });
+    expect(out.sources).toEqual({ price: 'Government data', hint: 'Estimate' });
+  });
+
+  it('paddy: the coarse rice line, labelled as rice', async () => {
+    const { deps } = historyDeps();
+    const out: any = await make(FACTS, null, deps).runner.run('get_price_trend', { crop: 'ধান' }, signal);
+    expect(out).toMatchObject({ found: true, crop: 'paddy', related: true, direction: 'flat', storable: isStorableCrop('paddy') });
+    expect(out.relatedNote).toContain('মোটা চালের দাম');
+  });
+
+  it('a crop not in the government list is a clear answer, not an error, and reads nothing', async () => {
+    const { deps, adminFetch } = historyDeps();
+    for (const crop of ['আলু', 'tomato', 'something odd']) {
+      const out: any = await make(FACTS, null, deps).runner.run('get_price_trend', { crop }, signal);
+      expect(out).toMatchObject({ source: 'govt_bulletin', found: false, inGovtList: false });
+      expect(out.latest).toBeUndefined();
+    }
+    const potato: any = await make(FACTS, null, deps).runner.run('get_price_trend', { crop: 'আলু' }, signal);
+    expect(potato.text).toBe('আলু-এর দাম সরকারি দৈনিক তালিকায় নেই, তাই দামের ধারা দেখানো যাচ্ছে না।');
+    expect(potato.storable).toBe(true);
+    expect(adminFetch).not.toHaveBeenCalled();
+  });
+
+  it("uses the active season's crop when none is named", async () => {
+    const out: any = await make(FACTS, null, historyDeps().deps).runner.run('get_price_trend', {}, signal);
+    expect(out).toMatchObject({ crop: 'potato', found: false });
+  });
+
+  it('says how few days there are when history is short, or none', async () => {
+    const short: any = await make(FACTS, null, historyDeps(HISTORY.slice(0, 2)).deps).runner.run('get_price_trend', { crop: 'onion' }, signal);
+    expect(short).toMatchObject({ found: true, enoughData: false, direction: 'unknown', daysOfData: 2 });
+    expect(short.hint).toBe('এখনো যথেষ্ট দামের তথ্য জমেনি (২ দিনের তথ্য আছে)।');
+    const empty: any = await make(FACTS, null, makeDeps({ adminFetch: async () => json(200, {}) })).runner.run('get_price_trend', { crop: 'onion' }, signal);
+    expect(empty).toMatchObject({ found: true, latest: null, daysOfData: 0 });
+  });
+
+  it('fails (tool failed) when the history cannot be read', async () => {
+    const deps = makeDeps({ adminFetch: async () => json(500, {}) });
+    await expect(make(FACTS, null, deps).runner.run('get_price_trend', { crop: 'onion' }, signal)).rejects.toThrow();
+  });
+
+  it('gives a short fixed answer from the hint when the model cannot finish', async () => {
+    const out: any = await make(FACTS, null, historyDeps().deps).runner.run('get_price_trend', { crop: 'onion' }, signal);
+    expect(quickAnswerFromTools([{ name: 'get_price_trend', result: out }], 'bn')).toContain(out.hint);
+    const potato: any = await make(FACTS, null, historyDeps().deps).runner.run('get_price_trend', { crop: 'potato' }, signal);
+    expect(quickAnswerFromTools([{ name: 'get_price_trend', result: potato }], 'bn')).toBe(potato.text);
   });
 });

@@ -24,6 +24,10 @@ import ForYouSection from './schemes/ForYouSection';
 import AllSchemesSection from './schemes/AllSchemesSection';
 import ProviderFilter from './schemes/ProviderFilter';
 import { providerEmpty } from './schemes/matchWords';
+import LandFactsCard from './schemes/LandFactsCard';
+import { useLandAnswers } from '../hooks/useLandAnswers';
+import { resolveLandFacts } from '../utils/landFacts';
+import { listPlots, type Plot } from '../services/farmRecord';
 
 interface Props {
   lang: Language;
@@ -52,8 +56,28 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
   const [chatSession, setChatSession] = useState<any>(null);
   const chatEndRef = React.useRef<HTMLDivElement>(null);
   
-  const { userProfile } = useAuth();
+  const { userProfile, user, isGuest } = useAuth();
   const t = translations[lang];
+
+  // Phase 14: land size and tenure for matching. Plots in the farm record win;
+  // without plots, the two quick answers (this phone, or the account profile).
+  const recordUid = user?.uid ?? null;
+  const [plots, setPlots] = useState<Plot[]>([]);
+  const [plotsLoaded, setPlotsLoaded] = useState(false);
+  const [landAnswers, setLandAnswers] = useLandAnswers();
+  useEffect(() => {
+    let cancelled = false;
+    setPlotsLoaded(false);
+    listPlots(recordUid)
+      .then((list) => { if (!cancelled) setPlots(list); })
+      .catch((error) => {
+        console.warn('[schemes] plots could not be read', error?.code || error);
+        if (!cancelled) setPlots([]);
+      })
+      .finally(() => { if (!cancelled) setPlotsLoaded(true); });
+    return () => { cancelled = true; };
+  }, [recordUid]);
+  const landFacts = React.useMemo(() => resolveLandFacts(plots, landAnswers), [plots, landAnswers]);
 
   // Auto-scroll chat
   useEffect(() => {
@@ -139,14 +163,20 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
     [topicSchemes, providerFilter, tagsOf]
   );
 
-  // "For you": matched on the crop and district the farmer gave at sign-up.
+  // "For you": matched on the crop and district the farmer gave at sign-up,
+  // and the land size and tenure (plots, else the quick answers).
   const farmerLabels = {
     crop: mainCrop ? mainCropLabel(mainCrop, lang) ?? mainCrop : null,
     district: place?.district ? (lang === 'bn' ? place.districtBn || place.district : place.district) : null,
   };
   const forYou = React.useMemo(
-    () => matchSchemes(deduplicatedSchemes, { crop: mainCrop, district: place?.district }, tagsOf),
-    [deduplicatedSchemes, mainCrop, place?.district, tagsOf]
+    () =>
+      matchSchemes(
+        deduplicatedSchemes,
+        { crop: mainCrop, district: place?.district, landDecimals: landFacts.landDecimals, tenure: landFacts.tenure },
+        tagsOf
+      ),
+    [deduplicatedSchemes, mainCrop, place?.district, landFacts.landDecimals, landFacts.tenure, tagsOf]
   );
 
   // Real-time listener for schemes
@@ -348,6 +378,9 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
 
         {simple ? (
           <>
+            {plotsLoaded && (
+              <LandFactsCard lang={lang} facts={landFacts} answers={landAnswers} onSave={setLandAnswers} guest={isGuest || !user} />
+            )}
             <ForYouSection lang={lang} matches={forYou} labels={farmerLabels} onAsk={handleStartChat} />
             <AllSchemesSection
               lang={lang}
@@ -363,6 +396,9 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
           </>
         ) : (
           <>
+            {plotsLoaded && (
+              <LandFactsCard lang={lang} facts={landFacts} answers={landAnswers} onSave={setLandAnswers} guest={isGuest || !user} />
+            )}
             <ForYouSection lang={lang} matches={forYou} labels={farmerLabels} onAsk={handleStartChat} initialCount={3} />
             <div className="flex flex-col md:flex-row justify-between items-center bg-white p-8 rounded-[3rem] border border-gray-100 gap-8 shadow-sm">
               <div className="flex items-center space-x-6">

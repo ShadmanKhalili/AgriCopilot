@@ -9,6 +9,7 @@
 
 import type { CostItemKey, CropBenchmark } from '../data/cropBenchmarks';
 import { isDay, seasonTotals } from '../../netlify/functions/_shared/farm-record-model';
+import { EXPENSE_TO_BENCHMARK_ITEM } from '../../netlify/functions/_shared/money-model';
 import { dhakaDateString } from './farmTaskDates';
 import { formatNumber, formatTaka } from './profitPlan';
 import { LAND_UNIT_DECIMALS, type ExpenseCategory } from './seasonMath';
@@ -29,22 +30,10 @@ export const MAX_LESSONS = 3;
 export const RECENT_HARVEST_DAYS = 21;
 
 /**
- * Which of the farmer's expense categories is compared with which typical
- * cost item (`perBighaCosts`). The names match one to one. `lease` (land rent)
- * and `other` have no typical figure, so they are NOT compared; they still
- * count in the cost total.
+ * Which expense category is compared with which typical cost item. It lives
+ * in the shared money model (Phase 14) so the server uses the same map.
  */
-export const EXPENSE_TO_BENCHMARK_ITEM: Record<ExpenseCategory, CostItemKey | null> = {
-  seeds: 'seeds',
-  fertilizer: 'fertilizer',
-  pesticide: 'pesticide',
-  irrigation: 'irrigation',
-  labor: 'labor',
-  tillage: 'tillage',
-  transport: 'transport',
-  lease: null,
-  other: null,
-};
+export { EXPENSE_TO_BENCHMARK_ITEM };
 
 /** The cost item as it reads in a sentence ("... on pesticide"). */
 export const ITEM_WORDS: Record<CostItemKey, { bnAt: string; bn: string; en: string }> = {

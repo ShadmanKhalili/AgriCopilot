@@ -6,7 +6,9 @@ import { useActiveSeason } from '../../hooks/useActiveSeason';
 import { dhakaDateString } from '../../utils/farmTaskDates';
 import Card from '../ui/Card';
 import { buildMySeasonView } from './mySeasonView';
-import { seasonTotals, type SeasonTotals } from '../../../netlify/functions/_shared/farm-record-model';
+import { seasonTotals, type Sale, type SeasonTotals } from '../../../netlify/functions/_shared/farm-record-model';
+import type { Expense } from '../../utils/seasonMath';
+import SeasonForecastPanel from '../farmRecord/SeasonForecastPanel';
 
 interface Props {
   lang: Language;
@@ -15,12 +17,13 @@ interface Props {
   onNavigate: (tab: Tab) => void;
 }
 
-type Money = { seasonId: string; totals: SeasonTotals } | 'error' | null;
+type Money = { seasonId: string; totals: SeasonTotals; expenses: Expense[]; sales: Sale[] } | 'error' | null;
 
 /**
  * "My season" on Home: the crop being grown, which day it is, how far through
  * its calendar it is, the stage due this week (with a "হয়ে গেছে" tick that is
- * saved on the season), and the money so far. Loads on demand (the database
+ * saved on the season), the money so far and the estimated profit for the
+ * season (Phase 14, with costs running over typical). Loads on demand (the database
  * library stays out of the first load). With no season it invites the farmer
  * to start one in the profit screen, or to see what to plant.
  */
@@ -46,7 +49,7 @@ export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
           import('../../services/farmRecord'),
         ]);
         const [expenses, sales] = await Promise.all([listExpenses(uid, seasonId), listSales(uid, seasonId)]);
-        if (!cancelled) setMoney({ seasonId, totals: seasonTotals(expenses, sales) });
+        if (!cancelled) setMoney({ seasonId, totals: seasonTotals(expenses, sales), expenses, sales });
       } catch (error) {
         console.warn('Could not load the season money for Home:', error);
         if (!cancelled) setMoney('error');
@@ -55,7 +58,8 @@ export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
     return () => { cancelled = true; };
   }, [uid, seasonId, attempt]);
 
-  const totals = money && money !== 'error' && money.seasonId === seasonId ? money.totals : null;
+  const current = money && money !== 'error' && money.seasonId === seasonId ? money : null;
+  const totals = current ? current.totals : null;
   const loaded: 'loading' | 'none' | 'error' | 'ready' =
     state.status === 'ready' ? (money === 'error' ? 'error' : totals ? 'ready' : 'loading') : state.status;
 
@@ -199,6 +203,10 @@ export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
           <dd className="text-lg font-bold text-stone-900 dark:text-white tabular-nums">{view.sales ?? '—'}</dd>
         </div>
       </dl>
+
+      {season && current && (
+        <SeasonForecastPanel lang={lang} season={season} expenses={current.expenses} sales={current.sales} variant="home" />
+      )}
 
       <button
         type="button"

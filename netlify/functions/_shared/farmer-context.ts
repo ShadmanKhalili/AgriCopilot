@@ -42,10 +42,24 @@ import {
 } from './farm-actions.ts';
 import { activeWarnings, areaKey, localPrice, type AreaSummary } from './area-model.ts';
 import { tidyLine, parseMemoryFact, sortMemoryFacts, toIsoTime, type MemoryFact } from './assistant-memory-model.ts';
-import { LAND_UNITS, isDay, plotDecimals, seasonTotals, type LandUnit } from './farm-record-model.ts';
+import {
+  LAND_UNITS,
+  cleanSaleInput,
+  cleanSeasonProgress,
+  isDay,
+  plotDecimals,
+  seasonTotals,
+  type LandUnit,
+} from './farm-record-model.ts';
+import type { ForecastSeasonInput } from './money-model.ts';
 import { CROP_SCHEDULES } from '../../../src/data/cropCalendars.ts';
 import { MAIN_CROPS } from '../../../src/data/mainCrops.ts';
-import { EXPENSE_CATEGORY_LABELS } from '../../../src/utils/seasonMath.ts';
+import {
+  EXPENSE_CATEGORY_LABELS,
+  landInDecimals,
+  normaliseExpenseInput,
+  normaliseSeasonInput,
+} from '../../../src/utils/seasonMath.ts';
 
 // ---------------------------------------------------------------------------
 // Facts
@@ -135,6 +149,20 @@ export interface MoneyFacts {
   topCategories: Array<{ category: string; label: string; amount: number }>;
   /** True when a page limit was hit, so the totals may be too low. */
   incomplete?: boolean;
+}
+
+/**
+ * Phase 14: what the season forecast (`seasonForecast` in money-model.ts) needs
+ * for the active season, cleaned the way the app's own readers clean it
+ * (`parseSeason`, `parseExpense`, `parseSale`), so the assistant's estimate is
+ * the Home card's. Server-side only: it is never written into the prompt.
+ */
+export interface ForecastInputFacts {
+  season: ForecastSeasonInput;
+  /** The season's land in decimals (`landInDecimals`). */
+  landDecimals: number;
+  expenses: Array<{ category: string; amount: number }>;
+  sales: Array<{ quantityMon: number; pricePerMon: number }>;
 }
 
 export interface DiagnosisFact {
@@ -228,6 +256,8 @@ export interface FarmerFacts {
   season?: SeasonFacts | null;
   plots?: { count: number; totalDecimals: number } | null;
   money?: MoneyFacts | null;
+  /** The active season's forecast inputs (Phase 14); null when there is no usable saved season. Not in the prompt. */
+  forecastInput?: ForecastInputFacts | null;
   diagnoses?: DiagnosisFact[] | null;
   recovery?: RecoveryFact | null;
   tasks?: TaskFact[] | null;
@@ -974,9 +1004,59 @@ const readDiagnoses = async (call: Fetch, uid: string): Promise<DiagnosisFact[]>
 
 const isPositive = (value: unknown): value is number => isNum(value) && value > 0;
 
-/** Costs, sales and the three biggest cost categories for one season. */
-const readMoney = async (call: Fetch, uid: string, seasonId: string): Promise<MoneyFacts> => {
-  const base = `/documents/users/${seg(uid)}/seasons/${seg(seasonId)}`;
+/**
+ * The forecast inputs, read the way the app reads them for the Home card: the
+ * season through `normaliseSeasonInput` + `cleanSeasonProgress` (a season the
+ * app cannot parse gives null), costs and sales of this uid that the app's
+ * `parseExpense` / `parseSale` would keep.
+ */
+export const forecastInputFrom = (
+  uid: string,
+  season: Record<string, unknown>,
+  expenses: Array<Record<string, unknown>>,
+  sales: Array<Record<string, unknown>>
+): ForecastInputFacts | null => {
+  const plan = normaliseSeasonInput(season as any);
+  if (!plan) return null;
+  const progress = cleanSeasonProgress(season);
+  const ownLine = (d: Record<string, unknown>) => d.uid === uid && typeof d.seasonId === 'string' && d.seasonId.length > 0;
+  const costs: ForecastInputFacts['expenses'] = [];
+  for (const d of expenses) {
+    if (!ownLine(d)) continue;
+    const date = typeof d.date === 'string' ? d.date.slice(0, 10) : '';
+    const clean = normaliseExpenseInput(d as any, date || '1970-01-01');
+    if (clean) costs.push({ category: clean.category, amount: clean.amount });
+  }
+  const sold: ForecastInputFacts['sales'] = [];
+  for (const d of sales) {
+    if (!ownLine(d)) continue;
+    const date = typeof d.date === 'string' ? d.date.slice(0, 10) : '';
+    const clean = cleanSaleInput(d, date);
+    if (clean) sold.push({ quantityMon: clean.quantityMon, pricePerMon: clean.pricePerMon });
+  }
+  return {
+    season: {
+      crop: plan.crop,
+      stage: progress.stage,
+      sowingDate: progress.sowingDate,
+      harvestDate: progress.harvestDate,
+      harvestMon: progress.harvestMon,
+      expectedYieldMon: plan.expectedYieldMon,
+      expectedPricePerMon: plan.expectedPricePerMon,
+    },
+    landDecimals: landInDecimals(plan.landSize, plan.landUnit),
+    expenses: costs,
+    sales: sold,
+  };
+};
+
+/** Costs, sales and the three biggest cost categories for one season, and its forecast inputs. */
+const readMoney = async (
+  call: Fetch,
+  uid: string,
+  active: Doc
+): Promise<{ money: MoneyFacts; forecastInput: ForecastInputFacts | null }> => {
+  const base = `/documents/users/${seg(uid)}/seasons/${seg(active.id)}`;
   const [expenses, sales] = await Promise.all([
     listDocuments(call, `${base}/expenses`, LINES_PAGE, 'expenses'),
     listDocuments(call, `${base}/sales`, LINES_PAGE, 'sales'),
@@ -997,7 +1077,7 @@ const readMoney = async (call: Fetch, uid: string, seasonId: string): Promise<Mo
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, 3)
     .map(([category, amount]) => ({ category, label: labels[category]?.en ?? 'Other', amount }));
-  return {
+  const money: MoneyFacts = {
     currency: 'BDT',
     costTotal: costs.length > 0 ? totals.costTotal : null,
     costCount: costs.length,
@@ -1007,6 +1087,13 @@ const readMoney = async (call: Fetch, uid: string, seasonId: string): Promise<Mo
     topCategories,
     ...(expenses.more || sales.more ? { incomplete: true } : {}),
   };
+  const forecastInput = forecastInputFrom(
+    uid,
+    active.data,
+    expenses.docs.map((d) => d.data),
+    sales.docs.map((d) => d.data)
+  );
+  return { money, forecastInput };
 };
 
 /**
@@ -1139,7 +1226,9 @@ export const loadFarmerFacts = async (uid: string, deps: FarmerContextDeps): Pro
       'money',
       async () => {
         const active = await activeSeasonOnce();
-        facts.money = active ? await readMoney(call, uid, active.id) : null;
+        const read = active ? await readMoney(call, uid, active) : null;
+        facts.money = read ? read.money : null;
+        facts.forecastInput = read ? read.forecastInput : null;
       },
     ],
     [
