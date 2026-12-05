@@ -11,6 +11,7 @@ import { geoData } from '../utils/geoData';
 import { detectGpsLocation, gpsFailureMessage } from '../utils/geolocation';
 import { fetchWithTimeout, readJsonWithTimeout } from '../utils/fetchWithTimeout';
 import DataStatusBadge from './DataStatusBadge';
+import { useUiMode } from '../context/useUiMode';
 
 interface Props {
   lang: Language;
@@ -20,6 +21,9 @@ interface Props {
 
 const SatelliteHealth: React.FC<Props> = ({ lang, globalLocation, setGlobalLocation }) => {
   const t = translations[lang];
+  // Simple view: only a real Sentinel-2 reading is ever shown; a model
+  // estimate is never presented to a farmer as a reading of their field.
+  const simple = useUiMode() === 'simple';
   const [loading, setLoading] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [isManualLocation, setIsManualLocation] = useState(false);
@@ -40,10 +44,13 @@ const SatelliteHealth: React.FC<Props> = ({ lang, globalLocation, setGlobalLocat
   // Only describe an image when one was really read. The Sentinel request
   // merges the last 30 days and masks cloud, so no single scene date exists.
   const isObserved = dataSource === 'sentinel_2' && !isEstimated;
+  // A reading is shown when it is observed, or (full view only) as a labelled estimate.
+  const showReading = ndvi !== null && ndmi !== null && (isObserved || !simple);
+  const noImageInSimple = simple && ndvi !== null && !isObserved;
   const notApplicable = lang === 'bn' ? 'প্রযোজ্য নয় — এটি মডেলের অনুমান' : 'Not applicable — model estimate';
   const imageryMetadata = {
     acquisitionDate: isObserved
-      ? (lang === 'bn' ? 'গত ৩০ দিনের মেঘমুক্ত চিত্র' : 'Cloud-free pixels, last 30 days')
+      ? (lang === 'bn' ? 'গত ৩০ দিনের মেঘমুক্ত চিত্র (৩০%-এর কম মেঘের ছবি)' : 'Cloud-free pixels, last 30 days (scenes under 30% cloud)')
       : notApplicable,
     qualityFlag: isObserved ? 'Sentinel-2 L2A' : notApplicable,
     sensor: 'Copernicus Sentinel-2 MSI (10m Resolution)',
@@ -184,6 +191,7 @@ const SatelliteHealth: React.FC<Props> = ({ lang, globalLocation, setGlobalLocat
             </div>
           </div>
           <div className="flex flex-col sm:items-end gap-1.5 self-start sm:self-auto">
+            {!noImageInSimple && (
             <DataStatusBadge 
               status={dataSource === 'sentinel_2' ? "observed" : "ai_estimate"}
               lang={lang}
@@ -193,6 +201,8 @@ const SatelliteHealth: React.FC<Props> = ({ lang, globalLocation, setGlobalLocat
               timestamp={imageryMetadata.acquisitionDate}
               compact={false}
             />
+            )}
+            {!simple && (
             <div className="flex items-center gap-2">
               <span className="text-[11px] text-stone-500 font-mono">
                 {isObserved
@@ -209,11 +219,13 @@ const SatelliteHealth: React.FC<Props> = ({ lang, globalLocation, setGlobalLocat
                 <span>{lang === 'bn' ? 'এপিআই সেটআপ' : 'API Setup'}</span>
               </button>
             </div>
+            )}
           </div>
         </div>
       </motion.div>
 
       {/* Field Boundaries, Imagery Date, Quality Flags & Crop Stage Context */}
+      {(!simple || isObserved) && (
       <motion.div variants={itemVariants} className="p-4 bg-stone-50 dark:bg-stone-800/60 rounded-2xl border border-stone-200/80 dark:border-stone-700/80 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 dark:border-stone-700 pb-2.5">
           <div className="flex items-center gap-2">
@@ -256,6 +268,7 @@ const SatelliteHealth: React.FC<Props> = ({ lang, globalLocation, setGlobalLocat
           </div>
         </div>
       </motion.div>
+      )}
 
       {/* Control / Location Trigger Card */}
       <motion.div 
@@ -338,7 +351,7 @@ const SatelliteHealth: React.FC<Props> = ({ lang, globalLocation, setGlobalLocat
             <button
               onClick={fetchNdvi}
               disabled={loading || !globalLocation}
-              className="w-full py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+              className="w-full min-h-[48px] py-2.5 px-4 bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
             >
               {loading ? (
                 <>
@@ -394,8 +407,35 @@ const SatelliteHealth: React.FC<Props> = ({ lang, globalLocation, setGlobalLocat
       )}
 
       {/* Top 3 Actionable Farmer Outcomes (Vigor, Moisture, Field Scouting) */}
-      {ndvi !== null && ndmi !== null && !loading && (
+      {/* Simple view, no real satellite image: say so plainly; no estimated numbers. */}
+      {noImageInSimple && !loading && (
+        <div role="status" className="bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 rounded-2xl p-6 text-center space-y-2 shadow-xs">
+          <div className="w-12 h-12 bg-stone-100 dark:bg-stone-800 rounded-2xl flex items-center justify-center mx-auto">
+            <Satellite className="w-6 h-6 text-stone-500 dark:text-stone-400" aria-hidden="true" />
+          </div>
+          <h3 className="text-base font-bold text-stone-900 dark:text-stone-100">
+            {lang === 'bn' ? 'এই জায়গার স্যাটেলাইট ছবি এখন পাওয়া যায়নি' : 'No satellite image is available for this place right now'}
+          </h3>
+          <p className="text-sm text-stone-600 dark:text-stone-400 max-w-sm mx-auto">
+            {lang === 'bn'
+              ? 'মেঘ বা সংযোগের কারণে এমন হতে পারে। পরে আবার চেষ্টা করুন, অথবা ফসলের ছবি তুলে দেখান।'
+              : 'Cloud or a connection problem can cause this. Try again later, or check your crop with a photo.'}
+          </p>
+        </div>
+      )}
+
+      {showReading && !loading && ndvi !== null && ndmi !== null && (
         <div className="space-y-4">
+          {!isObserved && (
+            <div role="note" className="flex items-start gap-2 p-3 rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200">
+              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="text-sm font-semibold leading-snug">
+                {lang === 'bn'
+                  ? 'মডেলের অনুমান — স্যাটেলাইট ছবি নয়। এই সংখ্যা মৌসুম ও অবস্থান থেকে হিসাব করা, আপনার জমির মাপা তথ্য নয়।'
+                  : 'Model estimate — not a satellite image. These numbers come from season and location, not a measurement of your field.'}
+              </p>
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {/* 1. Canopy Vigor */}
             <motion.div 
@@ -707,8 +747,8 @@ const SatelliteHealth: React.FC<Props> = ({ lang, globalLocation, setGlobalLocat
                   </p>
                   <p className="text-emerald-800/80 dark:text-emerald-300/80 text-[11px] leading-relaxed">
                     {lang === 'bn'
-                      ? 'ক্রেডেনশিয়াল ছাড়াও আমাদের অ্যালগরিদম বাংলাদেশের বিভিন্ন উপজেলার ভৌগোলিক অবস্থান ও মৌসুমী উপাত্ত অনুসারে সার্বক্ষণিক নিখুঁত ক্যানোপি গ্রিননেস ও আর্দ্রতা হিসাব করে।'
-                      : 'Even without live API keys, our calibrated model computes real-time vegetation health based on regional AEZ crop cycles and GPS coordinates.'}
+                      ? 'ক্রেডেনশিয়াল না থাকলে বা ছবি না পেলে মৌসুম ও অবস্থান থেকে একটি মডেলের অনুমান দেখানো হয় (শুধু পূর্ণ ভিউতে, অনুমান হিসেবে চিহ্নিত)। এটি জমির মাপা তথ্য নয়।'
+                      : 'Without credentials, or when no image is found, a model estimate from season and location is shown (full view only, labelled as an estimate). It is not a measurement of the field.'}
                   </p>
                 </div>
               </div>

@@ -1,5 +1,6 @@
 /**
- * District-level climate risk profiles for the crop resilience guide.
+ * District-level climate risk profiles for the crop resilience guide, with
+ * well-known upazila overrides (`areaRisks`).
  *
  * These are coarse agro-ecological groupings, not a soil test. A district can
  * legitimately face more than one stress (for example, coastal districts face
@@ -11,6 +12,8 @@
  * an empty list and the UI falls back to showing all varieties with an honest
  * "no district mapping" note.
  */
+
+import { UPAZILA_RISKS, type UpazilaRiskKind } from '../data/upazilaRisks';
 
 export type StressType = 'flood' | 'salinity' | 'drought' | 'cold';
 
@@ -147,4 +150,49 @@ export function getDistrictClimateRisks(districtName: string): StressType[] {
   if (COLD_DISTRICTS.has(key)) risks.push('cold');
 
   return risks;
+}
+
+export interface AreaRiskProfile {
+  /** Strongest first; empty when the area has no mapping. */
+  risks: StressType[];
+  /** Where the risks come from: a named upazila override, the district, or nothing. */
+  level: 'upazila' | 'district' | 'none';
+  /** Set for an upazila override: coastal saline belt or haor basin. */
+  kind?: UpazilaRiskKind;
+}
+
+/** The well-known upazila override for this district and upazila, if any. */
+export function upazilaOverride(districtName: string | null | undefined, upazilaName: string | null | undefined) {
+  const upazila = normalize(upazilaName || '');
+  if (!upazila) return null;
+  const district = normalize(districtName || '');
+  // A district was given but is not in English (e.g. Bangla): we cannot check
+  // it, so do not risk matching a same-named upazila in another district.
+  if (!district && (districtName || '').trim()) return null;
+  return (
+    UPAZILA_RISKS.find(
+      (row) =>
+        (!district || normalize(row.district) === district) &&
+        [row.upazila, ...(row.aliases ?? [])].some((name) => normalize(name) === upazila)
+    ) ?? null
+  );
+}
+
+/**
+ * The climate risks for a farmer's area: the upazila override where one is
+ * well known (`data/upazilaRisks.ts`), else the district's risks.
+ */
+export function areaRiskProfile(
+  districtName: string | null | undefined,
+  upazilaName?: string | null
+): AreaRiskProfile {
+  const override = upazilaOverride(districtName, upazilaName);
+  if (override) return { risks: [...override.risks], level: 'upazila', kind: override.kind };
+  const risks = getDistrictClimateRisks(districtName || '');
+  return { risks, level: risks.length ? 'district' : 'none' };
+}
+
+/** `areaRiskProfile(...).risks`: the area's stresses, strongest first. */
+export function areaRisks(districtName: string | null | undefined, upazilaName?: string | null): StressType[] {
+  return areaRiskProfile(districtName, upazilaName).risks;
 }

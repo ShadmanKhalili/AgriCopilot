@@ -27,6 +27,8 @@ const BriefingCard = lazy(() => import('./home/BriefingCard'));
 const MySeasonCard = lazy(() => import('./home/MySeasonCard'));
 const HarvestSummaryNudge = lazy(() => import('./home/HarvestSummaryNudge'));
 const FollowUpCheck = lazy(() => import('./home/FollowUpCheck'));
+// The price strip brings the bulletin and price-history services; its own chunk.
+const PriceStrip = lazy(() => import('./home/PriceStrip'));
 
 interface Props {
   lang: Language;
@@ -186,6 +188,10 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
           </div>
         )}
       </Card>
+
+      <Suspense fallback={null}>
+        <PriceStrip lang={lang} onNavigate={onNavigate} />
+      </Suspense>
 
       <Suspense fallback={null}>
         <MySeasonCard lang={lang} uid={uid} onNavigate={onNavigate} />

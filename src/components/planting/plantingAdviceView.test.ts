@@ -8,6 +8,8 @@ import {
   bulletinPricesForAdvice,
   canStartSeasonFor,
   monthOfDay,
+  resilientVarietiesForAdvice,
+  varietyToggleLabel,
   pastSeasonsForAdvice,
   seasonsNeedingTotals,
   soilClassFromSoilGrids,
@@ -166,5 +168,26 @@ describe('canStartSeasonFor', () => {
     expect(canStartSeasonFor('paddy_boro')).toBe(true);
     expect(canStartSeasonFor('mustard')).toBe(false);
     expect(canStartSeasonFor('jute')).toBe(false);
+  });
+});
+
+describe('resilientVarietiesForAdvice', () => {
+  it('lists salt-tolerant Boro rice on the coast and no note', () => {
+    const { list, note } = resilientVarietiesForAdvice('paddy_boro', { risks: ['salinity', 'flood'], level: 'upazila', kind: 'coastal-saline' }, 12);
+    expect(list.length).toBeGreaterThan(0);
+    expect(list.every((s) => s.stress === 'salinity')).toBe(true);
+    expect(note).toBeNull();
+  });
+  it('gives the haor caution for Boro and nothing for other crops', () => {
+    const haor = { risks: ['flood' as const], level: 'upazila' as const, kind: 'haor' as const };
+    expect(resilientVarietiesForAdvice('paddy_boro', haor, 12)).toEqual({ list: [], note: expect.any(Object) });
+    expect(resilientVarietiesForAdvice('potato', haor, 12)).toEqual({ list: [], note: null });
+  });
+});
+
+describe('varietyToggleLabel', () => {
+  it('counts in Bangla digits', () => {
+    expect(varietyToggleLabel(3, 'bn')).toBe('সহনশীল জাত (৩টি)');
+    expect(varietyToggleLabel(2, 'en')).toBe('Resilient varieties (2)');
   });
 });

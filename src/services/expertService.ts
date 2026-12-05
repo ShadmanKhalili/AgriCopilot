@@ -450,6 +450,9 @@ export const createConsultation = async (input: CreateConsultationInput): Promis
     createdAt: now,
     updatedAt: now,
   });
+  // Phone notification to the expert (Phase 15). Fire-and-forget: never
+  // awaited, never throws, a failure never blocks the farmer.
+  void import('./expertAlert').then((m) => m.alertExpertsOfRequest(ref.id)).catch(() => undefined);
   await recordEvent(ref.id, 'consultation_requested', input.farmerId, 'farmer', `অনুরোধ: ${input.category}`);
   return ref.id;
 };

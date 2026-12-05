@@ -695,8 +695,12 @@ service cloud.firestore {
                     incoming().farmerId != incoming().expertId &&
                     isValidId(consultationId) &&
                     isActiveExpert(incoming().expertId);
+      // `alertedAt` (Phase 15 expert alert) is written by the server only
+      // (netlify/functions/_shared/expert-alert-core.ts); no client, admin
+      // included, may set, change or remove it. Create's hasOnly keeps it out too.
       allow update: if isSignedIn() &&
                     isValidId(consultationId) &&
+                    !incoming().diff(existing()).affectedKeys().hasAny(['alertedAt']) &&
                     (
                       isAdmin() ||
                       // Farmer: cancel, revoke consent, rate/close, refresh counters.
@@ -1348,6 +1352,45 @@ service cloud.firestore {
     // the server (service account); never readable or writable by clients.
     match /liveUsage/{docId} {
       allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Correction requests about a farmer's own farm record (Phase 15)
+    //   record_corrections/{id}
+    //
+    // A signed-in farmer (not a guest) creates their own, status 'open' and
+    // no admin fields, and reads their own. The admin reads all and changes
+    // only status / adminNote / resolvedAt / resolvedBy. Nobody deletes.
+    // Rules cannot count documents: the limit of 5 open requests per farmer
+    // is checked in the app only. Shapes mirror src/utils/recordCorrections.ts.
+    // ===============================================================
+    match /record_corrections/{correctionId} {
+      function isValidCorrectionCreate(data) {
+        return data.keys().hasAll(['uid', 'createdAt', 'topic', 'message', 'status']) &&
+               data.keys().hasOnly(['uid', 'createdAt', 'topic', 'message', 'status', 'refId']) &&
+               data.uid == request.auth.uid &&
+               isTimestamp(data.createdAt) &&
+               data.topic in ['season', 'sale', 'expense', 'plot', 'score', 'other'] &&
+               isStr(data.message, 1, 1000) &&
+               data.status == 'open' &&
+               (!data.keys().hasAny(['refId']) || isStr(data.refId, 1, 100));
+      }
+
+      function isValidCorrectionAdminUpdate(data) {
+        return data.diff(resource.data).affectedKeys().hasOnly(['status', 'adminNote', 'resolvedAt', 'resolvedBy']) &&
+               data.status in ['open', 'resolved', 'rejected'] &&
+               (!data.keys().hasAny(['adminNote']) || isStr(data.adminNote, 0, 1000)) &&
+               (!data.keys().hasAny(['resolvedAt']) || isTimestamp(data.resolvedAt)) &&
+               (!data.keys().hasAny(['resolvedBy']) || isStr(data.resolvedBy, 1, 128));
+      }
+
+      allow create: if isRegisteredUser() &&
+                    isValidId(correctionId) &&
+                    isValidCorrectionCreate(incoming());
+      allow get, list: if isAdmin() ||
+                       (isRegisteredUser() && resource.data.uid == request.auth.uid);
+      allow update: if isAdmin() && isValidCorrectionAdminUpdate(incoming());
+      allow delete: if false;
     }
   }
 }

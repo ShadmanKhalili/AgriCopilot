@@ -17,6 +17,9 @@ import { CROP_SCHEDULES } from '../data/cropCalendars';
 import type { TodaySignal } from '../utils/todaySignals';
 import toBn from '../utils/banglaNum';
 import Card from './ui/Card';
+import { areaRisks } from '../utils/climateZones';
+import { describePlace } from '../utils/farmerContext';
+import { sowingPromptVarietyLine } from '../utils/varietyAdvice';
 
 interface Props {
   lang: Language;
@@ -47,7 +50,7 @@ interface TaskRow {
  * crop with a calendar.
  */
 export default function HomeCalendarTasks({ lang, onNavigate, signals = [] }: Props) {
-  const { mainCrop } = useAppSettings();
+  const { mainCrop, place, location } = useAppSettings();
   const [plan, setPlan] = useCropPlan();
   const { user, isUserKnown } = useAuth();
   const active = useActiveSeason(user?.uid ?? null, lang);
@@ -68,36 +71,54 @@ export default function HomeCalendarTasks({ lang, onNavigate, signals = [] }: Pr
   const mode = homeCalendarMode(season, today);
   const seasonView = season && mode === 'season' ? seasonStageView(season, today) : null;
 
+  // The area's climate risks (the upazila only when picked by name), for the
+  // resilient-variety line under the sowing prompt.
+  const placeDistrict = place?.district || describePlace(location)?.district || null;
+  const risks = areaRisks(placeDistrict, place?.district ? place.upazila : null);
+  const month = Number(today.slice(5, 7));
+
   /** "When did you plant?" with a date box; `onSave` gets the chosen day. */
-  const askSowingDate = (cropName: string, onSave: (day: string) => void) => (
-    <Card>
-      <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900 dark:text-white">
-        <CalendarDays className="w-6 h-6 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-        <span>{bn ? `${cropName} কবে লাগিয়েছেন?` : `When did you plant your ${cropName.toLowerCase()}?`}</span>
-      </h2>
-      <p className="mt-1 text-base text-stone-700 dark:text-stone-300">
-        {bn ? 'তারিখ দিলে কখন সার, সেচ ও পরিচর্যা করবেন তা মনে করিয়ে দেব।' : 'Give the date and we will remind you when to fertilise, irrigate and tend the crop.'}
-      </p>
-      <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
-        <input
-          type="date"
-          value={dateDraft}
-          max={today}
-          onChange={(e) => setDateDraft(e.target.value)}
-          aria-label={bn ? 'লাগানোর তারিখ' : 'Planting date'}
-          className="min-h-[56px] rounded-2xl border-2 border-stone-300 dark:border-emerald-900/60 bg-white dark:bg-[#0c1c13] px-3 text-base font-bold text-stone-900 dark:text-white"
-        />
-        <button
-          type="button"
-          disabled={!isDay(dateDraft) || dateDraft > today}
-          onClick={() => onSave(dateDraft)}
-          className="min-h-[56px] px-5 rounded-2xl bg-emerald-700 text-white text-lg font-bold active:scale-[0.98] transition-transform disabled:opacity-50"
-        >
-          {bn ? 'ঠিক আছে' : 'Save'}
-        </button>
-      </div>
-    </Card>
-  );
+  const askSowingDate = (cropName: string, onSave: (day: string) => void, cropKey?: string) => {
+    const varietyLine = sowingPromptVarietyLine({ crop: cropKey, risks, month }, lang);
+    return (
+      <Card>
+        <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900 dark:text-white">
+          <CalendarDays className="w-6 h-6 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+          <span>{bn ? `${cropName} কবে লাগিয়েছেন?` : `When did you plant your ${cropName.toLowerCase()}?`}</span>
+        </h2>
+        <p className="mt-1 text-base text-stone-700 dark:text-stone-300">
+          {bn ? 'তারিখ দিলে কখন সার, সেচ ও পরিচর্যা করবেন তা মনে করিয়ে দেব।' : 'Give the date and we will remind you when to fertilise, irrigate and tend the crop.'}
+        </p>
+        <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
+          <input
+            type="date"
+            value={dateDraft}
+            max={today}
+            onChange={(e) => setDateDraft(e.target.value)}
+            aria-label={bn ? 'লাগানোর তারিখ' : 'Planting date'}
+            className="min-h-[56px] rounded-2xl border-2 border-stone-300 dark:border-emerald-900/60 bg-white dark:bg-[#0c1c13] px-3 text-base font-bold text-stone-900 dark:text-white"
+          />
+          <button
+            type="button"
+            disabled={!isDay(dateDraft) || dateDraft > today}
+            onClick={() => onSave(dateDraft)}
+            className="min-h-[56px] px-5 rounded-2xl bg-emerald-700 text-white text-lg font-bold active:scale-[0.98] transition-transform disabled:opacity-50"
+          >
+            {bn ? 'ঠিক আছে' : 'Save'}
+          </button>
+        </div>
+        {varietyLine && (
+          <button
+            type="button"
+            onClick={() => onNavigate('climate-resilience')}
+            className="mt-3 w-full min-h-[48px] rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 px-3 py-2 text-left text-base leading-snug text-emerald-900 dark:text-emerald-200"
+          >
+            {varietyLine}{bn ? ' · গাইড দেখুন' : ' · See the guide'}
+          </button>
+        )}
+      </Card>
+    );
+  };
 
   let rows: TaskRow[];
   let cropLabel: string | null;
@@ -105,7 +126,7 @@ export default function HomeCalendarTasks({ lang, onNavigate, signals = [] }: Pr
   if (mode === 'nothing') return null;
   if (season && mode === 'ask-sowing') {
     // The season has a calendar crop but no sowing date: save the date on the season.
-    return askSowingDate(cropDisplay(season.crop, lang).name, (day) => active.setSowingDate(day));
+    return askSowingDate(cropDisplay(season.crop, lang).name, (day) => active.setSowingDate(day), season.crop);
   }
   if (season && seasonView) {
     cropLabel = cropDisplay(season.crop, lang).name;
@@ -122,7 +143,7 @@ export default function HomeCalendarTasks({ lang, onNavigate, signals = [] }: Pr
     if (!plan) {
       if (!mainCrop || !hasCalendar(mainCrop)) return null;
       const cropName = mainCropLabel(mainCrop, lang) ?? mainCrop;
-      return askSowingDate(cropName, (day) => setPlan({ cropKey: mainCrop, sowingDate: day, completedStages: [] }));
+      return askSowingDate(cropName, (day) => setPlan({ cropKey: mainCrop, sowingDate: day, completedStages: [] }), mainCrop);
     }
 
     cropLabel = mainCropLabel(plan.cropKey, lang);

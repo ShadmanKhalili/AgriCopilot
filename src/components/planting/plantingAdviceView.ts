@@ -20,6 +20,14 @@ import { cropPriceFromBulletin } from '../../utils/marketPriceView';
 import { isBenchmarkKey } from '../../utils/profitPlan';
 import { isDay } from '../../../netlify/functions/_shared/farm-record-model';
 import toBn from '../../utils/banglaNum';
+import type { AreaRiskProfile } from '../../utils/climateZones';
+import {
+  haorBoroNote,
+  varietiesFor,
+  varietyCropFor,
+  varietySeasonFor,
+  type VarietySuggestion,
+} from '../../utils/varietyAdvice';
 
 /** The month (1-12) of a 'YYYY-MM-DD' day, or 0 for anything else. */
 export const monthOfDay = (day: string): number => {
@@ -169,3 +177,21 @@ export const adviceSpeech = (items: PlantingAdviceItem[], month: number, lang: L
 
 /** True when the profit calculator has typical figures for the crop, so "start a season" makes sense. */
 export const canStartSeasonFor = (crop: string): boolean => isBenchmarkKey(crop);
+
+/**
+ * The climate-resilient varieties for one suggested crop in the farmer's
+ * area, and the haor caution when it applies. Empty when the crop has no
+ * tolerant varieties in the table or the area has no mapped risk.
+ */
+export const resilientVarietiesForAdvice = (
+  crop: string,
+  area: AreaRiskProfile,
+  month: number
+): { list: VarietySuggestion[]; note: Bilingual | null } => ({
+  list: varietiesFor({ crop, risks: area.risks, month }),
+  note: varietyCropFor(crop) ? haorBoroNote(area.kind, varietySeasonFor(crop, month)) : null,
+});
+
+/** The expand button: "সহনশীল জাত (৩টি)" / "Resilient varieties (3)". */
+export const varietyToggleLabel = (count: number, lang: Lang): string =>
+  lang === 'bn' ? `সহনশীল জাত (${toBn(count)}টি)` : `Resilient varieties (${count})`;
