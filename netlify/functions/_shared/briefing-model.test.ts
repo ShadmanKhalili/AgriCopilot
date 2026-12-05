@@ -971,9 +971,130 @@ describe('ruleBriefing: lines', () => {
   });
 });
 
+/** Potato on day 48, 49 or 50: the "Tuber Bulking" stage (day 50) is due in 2, 1 or 0 days. */
+const potatoDue = (sowing: string, completed: number[] = []): NonNullable<FarmerFacts['season']> => ({
+  source: 'season_record',
+  crop: 'potato',
+  cropName: 'Potato',
+  progress: 'growing',
+  ...describeCropCalendar('potato', sowing, TODAY, completed),
+});
+
+/** A season whose due stage says exactly `actionBn` / `actionEn`. */
+const dueSeason = (actionBn: string, actionEn: string, inDays = 1): NonNullable<FarmerFacts['season']> => ({
+  ...potatoDue('2026-10-14'),
+  dueSoon: { index: 2, nameBn: 'আলু ধরা (Tuber Bulking)', nameEn: 'Tuber Bulking Stage', actionBn, actionEn, inDays },
+});
+
+describe('ruleBriefing: a stage due soon', () => {
+  const BEARING = bare({ rules: GO_ALL });
+
+  it('is the headline after a due task and before a go verdict, in Bangla: আজ / কাল / পরশু', () => {
+    for (const [sowing, when] of [['2026-10-13', 'আজ'], ['2026-10-14', 'কাল'], ['2026-10-15', 'পরশু']] as const) {
+      const b = ruleOf({ ...BEARING, season: potatoDue(sowing) });
+      expect(b.headline).toBe(`শুভ সকাল, রহিম। ${when}: দ্বিতীয় সেচ ও বোরন/পটাশ স্প্রে যাতে আলুর আকার বড় হয়।`);
+      // The headline said the action, so the season line does not say it again.
+      expect(b.lines.join(' ')).not.toContain('দ্বিতীয় সেচ');
+    }
+  });
+
+  it('says Today / Tomorrow / In 2 days in English', () => {
+    const at = (sowing: string) => ruleOf({ ...BEARING, season: potatoDue(sowing) }, 'en').headline;
+    expect(at('2026-10-13')).toMatch(/^Good morning, রহিম. Today: /);
+    expect(at('2026-10-14')).toMatch(/^Good morning, রহিম. Tomorrow: /);
+    expect(at('2026-10-15')).toMatch(/^Good morning, রহিম. In 2 days: /);
+  });
+
+  it('takes the first sentence of a long calendar action only', () => {
+    const b = ruleOf({ ...BEARING, season: dueSeason('ইউরিয়ার প্রথম কিস্তি দিন। তারপর সেচ দিন।', 'Apply the first urea dose. Then irrigate.') });
+    expect(b.headline).toBe('শুভ সকাল, রহিম। কাল: ইউরিয়ার প্রথম কিস্তি দিন।');
+    expect(ruleOf({ ...BEARING, season: dueSeason('x', 'Apply the first urea dose. Then irrigate.') }, 'en').headline).toBe(
+      'Good morning, রহিম. Tomorrow: Apply the first urea dose.'
+    );
+  });
+
+  it('comes after a due task, a spray/fertiliser stop and a relevant warning, and before a go', () => {
+    const season = potatoDue('2026-10-14');
+    expect(ruleOf({ season, rules: GO_ALL, area: null }).headline).toContain('আজ ১টি কাজ আছে'); // task wins
+    expect(ruleOf({ season, rules: STOP_ALL }).headline).toContain('আজ স্প্রে করবেন না'); // stop wins
+    expect(ruleOf({ season, rules: GO_ALL, tasks: [] }).headline).toContain('৩ জন কৃষক'); // warning wins
+    expect(ruleOf(bare({ season, rules: GO_ALL })).headline).toContain('কাল: দ্বিতীয় সেচ');
+    // A wait verdict and no verdict at all come after it too.
+    expect(ruleOf(bare({ season, rules: [rule('irrigate', 'wait', 'check_soil')] })).headline).toContain('কাল: দ্বিতীয় সেচ');
+  });
+
+  it('does not make a "স্প্রে করুন" stage the headline on a spray-STOP day (or with no spray advice)', () => {
+    const season = dueSeason('ছত্রাকনাশক স্প্রে করুন।', 'Spray the fungicide.');
+    const stop = ruleOf(bare({ season, rules: SPRAY_STOP }));
+    expect(stop.headline).toBe('শুভ সকাল, রহিম। আজ স্প্রে করবেন না, বৃষ্টি হতে পারে।');
+    expect(stop.headline).not.toContain('কাল:');
+    const stopEn = ruleOf(bare({ season, rules: SPRAY_STOP }), 'en');
+    expect(stopEn.headline).toBe('Good morning, রহিম. Do not spray today, rain is likely.');
+    // Skipped even when STOP is not what wins the headline: here the spray rule is missing.
+    const noRules = ruleOf(bare({ season, rules: [] }));
+    expect(noRules.headline).toBe('শুভ সকাল, রহিম। আজকের আবহাওয়া এখন জানা যায়নি।');
+    // A spray "go" lets it through.
+    expect(ruleOf(bare({ season, rules: GO_ALL })).headline).toContain('কাল: ছত্রাকনাশক স্প্রে করুন।');
+  });
+
+  it('skips a stage that says to fertilise or irrigate when that is STOP', () => {
+    const fert = dueSeason('ইউরিয়া সার দিন।', 'Apply urea fertiliser.');
+    const rules = [rule('spray', 'wait', 'too_hot'), rule('irrigate', 'wait', 'check_soil'), rule('fertilise', 'stop', 'rain_likely')];
+    expect(ruleOf(bare({ season: fert, rules })).headline).toContain('আজ সার দেবেন না');
+    const irr = dueSeason('হালকা সেচ দিন।', 'Irrigate lightly.');
+    const irrStop = ruleOf(bare({ season: irr, rules: [rule('spray', 'wait', 'too_hot'), rule('irrigate', 'stop', 'soil_wet')] }));
+    expect(irrStop.headline).not.toContain('কাল:');
+  });
+
+  it('is left out when the stage is out of range, empty, ticked off, or the crop is past its usual length', () => {
+    const far = { ...potatoDue('2026-10-14'), dueSoon: { index: 2, nameBn: 'x', nameEn: 'x', actionBn: 'সেচ দিন', actionEn: 'Irrigate', inDays: 3 } };
+    expect(ruleOf(bare({ season: far, rules: GO_ALL })).headline).toContain('আজ স্প্রে করা যাবে');
+    const empty = dueSeason('', '');
+    expect(ruleOf(bare({ season: empty, rules: GO_ALL })).headline).toContain('আজ স্প্রে করা যাবে');
+    const old = { ...dueSeason('সেচ দিন', 'Irrigate'), calendarNote: 'after_expected_end' as const };
+    expect(ruleOf(bare({ season: old, rules: GO_ALL })).headline).toContain('আজ স্প্রে করা যাবে');
+    expect(ruleOf(bare({ season: potatoDue('2026-10-14', [2]), rules: GO_ALL })).headline).toContain('আজ স্প্রে করা যাবে');
+  });
+
+  it("puts the stage action's numbers into numbersIn", () => {
+    const season = dueSeason('৫০ কেজি ইউরিয়া দিন', 'Apply 50 kg urea', 2);
+    const allowed = numbersIn(bfOf(bare({ season, rules: GO_ALL })));
+    for (const n of [50, 2]) expect(allowed.has(n)).toBe(true);
+    for (const lang of ['bn', 'en'] as const) {
+      const bf = bfOf(bare({ season, rules: GO_ALL }), lang);
+      const b = ruleBriefing(bf, lang, TODAY, NOW);
+      for (const n of extractNumbers(textOf(b))) expect(numbersIn(bf).has(n)).toBe(true);
+    }
+    expect(ruleOf(bare({ season, rules: GO_ALL })).headline).toBe('শুভ সকাল, রহিম। পরশু: ৫০ কেজি ইউরিয়া দিন।');
+    expect(ruleOf(bare({ season, rules: GO_ALL }), 'en').headline).toBe('Good morning, রহিম. In 2 days: Apply 50 kg urea.');
+  });
+
+  it('is accepted by acceptAiBriefing as its own text, in both languages, at 0, 1 and 2 days', () => {
+    for (const sowing of ['2026-10-13', '2026-10-14', '2026-10-15']) {
+      for (const rules of [GO_ALL, [rule('irrigate', 'wait', 'check_soil')], [rule('spray', 'wait', 'too_hot')], []]) {
+        for (const lang of ['bn', 'en'] as const) {
+          const bf = bfOf(bare({ season: potatoDue(sowing), rules }), lang);
+          const b = ruleBriefing(bf, lang, TODAY, NOW);
+          const ai = acceptAiBriefing({ headline: b.headline, lines: b.lines }, bf, lang, TODAY, 'm', NOW);
+          expect(ai, `${lang} ${sowing}: ${textOf(b)}`).not.toBeNull();
+        }
+      }
+    }
+  });
+
+  it('lists the due stage in the AI prompt', () => {
+    const bf = bfOf(bare({ season: potatoDue('2026-10-14'), rules: GO_ALL }));
+    expect(briefingPrompt(bf, 'bn').user).toMatch(/stage due tomorrow, not ticked off/);
+    expect(briefingPrompt(bfOf(bare({ season: potatoDue('2026-10-15', [2]), rules: GO_ALL })), 'bn').user).not.toMatch(/stage due/);
+  });
+});
+
 describe('ruleBriefing: form', () => {
   const variants: Array<[string, Partial<FarmerFacts>]> = [
     ['full, stop', {}],
+    ['bare, stage due tomorrow', bare({ rules: GO_ALL, season: potatoDue('2026-10-14') })],
+    ['bare, stage due today, no rules', bare({ rules: [], season: potatoDue('2026-10-13') })],
+    ['bare, stage due in 2 days, wait', bare({ rules: [rule('spray', 'wait', 'too_hot')], season: potatoDue('2026-10-15') })],
     ['full, go', { rules: GO_ALL }],
     ['full, go, no area', { rules: GO_ALL, area: null }],
     ['bare, stop', bare({ rules: STOP_ALL })],

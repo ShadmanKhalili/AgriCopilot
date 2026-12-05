@@ -9,8 +9,8 @@
  * them exactly:
  *   season:  { uid, crop, landSize, landUnit, expectedYieldMon,
  *              expectedPricePerMon, plannedCost, createdAt, updatedAt,
- *              plotId?, stage?, sowingDate?, harvestDate?, harvestMon? }
- *            (the last five are Phase 7 progress; saving a plan must keep them)
+ *              plotId?, stage?, sowingDate?, harvestDate?, harvestMon?, completedStages? }
+ *            (the last six are progress (Phase 7, and the Phase 13 calendar ticks); saving a plan must keep them)
  *   expense: { uid, seasonId, category, amount, note, date, createdAt }
  *
  * Writes return the stored item at once plus a `saved` promise. With the

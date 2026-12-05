@@ -7,7 +7,7 @@ import { useTodayWeather } from '../hooks/useTodayWeather';
 import { signalsSpeech, todaySignals } from '../utils/todaySignals';
 import toBn from '../utils/banglaNum';
 import Card from './ui/Card';
-import HomeCalendarTasks from './HomeCalendarTasks';
+const HomeCalendarTasks = lazy(() => import('./HomeCalendarTasks'));
 import { AskBar } from './assistant/AskBar';
 import { ASK_HEADING } from '../constants/assistant';
 import AreaWarningStrip from './home/AreaWarningStrip';
@@ -18,11 +18,15 @@ import { useAuth } from './AuthProvider';
 import { dhakaDateString, isTaskDue, restoreTask } from '../utils/farmTaskDates';
 import toast from 'react-hot-toast';
 import type { FarmTask } from '../services/farmTasks';
+import type { ExpertRequestSeed } from '../utils/expertTypes';
+import { dueFollowUps } from './home/followUpView';
 
 // The briefing and season cards bring the request code and the crop-cost
 // tables, so they load in their own chunk instead of the first download.
 const BriefingCard = lazy(() => import('./home/BriefingCard'));
 const MySeasonCard = lazy(() => import('./home/MySeasonCard'));
+const HarvestSummaryNudge = lazy(() => import('./home/HarvestSummaryNudge'));
+const FollowUpCheck = lazy(() => import('./home/FollowUpCheck'));
 
 interface Props {
   lang: Language;
@@ -37,6 +41,8 @@ interface Props {
   unreadExpertCount: number;
   /** A question typed or spoken in the Ask bar; the caller opens the assistant with it. */
   onAsk: (text: string, channel: 'text' | 'voice') => void;
+  /** Opens the expert request with a pre-filled seed (from a crop that is getting worse). */
+  onRequestExpert?: (seed: ExpertRequestSeed) => void;
 }
 
 /**
@@ -44,7 +50,7 @@ interface Props {
  * camera, live video), today's spray / irrigate / fertilise lights, my season,
  * my tasks, then eight big doors into the tools a farmer uses most.
  */
-export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetArea, locationName, unreadExpertCount, onAsk, onOpenCropDoctor }: Props) {
+export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetArea, locationName, unreadExpertCount, onAsk, onOpenCropDoctor, onRequestExpert }: Props) {
   const { location } = useAppSettings();
   const { state, retry } = useTodayWeather(location);
   const bn = lang === 'bn';
@@ -85,6 +91,14 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
   }, [uid, tasks, bn]);
 
   const today = dhakaDateString();
+
+  // A follow-up that is due asks "how is the crop now?" (at most two cards);
+  // reminders, later follow-ups and any extra ones stay in the plain list.
+  const checks = uid ? dueFollowUps(tasks, today).slice(0, 2) : [];
+  const listed = tasks.filter((task) => !checks.includes(task));
+  const removeTask = useCallback((taskId: string) => setTasks((list) => list.filter((task) => task.id !== taskId)), []);
+  const restoreOne = useCallback((task: FarmTask) => setTasks((list) => restoreTask(list, task, dhakaDateString())), []);
+  const addTask = useCallback((task: FarmTask) => setTasks((list) => restoreTask(list, task, dhakaDateString())), []);
   const dayLabel = (task: FarmTask): string => {
     if (isTaskDue(task, today)) return bn ? 'আজ করুন' : 'Do today';
     const days = Math.round((Date.parse(task.dueDate) - Date.parse(today)) / 86400000);
@@ -177,16 +191,35 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
         <MySeasonCard lang={lang} uid={uid} onNavigate={onNavigate} />
       </Suspense>
 
+      <Suspense fallback={null}>
+        <HarvestSummaryNudge lang={lang} uid={uid} onNavigate={onNavigate} />
+      </Suspense>
+
+      {uid && checks.map((task) => (
+        <Suspense key={task.id} fallback={null}>
+          <FollowUpCheck
+            lang={lang}
+            uid={uid}
+            task={task}
+            onNavigate={onNavigate}
+            onRequestExpert={onRequestExpert}
+            onResolved={removeTask}
+            onRestore={restoreOne}
+            onReminderAdded={addTask}
+          />
+        </Suspense>
+      ))}
+
       <AreaWarningStrip lang={lang} onNavigate={onNavigate} />
 
-      {tasks.length > 0 && (
+      {listed.length > 0 && (
         <Card>
           <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900 dark:text-white">
             <BellRing className="w-6 h-6 text-amber-600" aria-hidden="true" />
             <span>{bn ? 'আমার কাজ' : 'My tasks'}</span>
           </h2>
           <ul className="mt-3 space-y-2">
-            {tasks.slice(0, 3).map((task) => {
+            {listed.slice(0, 3).map((task) => {
               const due = isTaskDue(task, today);
               return (
                 <li
@@ -221,7 +254,9 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
         </Card>
       )}
 
-      <HomeCalendarTasks lang={lang} onNavigate={onNavigate} signals={signals} />
+      <Suspense fallback={null}>
+        <HomeCalendarTasks lang={lang} onNavigate={onNavigate} signals={signals} />
+      </Suspense>
 
       <ToolGrid lang={lang} onNavigate={onNavigate} unreadExpertCount={unreadExpertCount} onOpenCropDoctor={onOpenCropDoctor} />
 

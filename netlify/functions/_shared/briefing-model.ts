@@ -24,7 +24,7 @@
 
 import type { ActionKind, ActionStatus } from './farm-actions.ts';
 import { AREA_WINDOW_DAYS } from './area-model.ts';
-import { OPEN_TASKS_SHOWN, calendarKeyFor, cropDisplayName, dhakaDay, type FarmerFacts } from './farmer-context.ts';
+import { DUE_SOON_DAYS, OPEN_TASKS_SHOWN, calendarKeyFor, cropDisplayName, dhakaDay, type FarmerFacts } from './farmer-context.ts';
 import type { PushMessage } from './push-send.ts';
 import { OVERDUE_WINDOW_DAYS, daysBefore } from './task-reminders.ts';
 import { CROP_SCHEDULES } from '../../../src/data/cropCalendars.ts';
@@ -87,6 +87,8 @@ export interface BriefingSeason {
   day: number | null;
   stage: Bilingual | null;
   next: { name: Bilingual; action: Bilingual; inDays: number } | null;
+  /** A stage the farmer has not ticked off that is due today, tomorrow or in 2 days. Only present when there is one. */
+  dueSoon?: { name: Bilingual; action: Bilingual; inDays: number };
 }
 
 export interface BriefingTasks {
@@ -570,7 +572,16 @@ const buildSeason = (f: FarmerFacts): BriefingSeason | null => {
       inDays: Math.floor(s.nextStep.inDays),
     };
   }
-  return { source: s.source === 'crop_plan' ? 'crop_plan' : 'season_record', crop, name, day, stage, next };
+  const season: BriefingSeason = { source: s.source === 'crop_plan' ? 'crop_plan' : 'season_record', crop, name, day, stage, next };
+  const due = s.dueSoon;
+  if (current && due && typeof due === 'object' && isNum(due.inDays) && due.inDays >= 0 && due.inDays <= DUE_SOON_DAYS) {
+    const stageName = { bn: calendarBn(tidy(due.nameBn)) || null, en: plainText(due.nameEn, 120) || null };
+    const action = { bn: calendarBn(tidy(due.actionBn)) || null, en: plainText(due.actionEn, 160) || null };
+    if ((action.bn || action.en) && (stageName.bn || stageName.en)) {
+      season.dueSoon = { name: stageName, action, inDays: Math.floor(due.inDays) };
+    }
+  }
+  return season;
 };
 
 const buildTasks = (f: FarmerFacts, date: string): BriefingTasks | null => {
@@ -833,19 +844,46 @@ const priceSentence = (p: BriefingPrice, lang: BriefingLang): string | null => {
   return `${latest ? 'Latest government price' : 'Official market price'} (${tag}): ${item}, ${range} per ${unit}.`;
 };
 
-type Head = { kind: 'verdict'; rule: BriefingRule } | { kind: 'warning' } | { kind: 'task' } | { kind: 'neutral' };
+type Head =
+  | { kind: 'verdict'; rule: BriefingRule }
+  | { kind: 'warning' }
+  | { kind: 'task' }
+  | { kind: 'stage'; text: string }
+  | { kind: 'neutral' };
+
+/** The first sentence of a calendar action, without its end mark: "ইউরিয়ার প্রথম কিস্তি দিন". */
+const firstSentence = (text: string): string => plainText(text.split(/[।!?]|\.(?=\s)/u)[0] ?? '', 120);
+
+/** "আজ: …" / "Tomorrow: …": the stage due in the next two days, in the calendar's own words, or null. */
+const stageHeadline = (bf: BriefingFacts, lang: BriefingLang): string | null => {
+  const due = bf.season?.dueSoon;
+  if (!due || !(due.inDays >= 0 && due.inDays <= DUE_SOON_DAYS)) return null;
+  const action = firstSentence((lang === 'bn' ? due.action.bn : due.action.en) ?? '');
+  if (!action) return null;
+  // Today's rules decide spraying, watering and fertilising: a stage that says to do what a rule forbids,
+  // or to spray when no rule has cleared it, is not made the headline.
+  const spray = bf.rules.find((r) => r.kind === 'spray');
+  if ((!spray || spray.status === 'stop') && saysToDo(SPRAY, action)) return null;
+  for (const r of bf.rules) {
+    if (r.status === 'stop' && r.kind !== 'spray' && saysToDo(ACTIVITY[r.kind], action)) return null;
+  }
+  const when = lang === 'bn' ? ['আজ', 'কাল', 'পরশু'][due.inDays] : ['Today', 'Tomorrow', 'In 2 days'][due.inDays];
+  return endSentence(`${when}: ${action}`, lang);
+};
 
 /**
  * What the headline is about. Priority: a spray or fertiliser "do not" > an area warning about
- * the farmer's crop > a task due today or overdue > a "go" verdict > a "wait" verdict (and a
+ * the farmer's crop > a task due today or overdue > a stage due in the next 2 days > a "go" verdict > a "wait" verdict (and a
  * "no need to irrigate", which is good news, not an alert) > a neutral line.
  */
-const pickHead = (bf: BriefingFacts): Head => {
+const pickHead = (bf: BriefingFacts, lang: BriefingLang): Head => {
   const rule = (kind: ActionKind) => bf.rules.find((r) => r.kind === kind);
   const stop = (['spray', 'fertilise'] as const).map(rule).find((r) => r?.status === 'stop');
   if (stop) return { kind: 'verdict', rule: stop };
   if (bf.warning?.relevant) return { kind: 'warning' };
   if (bf.tasks) return { kind: 'task' };
+  const stageText = stageHeadline(bf, lang);
+  if (stageText) return { kind: 'stage', text: stageText };
   const go = (['spray', 'irrigate', 'fertilise'] as const).map(rule).find((r) => r?.status === 'go');
   if (go) return { kind: 'verdict', rule: go };
   const wait = (['spray', 'fertilise', 'irrigate'] as const).map(rule).find((r) => r?.status === 'wait');
@@ -866,12 +904,13 @@ const NEUTRAL_LINE = {
 } as const;
 
 const compose = (bf: BriefingFacts, lang: BriefingLang): { main: string; lines: string[] } => {
-  const head = pickHead(bf);
+  const head = pickHead(bf, lang);
 
   let main: string;
   if (head.kind === 'verdict') main = verdictSentence(head.rule, lang, true);
   else if (head.kind === 'warning') main = warningSentence(bf.warning!, lang);
   else if (head.kind === 'task') main = taskCounts(bf.tasks!, lang);
+  else if (head.kind === 'stage') main = head.text;
   else main = (bf.areaSet ? NO_WEATHER[lang].areaSet : NO_WEATHER[lang].noArea);
 
   const lines: string[] = [];
@@ -886,7 +925,9 @@ const compose = (bf: BriefingFacts, lang: BriefingLang): { main: string; lines: 
 
   // 2. The season.
   if (bf.season) {
-    const line = [seasonLine(bf.season, lang, 'full'), seasonLine(bf.season, lang, 'no_action'), seasonLine(bf.season, lang, 'age_only')].find(
+    // The headline already said the stage's action, so the season line gives only the stage name.
+    const details = head.kind === 'stage' ? (['no_action', 'age_only'] as const) : (['full', 'no_action', 'age_only'] as const);
+    const line = details.map((detail) => seasonLine(bf.season!, lang, detail)).find(
       (text) => text !== null && text.length <= LINE_MAX
     ) ?? seasonLine(bf.season, lang, 'age_only');
     if (line) lines.push(line);
@@ -1065,6 +1106,12 @@ export const briefingPrompt = (bf: BriefingFacts, lang: BriefingLang): { system:
       parts.push(
         `next calendar step in ${s.next.inDays} ${s.next.inDays === 1 ? 'day' : 'days'}: ${quoted(nextName)}${action ? ` (${quoted(action)})` : ''}`
       );
+    }
+    const dueName = s.dueSoon ? nameIn(s.dueSoon.name, lang) : null;
+    if (s.dueSoon && dueName) {
+      const action = nameIn(s.dueSoon.action, lang);
+      const when = s.dueSoon.inDays === 0 ? 'today' : s.dueSoon.inDays === 1 ? 'tomorrow' : 'in 2 days';
+      parts.push(`stage due ${when}, not ticked off by the farmer: ${quoted(dueName)}${action ? ` (${quoted(action)})` : ''}`);
     }
     lines.push('', `CROP SEASON (the farmer's record and the general crop calendar): ${parts.join('; ')}.`);
   }

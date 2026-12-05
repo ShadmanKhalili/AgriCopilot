@@ -3,6 +3,7 @@ import {
   banglaOrdinal,
   buildMySeasonView,
   calendarKeyFor,
+  dueWhenText,
   nextStep,
   pickActiveSeason,
   seasonDay,
@@ -100,15 +101,12 @@ describe('nextStep', () => {
     expect(step?.daysFromToday).toBe(3);
     expect(step?.title.bn).toBeTruthy();
   });
-  it('skips stages the farmer ticked off, when they belong to the same crop and date', () => {
-    const saved = { cropKey: 'paddy', sowingDate: '2026-11-01', completedStages: [0, 1] };
-    const step = nextStep({ crop: 'paddy_boro', sowingDate: '2026-11-01' }, '2026-11-12', saved);
+  it('skips stages the farmer ticked off on the season', () => {
+    const step = nextStep({ crop: 'paddy_boro', sowingDate: '2026-11-01', completedStages: [0, 1] }, '2026-11-12');
     expect(step?.daysFromToday).toBe(28); // stage 2 is due 2026-12-10
   });
-  it('ignores ticks saved for another sowing date', () => {
-    const saved = { cropKey: 'paddy', sowingDate: '2026-10-01', completedStages: [1] };
-    const step = nextStep({ crop: 'paddy_boro', sowingDate: '2026-11-01' }, '2026-11-12', saved);
-    expect(step?.daysFromToday).toBe(3);
+  it('is null when every stage in reach is ticked off', () => {
+    expect(nextStep({ crop: 'paddy_boro', sowingDate: '2026-11-01', completedStages: [0, 1, 2] }, '2026-11-12')).toBeNull();
   });
   it('is null with no sowing date or no calendar', () => {
     expect(nextStep({ crop: 'paddy_boro' }, '2026-11-12')).toBeNull();
@@ -126,6 +124,16 @@ describe('whenText', () => {
   });
 });
 
+describe('dueWhenText', () => {
+  it('words a stage on a to-do list, overdue ones as should-have-been-done', () => {
+    expect(dueWhenText(0, 'bn')).toBe('আজ');
+    expect(dueWhenText(3, 'bn')).toBe('৩ দিন পর');
+    expect(dueWhenText(-2, 'bn')).toBe('২ দিন আগে করার কথা ছিল');
+    expect(dueWhenText(-1, 'en')).toBe('Was due 1 day ago');
+    expect(dueWhenText(-3, 'en')).toBe('Was due 3 days ago');
+  });
+});
+
 describe('buildMySeasonView', () => {
   const totals = { costTotal: 12000, costCount: 3, soldMon: 0, revenue: 0 };
   it('shows crop, day, next step and money so far in Bangla', () => {
@@ -137,7 +145,7 @@ describe('buildMySeasonView', () => {
     });
     expect(view.crop).toBe('বোরো ধান');
     expect(view.dayLabel).toBe('১২তম দিন');
-    expect(view.nextStep?.when).toBe('৩ দিন পর');
+    expect(view.due?.when).toBe('৩ দিন পর');
     expect(view.costs).toBe('৳১২,০০০');
     expect(view.sales).toBeNull();
   });
@@ -148,6 +156,90 @@ describe('buildMySeasonView', () => {
     expect(day('2026-11-04')).toBe('৪র্থ দিন');
     expect(day('2026-11-06')).toBe('৬ষ্ঠ দিন');
   });
+  it('shows a slim progress line with the current stage name', () => {
+    // Sown 2026-11-01, today day 12: still the first stage (transplanting), 12 of 120 days.
+    const view = buildMySeasonView({
+      season: season({ id: 's', sowingDate: '2026-11-01' }),
+      totals,
+      today: '2026-11-12',
+      lang: 'bn',
+    });
+    expect(view.progress?.fraction).toBeCloseTo(0.1, 5);
+    expect(view.progress?.caption).toBe('এখন: চারা রোপণ / বীজতলা');
+    expect(view.progress?.valueText).toBe('১২০ দিনের মধ্যে ১২তম দিন');
+    expect(view.progress?.finished).toBe(false);
+  });
+  it('offers the stage due this week with its index, and no separate next-step line', () => {
+    const view = buildMySeasonView({
+      season: season({ id: 's', sowingDate: '2026-11-01' }),
+      totals,
+      today: '2026-11-12',
+      lang: 'bn',
+    });
+    expect(view.due?.index).toBe(1);
+    expect(view.due?.when).toBe('৩ দিন পর');
+    expect(view.due?.overdue).toBe(false);
+    expect(view.due?.title).toBeTruthy();
+    expect(view.due?.detail).toBeTruthy();
+    expect(view.nextStep).toBeNull();
+  });
+  it('moves on to the next stage once the due one is ticked', () => {
+    const view = buildMySeasonView({
+      season: season({ id: 's', sowingDate: '2026-11-01', completedStages: [1] }),
+      totals,
+      today: '2026-11-12',
+      lang: 'bn',
+    });
+    expect(view.due).toBeNull();
+    // Stage 2 is due 2026-12-10: 28 days away, inside the 45 days, so it shows as the next step without a tick.
+    expect(view.nextStep?.when).toBe('২৮ দিন পর');
+  });
+  it('flags an overdue stage', () => {
+    const view = buildMySeasonView({
+      season: season({ id: 's', sowingDate: '2026-11-01' }),
+      totals,
+      today: '2026-11-17',
+      lang: 'bn',
+    });
+    expect(view.due?.index).toBe(1);
+    expect(view.due?.overdue).toBe(true);
+    expect(view.due?.when).toBe('২ দিন আগে করার কথা ছিল');
+  });
+  it('says planting is still ahead when the sowing date is in the future, with nothing to tick', () => {
+    const view = buildMySeasonView({
+      season: season({ id: 's', sowingDate: '2026-11-15' }),
+      totals,
+      today: '2026-11-12',
+      lang: 'bn',
+    });
+    expect(view.dayLabel).toBeNull();
+    expect(view.progress?.notSownYet).toBe(true);
+    expect(view.progress?.fraction).toBe(0);
+    expect(view.progress?.caption).toBe('লাগানো ৩ দিন পর');
+    expect(view.due).toBeNull();
+  });
+  it('says the calendar is over once the days run out', () => {
+    const view = buildMySeasonView({
+      season: season({ id: 's', sowingDate: '2026-11-01' }),
+      totals,
+      today: '2027-03-01',
+      lang: 'en',
+    });
+    expect(view.progress?.finished).toBe(true);
+    expect(view.progress?.caption).toBe('The calendar period is over');
+    expect(view.progress?.fraction).toBe(1);
+  });
+  it('has no progress for a crop without a calendar', () => {
+    const view = buildMySeasonView({
+      season: season({ id: 's', crop: 'mystery', sowingDate: '2026-11-01' }),
+      totals,
+      today: '2026-11-12',
+      lang: 'bn',
+    });
+    expect(view.progress).toBeNull();
+    expect(view.due).toBeNull();
+    expect(view.dayLabel).toBe('১২তম দিন');
+  });
   it('leaves out what is not known instead of inventing it', () => {
     const view = buildMySeasonView({
       season: season({ id: 's' }),
@@ -156,6 +248,8 @@ describe('buildMySeasonView', () => {
       lang: 'en',
     });
     expect(view.dayLabel).toBeNull();
+    expect(view.progress).toBeNull();
+    expect(view.due).toBeNull();
     expect(view.nextStep).toBeNull();
     expect(view.costs).toBeNull();
     expect(view.sales).toBeNull();

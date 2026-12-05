@@ -1047,13 +1047,16 @@ service cloud.firestore {
              (!data.keys().hasAny(['stage']) || data.stage in ['planned', 'growing', 'harvested']) &&
              (!data.keys().hasAny(['sowingDate']) || isDateStr(data.sowingDate)) &&
              (!data.keys().hasAny(['harvestDate']) || isDateStr(data.harvestDate)) &&
-             (!data.keys().hasAny(['harvestMon']) || isNumIn(data.harvestMon, 0, 100000));
+             (!data.keys().hasAny(['harvestMon']) || isNumIn(data.harvestMon, 0, 100000)) &&
+             // Phase 13: calendar stages ticked "done" (indexes into the crop calendar).
+             (!data.keys().hasAny(['completedStages']) || (data.completedStages is list && data.completedStages.size() <= 30 &&
+                                                           data.completedStages.hasOnly([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29])));
     }
 
     function isValidSeason(data) {
       return data.keys().hasAll(['uid', 'crop', 'landSize', 'landUnit', 'expectedYieldMon', 'expectedPricePerMon', 'plannedCost', 'createdAt', 'updatedAt']) &&
              data.keys().hasOnly(['uid', 'crop', 'landSize', 'landUnit', 'expectedYieldMon', 'expectedPricePerMon', 'plannedCost', 'createdAt', 'updatedAt',
-                                  'plotId', 'stage', 'sowingDate', 'harvestDate', 'harvestMon']) &&
+                                  'plotId', 'stage', 'sowingDate', 'harvestDate', 'harvestMon', 'completedStages']) &&
              isValidSeasonProgress(data) &&
              data.uid == request.auth.uid &&
              data.crop is string && data.crop.matches('^[a-z0-9_-]{1,64}$') &&

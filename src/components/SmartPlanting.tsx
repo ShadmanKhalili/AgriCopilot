@@ -16,15 +16,19 @@ import { fetchWithTimeout, readJsonWithTimeout } from '../utils/fetchWithTimeout
 import toast from 'react-hot-toast';
 import { LiveExpertCall } from './LiveExpertCall';
 import CropLifecycleCalendar from './CropLifecycleCalendar';
+import PlantingAdviceCard from './planting/PlantingAdviceCard';
+import Disclosure from './ui/Disclosure';
 
 interface SmartPlantingProps {
   lang: Language;
   globalLocation: { latitude: number; longitude: number } | null;
   setGlobalLocation: (loc: { latitude: number; longitude: number }) => void;
   onNavigateTab?: (tab: any, payload?: any) => void;
+  /** Opens the place picker, for the "set your area" button on the advice card. */
+  onSetArea?: () => void;
 }
 
-export default function SmartPlanting({ lang, globalLocation, setGlobalLocation, onNavigateTab }: SmartPlantingProps) {
+export default function SmartPlanting({ lang, globalLocation, setGlobalLocation, onNavigateTab, onSetArea }: SmartPlantingProps) {
   const t = translations[lang];
   const { canUse, canUsePremium, incrementUsage, incrementPremiumUsage, currentUsage, limit, tier, currentPremiumUsage, premiumLimit } = useUsageTracking('smart-planting');
   const { user } = useAuth();
@@ -256,6 +260,12 @@ export default function SmartPlanting({ lang, globalLocation, setGlobalLocation,
   };
 
   return (
+    <div className="space-y-4 md:space-y-6">
+      {/* The simple answer first: rules and the farmer's own data, no AI call. */}
+      <PlantingAdviceCard lang={lang} globalLocation={globalLocation} onNavigateTab={onNavigateTab} onSetArea={onSetArea} />
+
+      {/* The AI analysis, unchanged, one tap away. Kept mounted so a result and a live call survive closing it. */}
+      <Disclosure label={lang === 'bn' ? 'আরও বিস্তারিত (এআই বিশ্লেষণ)' : 'More detail (AI analysis)'} keepMounted>
     <div className="space-y-4 md:space-y-6">
       <div className="bg-white rounded-[24px] md:rounded-[32px] p-4 md:p-6 shadow-xl shadow-green-900/5 border border-green-100 mb-4 md:mb-6">
         <div className="flex items-center space-x-3 md:space-x-4">
@@ -845,6 +855,8 @@ ${results.avoid?.map((r:any) => `- ${r.crop}: ${r.evidence}`).join('\n')}`}
           <CropLifecycleCalendar lang={lang} />
         </div>
       )}
+    </div>
+      </Disclosure>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import {
   PLOT_NAME_MAX,
   cleanPlotInput,
   cleanSaleInput,
+  cleanCompletedStages,
   cleanSeasonProgress,
   plotDecimals,
   scoreFarmRecord,
@@ -78,6 +79,33 @@ describe('cleanSeasonProgress', () => {
   it('copes with junk input', () => {
     expect(cleanSeasonProgress(null)).toEqual({});
     expect(cleanSeasonProgress('x')).toEqual({});
+  });
+
+  it('keeps ticked calendar stages: whole numbers 0..29, unique and sorted', () => {
+    expect(cleanSeasonProgress({ completedStages: [3, 0, 3, 1] })).toEqual({ completedStages: [0, 1, 3] });
+  });
+
+  it('keeps an empty list (so un-ticking the last stage saves) but drops a non-list', () => {
+    expect(cleanSeasonProgress({ completedStages: [] })).toEqual({ completedStages: [] });
+    expect(cleanSeasonProgress({ completedStages: 'all' })).toEqual({});
+    expect(cleanSeasonProgress({ completedStages: null })).toEqual({});
+    expect(cleanSeasonProgress({ completedStages: { 0: 1 } })).toEqual({});
+  });
+});
+
+describe('cleanCompletedStages', () => {
+  it('drops what is not a whole number from 0 to 29', () => {
+    expect(cleanCompletedStages([-1, 0, 1.5, 29, 30, '2', null, NaN, Infinity, 7])).toEqual([0, 7, 29]);
+  });
+
+  it('never returns more than 30 stages', () => {
+    const many = Array.from({ length: 200 }, (_, i) => i);
+    expect(cleanCompletedStages(many)).toHaveLength(30);
+  });
+
+  it('is null for anything that is not a list', () => {
+    expect(cleanCompletedStages(undefined)).toBeNull();
+    expect(cleanCompletedStages(3)).toBeNull();
   });
 });
 

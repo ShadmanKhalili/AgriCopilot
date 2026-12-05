@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_MAX_CHARS,
   calendarKeyFor,
+  cleanCompletedStages,
   cropDisplayName,
   dhakaDay,
   describeCropCalendar,
@@ -387,6 +388,72 @@ describe('describeCropCalendar', () => {
     expect(describeCropCalendar('potato', null, TODAY)).toMatchObject({ sowingDate: null, dayNumber: null, calendarNote: 'no_sowing_date' });
     expect(describeCropCalendar('potato', '2026-02-31', TODAY)).toMatchObject({ dayNumber: null, calendarNote: 'no_sowing_date' });
     expect(describeCropCalendar('potato', '2026-12-20', TODAY)).toMatchObject({ sowingDate: '2026-12-20', dayNumber: null, calendarNote: 'not_sown_yet' });
+  });
+
+  describe('completed stages and dueSoon', () => {
+    // Potato stages: 0 = day 1, 1 = day 25, 2 = day 50, 3 = day 80. Today is 28 Nov (day 45 for 15 Oct).
+    it('names the stage due in the next 2 days, with its index and Bangla and English words', () => {
+      const two = describeCropCalendar('potato', '2026-10-12', TODAY); // day 48
+      expect(two.dueSoon).toEqual({
+        index: 2,
+        nameBn: expect.stringContaining('আলু ধরা'),
+        nameEn: 'Tuber Bulking Stage',
+        actionBn: expect.any(String),
+        actionEn: expect.any(String),
+        inDays: 2,
+      });
+      expect(describeCropCalendar('potato', '2026-10-11', TODAY).dueSoon).toMatchObject({ index: 2, inDays: 1 }); // day 49
+      expect(describeCropCalendar('potato', '2026-10-10', TODAY).dueSoon).toMatchObject({ index: 2, inDays: 0 }); // day 50
+    });
+
+    it('has no dueSoon when the next stage is 3 or more days away or already past', () => {
+      expect(describeCropCalendar('potato', '2026-10-15', TODAY)).not.toHaveProperty('dueSoon'); // 5 days to go
+      expect(describeCropCalendar('potato', '2026-10-13', TODAY)).not.toHaveProperty('dueSoon'); // day 47: 3 days
+      expect(describeCropCalendar('potato', '2026-10-09', TODAY)).not.toHaveProperty('dueSoon'); // day 51: day 50 is overdue
+    });
+
+    it('skips a ticked-off stage for dueSoon and for the next step', () => {
+      const ticked = describeCropCalendar('potato', '2026-10-12', TODAY, [2]);
+      expect(ticked).not.toHaveProperty('dueSoon');
+      expect(ticked.nextStep).toMatchObject({ name: 'De-haulming & Curing', inDays: 32 });
+      const upcoming = describeCropCalendar('potato', '2026-10-15', TODAY, [2]);
+      expect(upcoming.nextStep?.name).toBe('De-haulming & Curing');
+      // Other stages' ticks change nothing.
+      expect(describeCropCalendar('potato', '2026-10-15', TODAY, [0, 1]).nextStep?.name).toBe('Tuber Bulking Stage');
+      expect(describeCropCalendar('potato', '2026-10-10', TODAY, [2]).dueSoon).toBeUndefined();
+    });
+
+    it('keeps only whole numbers 0..29, once each, sorted', () => {
+      expect(cleanCompletedStages([3, 1, 1, 29, 30, -1, 2.5, '2', null, 0])).toEqual([0, 1, 3, 29]);
+      expect(cleanCompletedStages('x')).toEqual([]);
+      expect(cleanCompletedStages(undefined)).toEqual([]);
+    });
+
+    it('reads completedStages from the raw season document (arrayValue of integerValue)', async () => {
+      const raw = (ticks: unknown) => ({
+        ...season('s1', { stage: 'growing', sowingDate: '2026-10-12', updatedAt: '2026-11-15T00:00:00.000Z' }),
+        fields: {
+          ...season('s1', { stage: 'growing', sowingDate: '2026-10-12', updatedAt: '2026-11-15T00:00:00.000Z' }).fields,
+          completedStages: ticks,
+        },
+      });
+      const ticked = raw({ arrayValue: { values: [{ integerValue: '0' }, { integerValue: '2' }] } });
+      const empty = raw({ arrayValue: {} });
+      const junk = raw({ stringValue: 'oops' });
+      const [a, b, c] = await Promise.all(
+        [ticked, empty, junk].map((d) => loadFarmerFacts('u1', makeDeps({ seasons: [d] }).deps))
+      );
+      expect(a.season?.dueSoon).toBeUndefined();
+      expect(a.season?.nextStep?.name).toBe('De-haulming & Curing');
+      expect(b.season?.dueSoon).toMatchObject({ index: 2, inDays: 2 });
+      expect(c.season?.dueSoon).toMatchObject({ index: 2, inDays: 2 });
+    });
+
+    it('puts a due stage in the text block', async () => {
+      const { deps } = makeDeps({ seasons: [season('s1', { stage: 'growing', sowingDate: '2026-10-11' })] });
+      const text = formatFarmerContext(await loadFarmerFacts('u1', deps), 'en');
+      expect(text).toMatch(/Due tomorrow and not ticked off by the farmer: Tuber Bulking Stage/);
+    });
   });
 
   it('names crops and finds the Dhaka day', () => {

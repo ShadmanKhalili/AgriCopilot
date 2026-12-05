@@ -1264,6 +1264,7 @@ export default function Layout() {
                           locationName={locationName}
                           unreadExpertCount={unreadExpertCount}
                           onAsk={askFromHome}
+                          onRequestExpert={openExpertRequest}
                         />
                       </ErrorBoundary>
                     </TabPanel>
@@ -1384,6 +1385,7 @@ export default function Layout() {
                           globalLocation={globalLocation}
                           setGlobalLocation={setGlobalLocation}
                           onNavigateTab={handleNavigateTab}
+                          onSetArea={() => setIsRegionModalOpen(true)}
                         />
                       )}
                       </ErrorBoundary>
