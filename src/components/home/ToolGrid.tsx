@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import type { Language } from '../../utils/translations';
 import type { Tab } from '../../nav/tabs';
+import { NAMES } from '../../constants/names';
 import toBn from '../../utils/banglaNum';
 
 type IconType = React.ComponentType<{ className?: string }>;
@@ -24,14 +25,14 @@ interface Tool {
 
 /** The eight tools a farmer reaches for most, in the order they are shown. */
 export const HOME_TOOLS: Tool[] = [
-  { tab: 'agri-copilot', mode: 'static_upload', icon: Stethoscope, bn: 'ফসলের ডাক্তার', en: 'Crop doctor', tone: 'text-emerald-700 dark:text-emerald-400' },
+  { tab: 'agri-copilot', mode: 'static_upload', icon: Stethoscope, ...NAMES.cropDoctor, tone: 'text-emerald-700 dark:text-emerald-400' },
   { tab: 'agri-copilot', mode: 'live_stream', icon: Video, bn: 'লাইভ ভিডিও', en: 'Live video', tone: 'text-rose-700 dark:text-rose-400' },
-  { tab: 'weather-advisory', icon: CloudSun, bn: 'আবহাওয়া', en: 'Weather', tone: 'text-sky-700 dark:text-sky-400' },
-  { tab: 'market-connect', icon: TrendingUp, bn: 'বাজার দর', en: 'Market price', tone: 'text-amber-700 dark:text-amber-400' },
-  { tab: 'krishi-profit', icon: Wallet, bn: 'লাভ-খরচ', en: 'Profit and cost', tone: 'text-emerald-700 dark:text-emerald-400' },
-  { tab: 'expert-hub', icon: HeartHandshake, bn: 'বিশেষজ্ঞ', en: 'Expert', tone: 'text-rose-700 dark:text-rose-400' },
-  { tab: 'gov-schemes', icon: Landmark, bn: 'সরকারি সুবিধা', en: 'Govt. schemes', tone: 'text-indigo-700 dark:text-indigo-400' },
-  { tab: 'farmer-dossier', icon: BookOpen, bn: 'খামারের খাতা', en: 'Farm record', tone: 'text-amber-700 dark:text-amber-400' },
+  { tab: 'weather-advisory', icon: CloudSun, ...NAMES.weather, tone: 'text-sky-700 dark:text-sky-400' },
+  { tab: 'market-connect', icon: TrendingUp, ...NAMES.market, tone: 'text-amber-700 dark:text-amber-400' },
+  { tab: 'krishi-profit', icon: Wallet, ...NAMES.profit, tone: 'text-emerald-700 dark:text-emerald-400' },
+  { tab: 'expert-hub', icon: HeartHandshake, ...NAMES.experts, tone: 'text-rose-700 dark:text-rose-400' },
+  { tab: 'gov-schemes', icon: Landmark, ...NAMES.schemes, tone: 'text-indigo-700 dark:text-indigo-400' },
+  { tab: 'farmer-dossier', icon: BookOpen, ...NAMES.farmRecord, tone: 'text-amber-700 dark:text-amber-400' },
 ];
 
 interface Props {

@@ -546,6 +546,17 @@ export default function AssistantScreen({
     return (
       <div ref={rootRef} className="max-w-xl mx-auto w-full space-y-4">
         <h1 className="text-2xl font-bold text-stone-900 dark:text-white">{name}</h1>
+        {initialText && (
+          <Card className="space-y-1" role="note">
+            <p className="text-base font-bold text-emerald-800 dark:text-emerald-300">
+              {bn ? 'আপনার প্রশ্ন:' : 'Your question:'}
+            </p>
+            <p className="text-lg leading-relaxed text-stone-900 dark:text-white break-words">{initialText}</p>
+            <p className="text-base text-stone-700 dark:text-stone-300">
+              {bn ? 'নিচের বোতামে চাপ দিলেই এই প্রশ্নের উত্তর পাবেন।' : 'Tap the button below and we will answer this question.'}
+            </p>
+          </Card>
+        )}
         <Card className="text-center space-y-3">
           <MessageCircle className="w-10 h-10 mx-auto text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
           <p className="text-lg font-bold text-stone-900 dark:text-white">
@@ -553,7 +564,7 @@ export default function AssistantScreen({
           </p>
           <p className="text-base leading-relaxed text-stone-700 dark:text-stone-300">
             {bn
-              ? 'শুরু করতে একটি অ্যাকাউন্ট লাগে, যাতে আপনার কথাগুলো আপনার অ্যাকাউন্টে জমা থাকে। পাসওয়ার্ড লাগবে না: গেস্ট হিসেবে এক ট্যাপে শুরু করা যায়।'
+              ? 'শুরু করতে একটি অ্যাকাউন্ট লাগে, যাতে আপনার কথাগুলো আপনার অ্যাকাউন্টে জমা থাকে। পাসওয়ার্ড লাগবে না: অতিথি হিসেবে এক ট্যাপে শুরু করা যায়।'
               : 'You need an account to start, so your conversations are kept in it. No password needed: you can start as a guest in one tap.'}
           </p>
           {guestError && (
@@ -565,17 +576,17 @@ export default function AssistantScreen({
             type="button"
             onClick={startGuest}
             disabled={guestBusy}
-            className="w-full min-h-[56px] rounded-2xl bg-emerald-700 text-white text-lg font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60"
+            className="w-full min-h-[72px] rounded-2xl bg-emerald-700 text-white text-xl font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60"
           >
             {guestBusy ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <HeartHandshake className="w-5 h-5" aria-hidden="true" />}
-            <span>{bn ? 'গেস্ট হিসেবে শুরু করুন' : 'Start as a guest'}</span>
+            <span>{bn ? 'অতিথি হিসেবে শুরু করুন' : 'Start as a guest'}</span>
           </button>
           <button
             type="button"
             onClick={() => signIn().catch(() => {})}
             className="w-full min-h-[56px] rounded-2xl border-2 border-emerald-700 text-emerald-800 dark:text-emerald-300 text-lg font-bold active:scale-[0.98] transition-transform"
           >
-            {bn ? 'Google দিয়ে সাইন ইন' : 'Sign in with Google'}
+            {bn ? 'গুগল দিয়ে প্রবেশ করুন' : 'Sign in with Google'}
           </button>
           <a
             href="tel:16123"

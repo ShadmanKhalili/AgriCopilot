@@ -8,6 +8,7 @@ import ProviderFilter from './ProviderFilter';
 import SimpleSchemeCard from './SimpleSchemeCard';
 import { providerEmpty } from './matchWords';
 import type { GovScheme } from './types';
+import { topicLabel } from './topicLabels';
 
 interface Props {
   lang: Language;
@@ -52,7 +53,7 @@ export default function AllSchemesSection({
                     : 'bg-white dark:bg-[#0c1c13] border-stone-300 dark:border-emerald-900/60 text-stone-800 dark:text-stone-100'
                 }`}
               >
-                {t === 'All' ? (bn ? 'সব বিষয়' : 'All topics') : t}
+                {t === 'All' ? (bn ? 'সব বিষয়' : 'All topics') : topicLabel(t, bn)}
               </button>
             ))}
           </div>

@@ -1709,7 +1709,7 @@ Return a JSON object with this exact structure:
                   ? 'পরামর্শের সারসংক্ষেপ প্রস্তুত (অতিথি সেশন - ডাটাবেজ থেকে সুরক্ষিত)!' 
                   : 'Consultation summary prepared (Guest session - isolated from database)!')
               : (lang === 'bn' 
-                  ? 'পরামর্শের সারসংক্ষেপ আপনার স্মার্ট কৃষক কার্ডে সংরক্ষিত হয়েছে (AI-generated, unverified)!' 
+                  ? 'পরামর্শের সারসংক্ষেপ আপনার খামারের খাতায় সংরক্ষিত হয়েছে (AI-generated, unverified)!' 
                   : 'Consultation summary logged to your Krishi Dossier (AI-generated, unverified)!')
           );
           return aiSummaryText;
@@ -1762,7 +1762,7 @@ Return a JSON object with this exact structure:
             ? 'পরিদর্শনের সারসংক্ষেপ সংরক্ষিত (অতিথি সেশন - ডাটাবেজ বহির্ভূত)' 
             : 'Inspection summary stored (Guest session - isolated)')
         : (lang === 'bn' 
-            ? 'পরিদর্শন খতিয়ান স্মার্ট কৃষক কার্ডে সংরক্ষিত হয়েছে (AI-generated, unverified)' 
+            ? 'পরিদর্শন খতিয়ান খামারের খাতায় সংরক্ষিত হয়েছে (AI-generated, unverified)' 
             : 'Inspection summary logged to your Krishi Dossier (AI-generated, unverified)')
     );
     // The model's own text when it gave one but the dossier write failed after
@@ -3270,7 +3270,7 @@ Return a JSON object with this exact structure:
                   {lastSavedSession.title}
                 </h4>
                 <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                  {lang === 'bn' ? 'সরাসরি লাইভ সেশন থেকে সংগৃহীত ও স্মার্ট কৃষক কার্ডে সংরক্ষিত' : 'Extracted from live stream & saved to Krishi Dossier'}
+                  {lang === 'bn' ? 'সরাসরি লাইভ সেশন থেকে সংগৃহীত ও খামারের খাতায় সংরক্ষিত' : 'Extracted from live stream & saved to Krishi Dossier'}
                 </p>
               </div>
             </div>

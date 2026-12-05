@@ -10,6 +10,8 @@ import { handleFirestoreError, OperationType } from '../utils/firestoreErrorHand
 import { fixSchemeRecord } from '../utils/schemeLinks';
 import { CURRENT_PDF_SCHEMES, SEED_ELIGIBILITY_TAGS, seedGovSchemes } from '../data/seedSchemes';
 import ReactMarkdown from 'react-markdown';
+import { ASSISTANT_NAME } from '../constants/names';
+import { topicLabel } from './schemes/topicLabels';
 import toast from 'react-hot-toast';
 import { useUiMode } from '../context/useUiMode';
 import ListenButton from './ui/ListenButton';
@@ -409,8 +411,8 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
                   <h3 className="font-black text-gray-900 uppercase tracking-widest text-sm">
                     {lang === 'bn' ? 'উপলব্ধ প্রকল্পসমূহ' : 'Available Systems'}
                   </h3>
-                  <p className="text-xs text-gray-400 font-bold uppercase tracking-wider">
-                    {selectedTag === 'All' ? (lang === 'bn' ? 'সব বিভাগ' : 'GLOBAL ACCESS') : `${selectedTag.toUpperCase()} ONLY`}
+                  <p className="text-sm text-gray-600 dark:text-stone-300 font-bold">
+                    {selectedTag === 'All' ? (lang === 'bn' ? 'সব বিভাগ' : 'All topics') : topicLabel(selectedTag, lang === 'bn')}
                   </p>
                 </div>
               </div>
@@ -428,7 +430,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
                         : 'bg-white text-gray-400 border-gray-100 hover:border-blue-200 hover:text-blue-600'
                     }`}
                   >
-                    {tag}
+                    {topicLabel(tag, lang === 'bn')}
                   </motion.button>
                 ))}
               </div>
@@ -482,7 +484,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
                     <Bot className="w-6 h-6 text-white" />
                   </div>
                   <div>
-                    <h3 className="font-black text-lg leading-tight">{lang === 'bn' ? 'স্কিম গাইড' : 'Scheme Advisor'}</h3>
+                    <h3 className="font-black text-lg leading-tight">{ASSISTANT_NAME[lang]}</h3>
                     <p className="text-sm font-bold opacity-80">{chatScheme.title[lang]}</p>
                   </div>
                 </div>
@@ -531,7 +533,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
                     <div className="bg-blue-50 p-5 rounded-[2rem] rounded-tl-none border border-blue-100 flex items-center gap-3">
                       <Loader2 className="w-4 h-4 text-blue-600 animate-spin" />
                       <span className="text-sm font-black text-blue-600">
-                        {lang === 'bn' ? 'পরামর্শদাতা লিখছেন...' : 'Advisor is typing...'}
+                        {lang === 'bn' ? `${ASSISTANT_NAME.bn} লিখছে...` : `${ASSISTANT_NAME.en} is typing...`}
                       </span>
                     </div>
                   </div>
