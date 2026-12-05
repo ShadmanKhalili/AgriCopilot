@@ -1,17 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronRight, MapPin, Sprout } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, MapPin, ShieldCheck, Sprout } from 'lucide-react';
 import type { Language } from '../../utils/translations';
 import type { Tab } from '../../nav/tabs';
 import { useAppSettings } from '../../context/AppSettingsContext';
 import { useAuth } from '../AuthProvider';
 import Card from '../ui/Card';
 import ListenButton from '../ui/ListenButton';
-import { getDistrictClimateRisks } from '../../utils/climateZones';
+import { areaRiskProfile } from '../../utils/climateZones';
 import { describePlace } from '../../utils/farmerContext';
 import { dhakaDateString } from '../../utils/farmTaskDates';
 import { fetchWithTimeout, readJsonWithTimeout } from '../../utils/fetchWithTimeout';
 import { plantingAdvice, soilClassFromText, type PastSeasonInput, type PriceInput } from '../../utils/plantingAdvice';
 import type { SoilClass } from '../../data/plantingGuide';
+import { SHORT_SOURCE } from '../../data/resilientVarieties';
 import { seasonTotals } from '../../../netlify/functions/_shared/farm-record-model';
 import {
   adviceHints,
@@ -21,8 +22,10 @@ import {
   canStartSeasonFor,
   monthOfDay,
   pastSeasonsForAdvice,
+  resilientVarietiesForAdvice,
   seasonsNeedingTotals,
   soilClassFromSoilGrids,
+  varietyToggleLabel,
 } from './plantingAdviceView';
 
 interface Props {
@@ -64,7 +67,14 @@ export default function PlantingAdviceCard({ lang, globalLocation, onNavigateTab
     const near = describePlace(lat !== null && lon !== null ? { latitude: lat, longitude: lon } : null);
     return near ? { name: near.district, label: bn ? near.districtBn : near.district } : null;
   }, [place?.district, place?.districtBn, lat, lon, bn]);
-  const risks = useMemo(() => (district ? getDistrictClimateRisks(district.name) : []), [district]);
+  // The upazila only counts when the farmer picked it by name with the district.
+  const upazila = place?.district ? place.upazila ?? null : null;
+  const area = useMemo(
+    () => (district ? areaRiskProfile(district.name, upazila) : areaRiskProfile(null, null)),
+    [district, upazila]
+  );
+  const risks = area.risks;
+  const [openVarieties, setOpenVarieties] = useState<string | null>(null);
 
   const [soil, setSoil] = useState<SoilState | null>(null);
   const [past, setPast] = useState<PastSeasonInput[]>([]);
@@ -210,6 +220,15 @@ export default function PlantingAdviceCard({ lang, globalLocation, onNavigateTab
                   );
                 })}
               </ul>
+              <ResilientVarieties
+                crop={item.crop}
+                area={area}
+                month={month}
+                lang={lang}
+                open={openVarieties === item.crop}
+                onToggle={() => setOpenVarieties((current) => (current === item.crop ? null : item.crop))}
+                onOpenGuide={onNavigateTab ? () => onNavigateTab('climate-resilience') : undefined}
+              />
               {onNavigateTab &&
                 (canStartSeasonFor(item.crop) ? (
                   <button
@@ -260,5 +279,91 @@ export default function PlantingAdviceCard({ lang, globalLocation, onNavigateTab
           : 'General advice from district, soil and market figures. Amounts are estimates. Your field may differ, so check with your agriculture officer.'}
       </p>
     </Card>
+  );
+}
+
+/**
+ * "সহনশীল জাত" under one suggested crop: the tolerant varieties for the
+ * area's risks from the one variety table, each with its institute. Hidden
+ * when the table has nothing for this crop and area.
+ */
+function ResilientVarieties({
+  crop,
+  area,
+  month,
+  lang,
+  open,
+  onToggle,
+  onOpenGuide,
+}: {
+  crop: string;
+  area: ReturnType<typeof areaRiskProfile>;
+  month: number;
+  lang: Language;
+  open: boolean;
+  onToggle: () => void;
+  onOpenGuide?: () => void;
+}) {
+  const bn = lang === 'bn';
+  const { list, note } = useMemo(() => resilientVarietiesForAdvice(crop, area, month), [crop, area, month]);
+  if (list.length === 0 && !note) return null;
+  const panelId = `resilient-varieties-${crop}`;
+
+  return (
+    <div className="mt-3">
+      {list.length > 0 && (
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={panelId}
+          className="flex items-center justify-between gap-2 w-full min-h-[48px] px-3 rounded-2xl border-2 border-emerald-700/40 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-200 text-base font-bold"
+        >
+          <span className="flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+            {varietyToggleLabel(list.length, lang)}
+          </span>
+          <ChevronDown className={`w-5 h-5 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+      )}
+      {open && list.length > 0 && (
+        <div id={panelId} className="mt-2 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 p-3">
+          <ul className="space-y-2">
+            {list.map((s) => (
+              <li key={s.variety.id} className="text-base leading-snug text-stone-800 dark:text-stone-200">
+                <span className="font-bold text-stone-900 dark:text-white">{s.variety.name[lang]}</span>
+                <span className="block text-sm">{s.reason[lang]}{s.variety.note ? ` · ${s.variety.note[lang]}` : ''}</span>
+                <span className="block text-sm text-stone-600 dark:text-stone-400">
+                  {bn ? 'উৎস: ' : 'Source: '}{SHORT_SOURCE[s.variety.source][lang]}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-sm text-stone-600 dark:text-stone-400 leading-snug">
+            {area.level === 'upazila'
+              ? bn ? 'উপজেলার ঝুঁকি অনুযায়ী। ' : 'For your upazila’s risk. '
+              : bn ? 'জেলার ঝুঁকি অনুযায়ী। ' : 'For your district’s risk. '}
+            {bn
+              ? 'সাধারণ নির্দেশনা, কৃষিবিদের যাচাই বাকি। বীজ কেনার আগে উপজেলা কৃষি অফিসে জেনে নিন।'
+              : 'General guidance pending agronomist review. Check with the upazila agriculture office before buying seed.'}
+          </p>
+          {onOpenGuide && (
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              className="mt-2 flex items-center justify-center gap-2 w-full min-h-[48px] rounded-2xl text-emerald-800 dark:text-emerald-300 text-base font-bold"
+            >
+              <span>{bn ? 'সহনশীল জাতের গাইড দেখুন' : 'Open the resilient variety guide'}</span>
+              <ChevronRight className="w-5 h-5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+      {note && (
+        <p className="mt-2 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 px-3 py-2 text-base leading-snug text-stone-800 dark:text-stone-200">
+          {note[lang]}
+        </p>
+      )}
+    </div>
   );
 }

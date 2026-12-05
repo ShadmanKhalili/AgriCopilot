@@ -51,6 +51,11 @@ export interface OfficialBulletin {
   fetchedAt: string;
   /** True when the source could not be reached and a cached copy is being served. */
   stale: boolean;
+  /**
+   * The day the bulletin itself says it is for ('YYYY-MM-DD'), when the page
+   * prints one; null or absent when it does not. Not the fetch day.
+   */
+  bulletinDate?: string | null;
   /** How many commodities the bulletin carries in total. */
   itemCount: number;
   /** The commodities the app knows about that the bulletin carries. */
@@ -150,6 +155,8 @@ export const fetchOfficialBulletin = async (signal?: AbortSignal): Promise<Offic
       sourceUrl: String(data?.sourceUrl ?? 'https://market.dam.gov.bd/market_daily_price_report'),
       fetchedAt: String(data?.fetchedAt ?? new Date().toISOString()),
       stale: Boolean(data?.stale),
+      bulletinDate:
+        typeof data?.bulletinDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.bulletinDate) ? data.bulletinDate : null,
       itemCount: Number(data?.itemCount) || prices.length,
       prices,
       missing: Array.isArray(data?.missing) ? data.missing : [],

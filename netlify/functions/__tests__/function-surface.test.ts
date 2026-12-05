@@ -212,6 +212,37 @@ describe('netlify/functions surface', () => {
     expect(server).toMatch(/app\.post\("\/api\/live-tool", liveToolLimiter,[^\n]*callFetchHandler\(liveToolHandler/);
   });
 
+  it('keeps the expert alert authenticated, App-Check-gated, rate-limited, AI-free and mirrored', () => {
+    const source = readFileSync(path.join(FUNCTIONS_DIR, 'expert-alert.ts'), 'utf8');
+    expect(source).toContain("path: '/api/expert-alert'");
+    expect(source).toMatch(/rateLimit:\s*\{\s*windowLimit:\s*10,\s*windowSize:\s*60/);
+    expect(source).not.toMatch(/Access-Control-Allow-Origin/i);
+    expect(source).toMatch(/\bauthenticate,/);
+    expect(source).toMatch(/\bverifyAppCheck,/);
+    // The core: token, then App Check, then the limits, then the body.
+    const core = readFileSync(path.join(FUNCTIONS_DIR, '_shared', 'expert-alert-core.ts'), 'utf8');
+    const authAt = core.indexOf('deps.authenticate(request)');
+    const appCheckAt = core.indexOf('deps.verifyAppCheck(request)');
+    const limitAt = core.indexOf('countHourly(`uid|');
+    const bodyAt = core.indexOf('request.text()');
+    expect(authAt).toBeGreaterThan(-1);
+    expect(appCheckAt).toBeGreaterThan(authAt);
+    expect(limitAt).toBeGreaterThan(appCheckAt);
+    expect(bodyAt).toBeGreaterThan(limitAt);
+    // The only write is the alertedAt mark, guarded by the update time.
+    expect(core).toContain("updateMask: { fieldPaths: ['alertedAt'] }");
+    expect(core).toContain('currentDocument: { updateTime }');
+    expect(core).not.toMatch(/method:\s*['"](PATCH|PUT|DELETE)['"]/i);
+    for (const file of [source, core]) {
+      expect(file).not.toMatch(/@google\/genai|GEMINI_API_KEY|recordAiUsage|chargeGlobalAiCall|countAiUsageToday/);
+    }
+    expect(topLevelFiles).not.toContain('expert-alert-core.ts');
+    const server = readFileSync(path.join(REPO_ROOT, 'server.ts'), 'utf8');
+    expect(server).toContain('import expertAlertHandler from "./netlify/functions/expert-alert.ts"');
+    expect(server).toMatch(/const expertAlertLimiter = rateLimit\(/);
+    expect(server).toMatch(/app\.post\("\/api\/expert-alert", expertAlertLimiter,[^\n]*callFetchHandler\(expertAlertHandler/);
+  });
+
   it('keeps the live summary authenticated, App-Check-gated, validated before the charge, rate-limited and mirrored', () => {
     const source = readFileSync(path.join(FUNCTIONS_DIR, 'live-summary.ts'), 'utf8');
     expect(source).toContain("path: '/api/live-summary'");

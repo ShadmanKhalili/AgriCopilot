@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import { 
   Users, 
   User,
@@ -183,7 +183,10 @@ function buildGrowthSeries(users: any[], diagnoses: any[], prescriptions: any[],
 
 const fmtCount = (n: number | null) => (n === null ? '—' : n.toLocaleString());
 
-type AdminTab = 'command' | 'intelligence' | 'prescriptions' | 'users' | 'investor';
+type AdminTab = 'command' | 'intelligence' | 'prescriptions' | 'users' | 'investor' | 'corrections';
+
+// Phase 15: farmers' correction requests, loaded only when the tab is opened.
+const CorrectionQueue = lazy(() => import('./farmRecord/CorrectionQueue'));
 
 interface OutbreakHotspot {
   district: string;
@@ -699,7 +702,8 @@ export default function AdminDashboard({ lang }: { lang: Language }) {
     { id: 'intelligence', labelBn: 'রোগ নজরদারি ও রাডার', labelEn: 'Outbreak Intelligence', icon: Radio },
     { id: 'prescriptions', labelBn: 'প্রেসক্রিপশন রেজিস্ট্রি', labelEn: 'Rx Registry & Audit', icon: FileText },
     { id: 'users', labelBn: 'কৃষক ও ডিরেক্টরি', labelEn: 'Personnel Directory', icon: Users },
-    { id: 'investor', labelBn: 'ইনভেস্টর ও ইমপ্যাক্ট', labelEn: 'Investor & Impact KPI', icon: DollarSign }
+    { id: 'investor', labelBn: 'ইনভেস্টর ও ইমপ্যাক্ট', labelEn: 'Investor & Impact KPI', icon: DollarSign },
+    { id: 'corrections', labelBn: 'সংশোধন আবেদন', labelEn: 'Correction Requests', icon: CheckCircle2 }
   ];
 
   if (loading) {
@@ -2170,6 +2174,24 @@ export default function AdminDashboard({ lang }: { lang: Language }) {
                 );
               })()}
             </div>
+          </motion.div>
+        )}
+
+        {/* Tab 6: Farmers' correction requests (Phase 15) */}
+        {activeTab === 'corrections' && (
+          <motion.div
+            key="corrections"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+          >
+            <Suspense
+              fallback={
+                <div className="p-6 text-stone-500 dark:text-stone-400">{lang === 'bn' ? 'লোড হচ্ছে…' : 'Loading…'}</div>
+              }
+            >
+              <CorrectionQueue lang={lang} />
+            </Suspense>
           </motion.div>
         )}
 

@@ -32,6 +32,7 @@ import assistantHandler from "./netlify/functions/assistant.ts";
 import briefingHandler from "./netlify/functions/briefing.ts";
 import liveToolHandler from "./netlify/functions/live-tool.ts";
 import liveSummaryHandler from "./netlify/functions/live-summary.ts";
+import expertAlertHandler from "./netlify/functions/expert-alert.ts";
 import { normalizeWeatherQuery, serverWeatherKey } from "./netlify/functions/_shared/weather-request.ts";
 import {
   getFreshMarketBulletin,
@@ -120,6 +121,15 @@ async function startServer() {
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: { error: "Too many live tool requests. Please wait a minute and try again." }
+  });
+
+  // Phase 15 expert alerts: same per-IP limit as the Netlify function's config (10 a minute).
+  const expertAlertLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 10,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: "rate_limited" }
   });
 
   // Apply general rate limiter to all /api routes
@@ -487,6 +497,9 @@ async function startServer() {
 
   // Phase 12: one tool call from a Live session (no AI call, no quota). Same handler as the Netlify function.
   app.post("/api/live-tool", liveToolLimiter, (req, res) => callFetchHandler(liveToolHandler, req, res));
+
+  // Phase 15: tell the expert(s) about a new request (one push per request, no AI). Same handler as the Netlify function.
+  app.post("/api/expert-alert", expertAlertLimiter, (req, res) => callFetchHandler(expertAlertHandler, req, res));
 
   // Phase 12 live session summary: one AI call (charged like an assistant turn), rule summary as the fallback. Same handler as the Netlify function.
   app.post("/api/live-summary", aiLimiter, (req, res) => callFetchHandler(liveSummaryHandler, req, res));

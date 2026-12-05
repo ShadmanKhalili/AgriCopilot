@@ -1133,7 +1133,15 @@ export const getPlantingRecommendations = async (
       }
 
       let satelliteContext = "";
-      if (satelliteData) {
+      // Only a real Sentinel-2 reading is field data; a model estimate must not
+      // reach the prompt as if it were observed.
+      if (
+        satelliteData &&
+        satelliteData.source === 'sentinel_2' &&
+        !satelliteData.isEstimated &&
+        Number.isFinite(satelliteData.ndvi) &&
+        Number.isFinite(satelliteData.ndmi)
+      ) {
         satelliteContext = `SATELLITE DATA (30-day avg): NDVI (Vegetation Health): ${satelliteData.ndvi?.toFixed(2)}, NDMI (Moisture): ${satelliteData.ndmi?.toFixed(2)}.`;
       }
 
