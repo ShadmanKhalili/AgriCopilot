@@ -1,7 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const fsMock = vi.hoisted(() => ({
+  doc: vi.fn((_db: unknown, ...path: string[]) => ({ path: path.join('/') })),
+  updateDoc: vi.fn(async (..._args: unknown[]) => undefined),
+}));
+
 vi.mock('../firebase', () => ({ auth: { currentUser: null } }));
 vi.mock('../firestore', () => ({ db: {} }));
+// Only the two calls the account path of updateSeasonProgress makes are faked.
+vi.mock('firebase/firestore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('firebase/firestore')>()),
+  doc: fsMock.doc,
+  updateDoc: fsMock.updateDoc,
+}));
 
 import {
   addSale,
@@ -150,6 +161,86 @@ describe('season progress (this device)', () => {
     expect(updateSeasonProgress(null, season.id, { stage: null as never })).toBeNull();
     const [stored] = await listSeasons(null);
     expect(stored.stage).toBe('growing');
+  });
+});
+
+describe('season calendar ticks (completedStages)', () => {
+  it('saves ticked stages on the device, sorted and without repeats', async () => {
+    const season = saveSeason(null, plan).item;
+    const result = updateSeasonProgress(null, season.id, { completedStages: [2, 0, 2] });
+    expect(result!.item.completedStages).toEqual([0, 2]);
+    const [stored] = await listSeasons(null);
+    expect(stored.completedStages).toEqual([0, 2]);
+    expect(stored.crop).toBe('potato');
+  });
+
+  it('un-ticks the last stage: an empty list is saved, not ignored', async () => {
+    const season = saveSeason(null, plan).item;
+    updateSeasonProgress(null, season.id, { completedStages: [1] });
+    const result = updateSeasonProgress(null, season.id, { completedStages: [] });
+    expect(result).not.toBeNull();
+    const [stored] = await listSeasons(null);
+    expect(stored.completedStages).toEqual([]);
+  });
+
+  it('keeps the ticks when other progress changes or the plan is edited', async () => {
+    const season = saveSeason(null, plan).item;
+    updateSeasonProgress(null, season.id, { completedStages: [0, 1] });
+    updateSeasonProgress(null, season.id, { stage: 'growing', sowingDate: '2026-11-20' });
+    const [before] = await listSeasons(null);
+    expect(before.completedStages).toEqual([0, 1]);
+    saveSeason(null, { ...plan, plannedCost: 15000 }, before);
+    const [after] = await listSeasons(null);
+    expect(after.plannedCost).toBe(15000);
+    expect(after.completedStages).toEqual([0, 1]);
+  });
+
+  it('drops values that are not stage numbers, and refuses a change with nothing valid in it', async () => {
+    const season = saveSeason(null, plan).item;
+    updateSeasonProgress(null, season.id, { completedStages: [3, -1, 99, 1.5, '2' as never] });
+    const [stored] = await listSeasons(null);
+    expect(stored.completedStages).toEqual([3]);
+    expect(updateSeasonProgress(null, season.id, { completedStages: 'all' as never })).toBeNull();
+  });
+
+  it('writes only the ticks and the update time to an account season', async () => {
+    fsMock.updateDoc.mockClear();
+    const base = { id: 's1', ...plan, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z', sowingDate: '2026-11-10' };
+    const result = updateSeasonProgress('u1', 's1', { completedStages: [4, 1] }, base);
+    expect(result!.item.completedStages).toEqual([1, 4]);
+    expect(result!.item.crop).toBe('potato');
+    await result!.saved;
+    expect(fsMock.updateDoc).toHaveBeenCalledTimes(1);
+    const [ref, fields] = fsMock.updateDoc.mock.calls[0] as [{ path: string }, Record<string, unknown>];
+    expect(ref.path).toBe('users/u1/seasons/s1');
+    expect(Object.keys(fields).sort()).toEqual(['completedStages', 'updatedAt']);
+    expect(fields.completedStages).toEqual([1, 4]);
+  });
+
+  it('starts the ticks again when the sowing date moves, but not when it is resent unchanged', async () => {
+    const season = saveSeason(null, plan).item;
+    updateSeasonProgress(null, season.id, { sowingDate: '2026-11-10' });
+    updateSeasonProgress(null, season.id, { completedStages: [0, 1] });
+    updateSeasonProgress(null, season.id, { sowingDate: '2026-11-10', stage: 'growing' });
+    expect((await listSeasons(null))[0].completedStages).toEqual([0, 1]);
+    updateSeasonProgress(null, season.id, { sowingDate: '2026-11-20' });
+    expect((await listSeasons(null))[0].completedStages).toEqual([]);
+  });
+
+  it('starts the ticks again on an account season when the base shows the date moved', async () => {
+    fsMock.updateDoc.mockClear();
+    const base = { id: 's1', ...plan, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z', sowingDate: '2026-11-10', completedStages: [0] };
+    const result = updateSeasonProgress('u1', 's1', { sowingDate: '2026-11-15' }, base);
+    expect(result!.item.completedStages).toEqual([]);
+    await result!.saved;
+    const [, fields] = fsMock.updateDoc.mock.calls[0] as [unknown, Record<string, unknown>];
+    expect(fields.completedStages).toEqual([]);
+  });
+
+  it('reports a failed account write through the saved promise', async () => {
+    fsMock.updateDoc.mockRejectedValueOnce(new Error('permission-denied'));
+    const result = updateSeasonProgress('u1', 's1', { completedStages: [0] }, null);
+    await expect(result!.saved).rejects.toThrow('permission-denied');
   });
 });
 

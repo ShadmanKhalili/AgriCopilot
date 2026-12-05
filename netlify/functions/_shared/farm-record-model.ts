@@ -84,7 +84,26 @@ export interface SeasonProgress {
   harvestDate?: string;
   /** Actual harvest for the whole plot, in mon. */
   harvestMon?: number;
+  /**
+   * Crop-calendar stages the farmer has ticked "done" (Phase 13): indexes into
+   * the crop's calendar stages, integers 0..29, unique, sorted, at most 30.
+   * An empty list means "none ticked" (kept, so un-ticking the last one saves).
+   */
+  completedStages?: number[];
 }
+
+/** Calendar stages a season can tick off (a calendar has far fewer; the rules use the same cap). */
+export const MAX_COMPLETED_STAGES = 30;
+
+/** Tidy a list of ticked calendar stages: integers 0..29, unique, sorted. Null when it is not a list. */
+export const cleanCompletedStages = (input: unknown): number[] | null => {
+  if (!Array.isArray(input)) return null;
+  const kept = new Set<number>();
+  for (const value of input) {
+    if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < MAX_COMPLETED_STAGES) kept.add(value);
+  }
+  return [...kept].sort((a, b) => a - b);
+};
 
 /** Progress fields the farmer can clear: sending `null` removes the field. */
 export const CLEARABLE_PROGRESS_KEYS = ['sowingDate', 'harvestDate', 'harvestMon'] as const;
@@ -107,6 +126,8 @@ export const cleanSeasonProgress = (input: any): SeasonProgress => {
   if (input.harvestMon !== undefined && input.harvestMon !== null && Number.isFinite(harvest) && harvest >= 0 && harvest <= MAX_QUANTITY_MON) {
     out.harvestMon = harvest;
   }
+  const completedStages = cleanCompletedStages(input.completedStages);
+  if (completedStages) out.completedStages = completedStages;
   if (out.sowingDate && out.harvestDate && out.harvestDate < out.sowingDate) delete out.harvestDate;
   return out;
 };

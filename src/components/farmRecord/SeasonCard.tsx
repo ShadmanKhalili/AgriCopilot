@@ -27,6 +27,8 @@ import { dhakaDateString } from '../../utils/farmTaskDates';
 import NumberField from '../profit/NumberField';
 import Chip, { FIELD_CLASS, LABEL_CLASS } from './Chip';
 import SaleForm from './SaleForm';
+import SeasonSummaryCard from './SeasonSummaryCard';
+import { isSeasonHarvested } from '../../utils/seasonSummary';
 
 interface Props {
   lang: Language;
@@ -251,6 +253,11 @@ export default function SeasonCard({ lang, record, plots, onProgress, onAddSale,
               </p>
             )}
           </div>
+
+          {/* End-of-season summary, once the season is harvested */}
+          {isSeasonHarvested(season) && (
+            <SeasonSummaryCard lang={lang} season={season} expenses={expenses} sales={sales} />
+          )}
 
           {/* Sales */}
           <div className="space-y-3">

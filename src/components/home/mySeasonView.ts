@@ -8,8 +8,8 @@
  */
 
 import { cropDisplay } from '../../utils/farmRecordView';
-import { formatTaka, mainCropForBenchmark } from '../../utils/profitPlan';
-import { hasCalendar, upcomingCalendarTasks } from '../../utils/cropCalendar';
+import { formatTaka } from '../../utils/profitPlan';
+import { calendarKeyForCrop, seasonStageView, type SeasonStageItem } from '../../utils/seasonStage';
 import toBn from '../../utils/banglaNum';
 import { isDay, type SeasonStage, type SeasonTotals } from '../../../netlify/functions/_shared/farm-record-model';
 
@@ -22,6 +22,8 @@ export interface ActiveSeasonLike {
   stage?: SeasonStage;
   sowingDate?: string;
   harvestDate?: string;
+  /** Calendar stages the farmer ticked "done" (Phase 13). */
+  completedStages?: number[];
   updatedAt: string;
 }
 
@@ -63,11 +65,7 @@ export function seasonDay(sowingDate: string | undefined, today: string): number
 }
 
 /** The calendar key (`paddy`) for a season crop key (`paddy_boro`), or null when the crop has no calendar. */
-export function calendarKeyFor(cropKey: string): string | null {
-  const mapped = mainCropForBenchmark(cropKey);
-  if (hasCalendar(mapped)) return mapped;
-  return hasCalendar(cropKey) ? cropKey : null;
-}
+export const calendarKeyFor = calendarKeyForCrop;
 
 export interface NextStep {
   title: { bn: string; en: string };
@@ -77,22 +75,18 @@ export interface NextStep {
 
 /**
  * The next calendar step not yet done: the soonest one that is at most a week
- * overdue or within the next 45 days. `done` is the stages the farmer ticked
- * off; it is only trusted when it belongs to the same crop and sowing date.
+ * overdue or within the next 45 days. Stages the farmer ticked off
+ * (`completedStages` on the season) are skipped.
  */
 export function nextStep(
-  season: Pick<ActiveSeasonLike, 'crop' | 'sowingDate'>,
-  today: string,
-  saved?: { cropKey: string; sowingDate: string; completedStages: number[] } | null
+  season: Pick<ActiveSeasonLike, 'crop' | 'sowingDate' | 'completedStages'>,
+  today: string
 ): NextStep | null {
-  const cropKey = calendarKeyFor(season.crop);
-  if (!cropKey || !season.sowingDate) return null;
-  const done = saved && saved.cropKey === cropKey && saved.sowingDate === season.sowingDate ? saved.completedStages : [];
-  const [first] = upcomingCalendarTasks(
-    { cropKey, sowingDate: season.sowingDate, completedStages: done },
-    today,
-    { aheadDays: 45, overdueDays: 7 }
-  );
+  const view = seasonStageView(season, today);
+  if (!view) return null;
+  const [first] = view.stages
+    .filter((s) => !s.done && s.daysFromToday >= -7 && s.daysFromToday <= 45)
+    .sort((a, b) => a.daysFromToday - b.daysFromToday || a.index - b.index);
   return first ? { title: first.title, daysFromToday: first.daysFromToday } : null;
 }
 
@@ -105,6 +99,13 @@ export function whenText(daysFromToday: number, lang: Lang): string {
   return lang === 'bn' ? `${num} দিন আগে` : `${num} day${n === 1 ? '' : 's'} ago`;
 }
 
+/** For a stage on a to-do list: "আজ" / "৩ দিন পর" / "২ দিন আগে করার কথা ছিল". */
+export function dueWhenText(daysFromToday: number, lang: Lang): string {
+  if (daysFromToday >= 0) return whenText(daysFromToday, lang);
+  const n = Math.abs(daysFromToday);
+  return lang === 'bn' ? `${toBn(n)} দিন আগে করার কথা ছিল` : `Was due ${n} day${n === 1 ? '' : 's'} ago`;
+}
+
 /**
  * "১ম", "২য়", "৩য়", "৪র্থ", "৫ম", "৬ষ্ঠ", "৭তম" ... "১০ম" ... "১১তম" (Bangla
  * ordinals). English: "1", the number alone (callers say "Day N").
@@ -114,11 +115,39 @@ export function banglaOrdinal(n: number): string {
   return `${toBn(n)}${special[n] ?? 'তম'}`;
 }
 
+/** The slim progress line under the day: how far through the calendar, and what stage it is. */
+export interface SeasonProgressView {
+  /** 0..1 */
+  fraction: number;
+  /** "এখন: কুশি গজানো" / "লাগানো ৩ দিন পর" / "ক্যালেন্ডারের সময় শেষ". */
+  caption: string;
+  /** For screen readers: "১২০ দিনের মধ্যে ২৫তম দিন". */
+  valueText: string;
+  finished: boolean;
+  notSownYet: boolean;
+}
+
+/** The stage due now (or within a week either side) that the farmer can tick off. */
+export interface DueStageView {
+  /** The stage index saved in `completedStages`. */
+  index: number;
+  title: string;
+  detail: string;
+  /** "আজ" / "৩ দিন পর" / "২ দিন আগে করার কথা ছিল". */
+  when: string;
+  overdue: boolean;
+}
+
 export interface MySeasonView {
   crop: string;
   emoji: string;
   /** "৪৫তম দিন" (proper ordinals: ১ম, ২য়, ৩য়, ৪র্থ, ৫ম, ৬ষ্ঠ, ৭তম ...) / "Day 45"; null without a usable sowing date. */
   dayLabel: string | null;
+  /** Null when the crop has no calendar or there is no usable sowing date. */
+  progress: SeasonProgressView | null;
+  /** The soonest stage due within a week, with its tick. Null when nothing is due or it is not sown yet. */
+  due: DueStageView | null;
+  /** The next step when nothing is due yet (no tick): up to 45 days ahead. */
   nextStep: { title: string; when: string } | null;
   /** "৳১২,০০০", or null when no cost is noted yet. */
   costs: string | null;
@@ -126,22 +155,62 @@ export interface MySeasonView {
   sales: string | null;
 }
 
+const dueStageView = (stage: SeasonStageItem, lang: Lang): DueStageView => ({
+  index: stage.index,
+  title: stage.title[lang],
+  detail: stage.detail[lang],
+  when: dueWhenText(stage.daysFromToday, lang),
+  overdue: stage.daysFromToday < 0,
+});
+
 export function buildMySeasonView(input: {
   season: ActiveSeasonLike;
   totals: Pick<SeasonTotals, 'costTotal' | 'costCount' | 'soldMon' | 'revenue'>;
   today: string;
   lang: Lang;
-  saved?: { cropKey: string; sowingDate: string; completedStages: number[] } | null;
 }): MySeasonView {
-  const { season, totals, today, lang, saved } = input;
+  const { season, totals, today, lang } = input;
+  const bn = lang === 'bn';
   const crop = cropDisplay(season.crop, lang);
   const day = seasonDay(season.sowingDate, today);
-  const step = nextStep(season, today, saved);
+  const stageView = seasonStageView(season, today);
+  const step = nextStep(season, today);
+
+  let progress: SeasonProgressView | null = null;
+  if (stageView) {
+    const current = stageView.stageIndex >= 0 ? stageView.stages[stageView.stageIndex] : null;
+    const caption = stageView.notSownYet
+      ? bn
+        ? `লাগানো ${whenText(stageView.daysToSowing, lang)}`
+        : `Planting ${whenText(stageView.daysToSowing, lang)}`
+      : stageView.finished
+        ? bn
+          ? 'ক্যালেন্ডারের সময় শেষ'
+          : 'The calendar period is over'
+        : current
+          ? `${bn ? 'এখন: ' : 'Now: '}${current.title[lang]}`
+          : '';
+    progress = {
+      fraction: stageView.progress,
+      caption,
+      valueText: stageView.notSownYet
+        ? caption
+        : bn
+          ? `${toBn(stageView.durationDays)} দিনের মধ্যে ${banglaOrdinal(stageView.dayN)} দিন`
+          : `Day ${stageView.dayN} of ${stageView.durationDays}`,
+      finished: stageView.finished,
+      notSownYet: stageView.notSownYet,
+    };
+  }
+
+  const due = stageView?.dueSoon[0] ?? null;
   return {
     crop: crop.name,
     emoji: crop.emoji,
-    dayLabel: day === null ? null : lang === 'bn' ? `${banglaOrdinal(day)} দিন` : `Day ${day}`,
-    nextStep: step ? { title: step.title[lang], when: whenText(step.daysFromToday, lang) } : null,
+    dayLabel: day === null ? null : bn ? `${banglaOrdinal(day)} দিন` : `Day ${day}`,
+    progress,
+    due: due ? dueStageView(due, lang) : null,
+    nextStep: !due && step ? { title: step.title[lang], when: whenText(step.daysFromToday, lang) } : null,
     costs: totals.costCount > 0 ? formatTaka(totals.costTotal, lang) : null,
     sales: totals.soldMon > 0 || totals.revenue > 0 ? formatTaka(totals.revenue, lang) : null,
   };

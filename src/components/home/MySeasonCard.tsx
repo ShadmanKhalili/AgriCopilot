@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, RefreshCw, Sprout, Wallet } from 'lucide-react';
+import { Check, ChevronRight, Leaf, RefreshCw, Sprout, Wallet } from 'lucide-react';
 import type { Language } from '../../utils/translations';
 import type { Tab } from '../../nav/tabs';
-import { useCropPlan } from '../../hooks/useCropPlan';
+import { useActiveSeason } from '../../hooks/useActiveSeason';
 import { dhakaDateString } from '../../utils/farmTaskDates';
 import Card from '../ui/Card';
-import { buildMySeasonView, pickActiveSeason, type ActiveSeasonLike } from './mySeasonView';
+import { buildMySeasonView } from './mySeasonView';
 import { seasonTotals, type SeasonTotals } from '../../../netlify/functions/_shared/farm-record-model';
 
 interface Props {
@@ -15,57 +15,56 @@ interface Props {
   onNavigate: (tab: Tab) => void;
 }
 
-type Loaded =
-  | { status: 'loading' }
-  | { status: 'none' }
-  | { status: 'error' }
-  | { status: 'ready'; season: ActiveSeasonLike; totals: SeasonTotals };
+type Money = { seasonId: string; totals: SeasonTotals } | 'error' | null;
 
 /**
- * "My season" on Home: the crop being grown, which day it is, the next step in
- * its calendar, and the money so far. Loads on demand (the database library
- * stays out of the first load). With no season it invites the farmer to start
- * one in the profit screen.
+ * "My season" on Home: the crop being grown, which day it is, how far through
+ * its calendar it is, the stage due this week (with a "হয়ে গেছে" tick that is
+ * saved on the season), and the money so far. Loads on demand (the database
+ * library stays out of the first load). With no season it invites the farmer
+ * to start one in the profit screen, or to see what to plant.
  */
 export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
   const bn = lang === 'bn';
-  const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' });
-  const [savedPlan] = useCropPlan();
-  const [attempt, setAttempt] = useState(0);
+  const { state, attempt, reload, setStageDone } = useActiveSeason(uid, lang);
+  const season = state.status === 'ready' ? state.season : null;
+  const seasonId = season?.id ?? null;
+  const [money, setMoney] = useState<Money>(null);
 
+  // The costs and sales of the active season. They do not change when a stage is ticked.
   useEffect(() => {
+    if (!seasonId) {
+      setMoney(null);
+      return;
+    }
     let cancelled = false;
-    setLoaded({ status: 'loading' });
+    setMoney(null);
     (async () => {
       try {
-        const [{ listSeasons, listExpenses }, { listSales }] = await Promise.all([
+        const [{ listExpenses }, { listSales }] = await Promise.all([
           import('../../services/seasons'),
           import('../../services/farmRecord'),
         ]);
-        const season = pickActiveSeason(await listSeasons(uid));
-        if (!season) {
-          if (!cancelled) setLoaded({ status: 'none' });
-          return;
-        }
-        const [expenses, sales] = await Promise.all([listExpenses(uid, season.id), listSales(uid, season.id)]);
-        if (!cancelled) setLoaded({ status: 'ready', season, totals: seasonTotals(expenses, sales) });
+        const [expenses, sales] = await Promise.all([listExpenses(uid, seasonId), listSales(uid, seasonId)]);
+        if (!cancelled) setMoney({ seasonId, totals: seasonTotals(expenses, sales) });
       } catch (error) {
-        console.warn('Could not load the season for Home:', error);
-        if (!cancelled) setLoaded({ status: 'error' });
+        console.warn('Could not load the season money for Home:', error);
+        if (!cancelled) setMoney('error');
       }
     })();
     return () => { cancelled = true; };
-  }, [uid, attempt]);
+  }, [uid, seasonId, attempt]);
+
+  const totals = money && money !== 'error' && money.seasonId === seasonId ? money.totals : null;
+  const loaded: 'loading' | 'none' | 'error' | 'ready' =
+    state.status === 'ready' ? (money === 'error' ? 'error' : totals ? 'ready' : 'loading') : state.status;
 
   const view = useMemo(
-    () =>
-      loaded.status === 'ready'
-        ? buildMySeasonView({ season: loaded.season, totals: loaded.totals, today: dhakaDateString(), lang, saved: savedPlan })
-        : null,
-    [loaded, lang, savedPlan]
+    () => (season && totals ? buildMySeasonView({ season, totals, today: dhakaDateString(), lang }) : null),
+    [season, totals, lang]
   );
 
-  if (loaded.status === 'loading') {
+  if (loaded === 'loading') {
     return (
       <Card aria-busy="true" aria-label={bn ? 'আমার মৌসুম আনা হচ্ছে' : 'Loading my season'}>
         <div className="space-y-3 animate-pulse" aria-hidden="true">
@@ -79,7 +78,7 @@ export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
 
   // A failed load is not "no season": offering to start one could make a
   // farmer who is offline create a second season.
-  if (loaded.status === 'error') {
+  if (loaded === 'error') {
     return (
       <Card>
         <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900 dark:text-white">
@@ -91,7 +90,7 @@ export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
         </p>
         <button
           type="button"
-          onClick={() => setAttempt((n) => n + 1)}
+          onClick={reload}
           className="mt-3 flex items-center justify-center gap-2 w-full min-h-[48px] rounded-2xl border-2 border-emerald-700 text-emerald-800 dark:text-emerald-300 text-base font-bold active:scale-[0.98] transition-transform"
         >
           <RefreshCw className="w-5 h-5" aria-hidden="true" />
@@ -118,6 +117,14 @@ export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
         >
           {bn ? 'মৌসুম শুরু করুন' : 'Start a season'}
         </button>
+        <button
+          type="button"
+          onClick={() => onNavigate('smart-planting')}
+          className="mt-2 flex items-center justify-center gap-2 w-full min-h-[48px] rounded-2xl border-2 border-emerald-700 text-emerald-800 dark:text-emerald-300 text-base font-bold active:scale-[0.98] transition-transform"
+        >
+          <Leaf className="w-5 h-5" aria-hidden="true" />
+          <span>{bn ? 'কী লাগাবেন দেখুন' : 'See what to plant'}</span>
+        </button>
       </Card>
     );
   }
@@ -133,12 +140,53 @@ export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
         <p className="mt-1 text-base font-bold text-emerald-800 dark:text-emerald-300">{view.dayLabel}</p>
       )}
 
-      {view.nextStep && (
-        <p className="mt-2 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-3 py-2 text-base text-stone-900 dark:text-white leading-snug">
-          <span className="font-bold">{bn ? 'পরের কাজ: ' : 'Next: '}</span>
-          {view.nextStep.title}
-          <span className="text-stone-700 dark:text-stone-300"> · {view.nextStep.when}</span>
-        </p>
+      {view.progress && (
+        <div className="mt-2">
+          <div
+            role="progressbar"
+            aria-label={bn ? 'মৌসুমের অগ্রগতি' : 'Season progress'}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(view.progress.fraction * 100)}
+            aria-valuetext={view.progress.valueText}
+            className="h-2 rounded-full bg-stone-200 dark:bg-emerald-950 overflow-hidden"
+          >
+            <div
+              className="h-full rounded-full bg-emerald-600 dark:bg-emerald-400"
+              style={{ width: `${Math.round(view.progress.fraction * 100)}%` }}
+            />
+          </div>
+          {view.progress.caption && (
+            <p className="mt-1 text-sm text-stone-700 dark:text-stone-300 leading-snug">{view.progress.caption}</p>
+          )}
+        </div>
+      )}
+
+      {view.due ? (
+        <div className="mt-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 p-3">
+          <p className="text-sm font-bold text-amber-800 dark:text-amber-300">
+            {bn ? 'এই সপ্তাহের কাজ · ' : 'This week · '}
+            {view.due.when}
+          </p>
+          <p className="text-base font-bold text-stone-900 dark:text-white leading-snug">{view.due.title}</p>
+          <p className="text-sm text-stone-700 dark:text-stone-300 leading-snug">{view.due.detail}</p>
+          <button
+            type="button"
+            onClick={() => setStageDone(view.due!.index, true)}
+            className="mt-2 flex items-center justify-center gap-2 w-full min-h-[48px] rounded-xl bg-emerald-700 text-white text-base font-bold active:scale-[0.98] transition-transform"
+          >
+            <Check className="w-5 h-5" aria-hidden="true" />
+            <span>{bn ? 'হয়ে গেছে' : 'Done'}</span>
+          </button>
+        </div>
+      ) : (
+        view.nextStep && (
+          <p className="mt-2 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-3 py-2 text-base text-stone-900 dark:text-white leading-snug">
+            <span className="font-bold">{bn ? 'পরের কাজ: ' : 'Next: '}</span>
+            {view.nextStep.title}
+            <span className="text-stone-700 dark:text-stone-300"> · {view.nextStep.when}</span>
+          </p>
+        )
       )}
 
       <dl className="mt-3 grid grid-cols-2 gap-2">

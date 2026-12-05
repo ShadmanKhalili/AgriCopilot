@@ -227,6 +227,13 @@ export const updateSeasonProgress = (
   const cleared = CLEARABLE_PROGRESS_KEYS.filter((key) => (progress as Record<string, unknown>)[key] === null);
   if (!seasonId || (Object.keys(clean).length === 0 && cleared.length === 0)) return null;
   const now = new Date().toISOString();
+  // Calendar ticks belong to one sowing date: when the date moves (or is
+  // cleared) and the change does not name the ticks itself, they start again.
+  const resetTicksFrom = (previousSowing: string | undefined): void => {
+    if (!previousSowing || 'completedStages' in (progress as object)) return;
+    const sowingChanged = cleared.includes('sowingDate') || (clean.sowingDate !== undefined && clean.sowingDate !== previousSowing);
+    if (sowingChanged) clean.completedStages = [];
+  };
   const withoutCleared = <T extends object>(value: T): T => {
     const copy: Record<string, unknown> = { ...(value as Record<string, unknown>) };
     for (const key of cleared) delete copy[key];
@@ -237,6 +244,7 @@ export const updateSeasonProgress = (
     const store = readLocalStore();
     const current = store.seasons.find((s) => s.id === seasonId);
     if (!current) return null;
+    resetTicksFrom(current.sowingDate);
     // Re-check the dates together with what is already stored.
     const kept = withoutCleared(current);
     const merged = cleanSeasonProgress({ ...kept, ...clean });
@@ -246,6 +254,8 @@ export const updateSeasonProgress = (
     return { item, saved: Promise.resolve() };
   }
 
+  // Without `base` the stored sowing date is not known, so the ticks are left as they are.
+  resetTicksFrom(base?.sowingDate);
   const item = withoutCleared({ ...(base ?? {}), id: seasonId, ...clean, updatedAt: now }) as SeasonPlan & SeasonProgress;
   // updateDoc touches only these fields, so the plan fields stay as they are.
   // A cleared field is removed with deleteField(); the rules check the result.

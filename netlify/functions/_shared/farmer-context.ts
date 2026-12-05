@@ -81,6 +81,21 @@ export interface NextStepFacts {
   inDays: number;
 }
 
+/** A calendar stage the farmer has not ticked off that falls today or in the next two days. */
+export interface DueSoonFacts {
+  /** The stage's place in the crop calendar (the number the app stores in `completedStages`). */
+  index: number;
+  nameBn: string;
+  nameEn: string;
+  actionBn: string;
+  actionEn: string;
+  /** 0 (today), 1 or 2. */
+  inDays: number;
+}
+
+/** How far ahead a stage is a nudge. */
+export const DUE_SOON_DAYS = 2;
+
 export type CalendarNote = 'no_calendar' | 'no_sowing_date' | 'not_sown_yet' | 'after_expected_end';
 
 export interface SeasonFacts {
@@ -101,6 +116,8 @@ export interface SeasonFacts {
   /** Name of the crop calendar stage that applies now. */
   calendarStage?: string | null;
   nextStep?: NextStepFacts | null;
+  /** The first stage not ticked off that is due today or within two days. */
+  dueSoon?: DueSoonFacts | null;
   calendarNote?: CalendarNote | null;
 }
 
@@ -268,15 +285,30 @@ export const cropDisplayName = (crop: unknown): string | null => {
   return humanize(key).slice(0, 40) || null;
 };
 
+/** A stage list from a stored `completedStages` (unique whole numbers 0..29); anything else is left out. */
+export const cleanCompletedStages = (value: unknown): number[] => {
+  if (!Array.isArray(value)) return [];
+  const out = new Set<number>();
+  for (const item of value) {
+    if (typeof item === 'number' && Number.isInteger(item) && item >= 0 && item <= 29) out.add(item);
+  }
+  return [...out].sort((a, b) => a - b);
+};
+
+type CalendarFacts = Pick<SeasonFacts, 'sowingDate' | 'dayNumber' | 'calendarStage' | 'nextStep' | 'calendarNote' | 'dueSoon'>;
+
 /**
  * Day number, current stage and next step of a crop, from its calendar.
  * Day 1 is the sowing day (the same convention as utils/cropCalendar.ts).
+ * Stages the farmer has ticked off (`completed`, indexes into the crop's stage list) are skipped
+ * for the next step and for `dueSoon`.
  */
 export const describeCropCalendar = (
   crop: unknown,
   sowingDate: unknown,
-  today: string
-): Pick<SeasonFacts, 'sowingDate' | 'dayNumber' | 'calendarStage' | 'nextStep' | 'calendarNote'> => {
+  today: string,
+  completed: readonly number[] = []
+): CalendarFacts => {
   const sow = dayCount(sowingDate);
   const now = dayCount(today);
   if (sow === null || now === null) {
@@ -292,10 +324,15 @@ export const describeCropCalendar = (
     return { sowingDate: sowing, dayNumber, calendarStage: null, nextStep: null, calendarNote: 'no_calendar' };
   }
   const schedule = CROP_SCHEDULES[key];
-  const stages = [...schedule.stages].sort((a, b) => a.day - b.day);
-  const current = [...stages].reverse().find((stage) => stage.day <= dayNumber) ?? null;
-  const next = stages.find((stage) => stage.day > dayNumber) ?? null;
-  return {
+  const done = new Set(completed);
+  const stages = schedule.stages
+    .map((stage, index) => ({ stage, index }))
+    .sort((a, b) => a.stage.day - b.stage.day || a.index - b.index);
+  const current = [...stages].reverse().find((s) => s.stage.day <= dayNumber)?.stage ?? null;
+  const next = stages.find((s) => s.stage.day > dayNumber && !done.has(s.index))?.stage ?? null;
+  const soon =
+    stages.find((s) => !done.has(s.index) && s.stage.day >= dayNumber && s.stage.day - dayNumber <= DUE_SOON_DAYS) ?? null;
+  const result: CalendarFacts = {
     sowingDate: sowing,
     dayNumber,
     calendarStage: current ? current.stageNameEn : null,
@@ -309,6 +346,18 @@ export const describeCropCalendar = (
       : null,
     calendarNote: dayNumber > schedule.durationDays ? 'after_expected_end' : null,
   };
+  // Only present when there is one, so a season with nothing due keeps the shape it always had.
+  if (soon) {
+    result.dueSoon = {
+      index: soon.index,
+      nameBn: soon.stage.stageNameBn,
+      nameEn: soon.stage.stageNameEn,
+      actionBn: soon.stage.actionBn,
+      actionEn: soon.stage.actionEn,
+      inDays: soon.stage.day - dayNumber,
+    };
+  }
+  return result;
 };
 
 // ---------------------------------------------------------------------------
@@ -479,6 +528,11 @@ const seasonSection = (facts: FarmerFacts): Section => {
       lines.push(
         `- Next calendar step: ${txt(s.nextStep.name, 80)} on ${s.nextStep.dueDate} (${when}): ${txt(s.nextStep.action, 160)}`
       );
+    }
+    if (s.dueSoon) {
+      const d = s.dueSoon;
+      const when = d.inDays === 0 ? 'today' : d.inDays === 1 ? 'tomorrow' : `in ${d.inDays} days`;
+      lines.push(`- Due ${when} and not ticked off by the farmer: ${txt(d.nameEn, 80)}: ${txt(d.actionEn, 160)}`);
     }
     if (s.calendarNote) lines.push(`- Calendar: ${NOTE_TEXT[s.calendarNote]}`);
   }
@@ -834,6 +888,7 @@ const inBangladesh = (lat: unknown, lon: unknown): boolean =>
 interface CropPlanFacts {
   cropKey: string;
   sowingDate: string;
+  completedStages: number[];
 }
 
 interface LoadedProfile {
@@ -862,7 +917,7 @@ const parseFarmProfile = (data: Record<string, unknown> | null): LoadedProfile =
   }
   const raw = data.cropPlan as Record<string, unknown> | null | undefined;
   const cropKey = raw && typeof raw === 'object' ? str(raw.cropKey, 40) : null;
-  if (cropKey && raw && dayCount(raw.sowingDate) !== null) plan = { cropKey, sowingDate: String(raw.sowingDate) };
+  if (cropKey && raw && dayCount(raw.sowingDate) !== null) plan = { cropKey, sowingDate: String(raw.sowingDate), completedStages: cleanCompletedStages(raw.completedStages) };
   return { profile, plan };
 };
 
@@ -1066,14 +1121,14 @@ export const loadFarmerFacts = async (uid: string, deps: FarmerContextDeps): Pro
             plotName,
             landSize: isPositive(active.data.landSize) ? active.data.landSize : null,
             landUnit: str(active.data.landUnit, 12),
-            ...describeCropCalendar(crop, sowing, today),
+            ...describeCropCalendar(crop, sowing, today, cleanCompletedStages(active.data.completedStages)),
           };
         } else if (plan) {
           facts.season = {
             source: 'crop_plan',
             crop: plan.cropKey,
             cropName: cropDisplayName(plan.cropKey),
-            ...describeCropCalendar(plan.cropKey, plan.sowingDate, today),
+            ...describeCropCalendar(plan.cropKey, plan.sowingDate, today, plan.completedStages),
           };
         } else {
           facts.season = null;
