@@ -28,6 +28,7 @@ import NumberField from '../profit/NumberField';
 import Chip, { FIELD_CLASS, LABEL_CLASS } from './Chip';
 import SaleForm from './SaleForm';
 import SeasonSummaryCard from './SeasonSummaryCard';
+import SeasonForecastPanel from './SeasonForecastPanel';
 import { isSeasonHarvested } from '../../utils/seasonSummary';
 
 interface Props {
@@ -254,9 +255,11 @@ export default function SeasonCard({ lang, record, plots, onProgress, onAddSale,
             )}
           </div>
 
-          {/* End-of-season summary, once the season is harvested */}
-          {isSeasonHarvested(season) && (
+          {/* End-of-season summary once harvested; until then, the estimated profit (Phase 14) */}
+          {isSeasonHarvested(season) ? (
             <SeasonSummaryCard lang={lang} season={season} expenses={expenses} sales={sales} />
+          ) : (
+            <SeasonForecastPanel lang={lang} season={season} expenses={expenses} sales={sales} variant="record" />
           )}
 
           {/* Sales */}

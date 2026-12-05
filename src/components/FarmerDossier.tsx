@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy, useCallback } from 'react';
 import { 
   ShieldCheck, Award, TrendingUp, Calendar, MapPin, Sprout, FileText, 
   Printer, CheckCircle2, AlertTriangle, Sparkles, RefreshCw, Layers, 
   PhoneCall, Video, CloudRain, ArrowRight, ExternalLink, HelpCircle, 
-  ChevronDown, ChevronUp, UserCheck, Edit3, Trash2, X, Save
+  ChevronDown, ChevronUp, UserCheck, Edit3, Trash2, X, Save, Landmark
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { flushSync } from 'react-dom';
@@ -26,6 +26,9 @@ import FarmRecordPrint from './farmRecord/FarmRecordPrint';
 import RecordScoreCard from './farmRecord/RecordScoreCard';
 import { loadFarmRecord, fetchRecordScore, type FarmRecord, type StoredRecordScore } from '../services/farmRecord';
 
+// Phase 14 lender view: loaded only when the farmer opens it.
+const LenderView = lazy(() => import('./farmRecord/LenderView'));
+
 interface Props {
   lang: Language;
   onNavigateToTab?: (tab: string) => void;
@@ -41,6 +44,8 @@ export default function FarmerDossier({ lang, onNavigateToTab, active = true }: 
   const [isSeeding, setIsSeeding] = useState(false);
   const [printRecord, setPrintRecord] = useState<FarmRecord>({ plots: [], seasons: [] });
   const [printScore, setPrintScore] = useState<StoredRecordScore | null>(null);
+  const [lenderView, setLenderView] = useState<{ record: FarmRecord; score: StoredRecordScore | null } | null>(null);
+  const [lenderLoading, setLenderLoading] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [assistedRouteMode, setAssistedRouteMode] = useState<'self' | 'saao'>('self');
   const [isAppealModalOpen, setIsAppealModalOpen] = useState(false);
@@ -164,6 +169,25 @@ export default function FarmerDossier({ lang, onNavigateToTab, active = true }: 
     window.print();
   };
 
+  // Phase 14: "ঋণের জন্য হিসাব". Loaded fresh each time it is opened, like the print.
+  const openLenderView = async () => {
+    if (lenderLoading) return;
+    setLenderLoading(true);
+    try {
+      const [record, score] = await Promise.all([
+        loadFarmRecord(user?.uid || null),
+        user?.uid ? fetchRecordScore().catch(() => null) : Promise.resolve(null),
+      ]);
+      setLenderView({ record, score });
+    } catch (e) {
+      console.error(e);
+      toast.error(lang === 'bn' ? 'হিসাব খোলা গেল না। আবার চেষ্টা করুন।' : 'Could not open the record. Please try again.');
+    } finally {
+      setLenderLoading(false);
+    }
+  };
+  const closeLenderView = useCallback(() => setLenderView(null), []);
+
   const getEventIcon = (type: FarmerTimelineEventData['eventType']) => {
     switch (type) {
       case 'voice_consultation':
@@ -203,6 +227,21 @@ export default function FarmerDossier({ lang, onNavigateToTab, active = true }: 
       <div className="space-y-8 print:hidden">
       {/* Farm record: the main purpose of this screen (plots, seasons, sales) */}
       <FarmRecordSection lang={lang} onPrint={handlePrint} onNavigate={onNavigateToTab} active={active} />
+
+      {/* Phase 14: the record as a lender would see it (actuals only, sources labelled) */}
+      <button
+        type="button"
+        onClick={openLenderView}
+        disabled={lenderLoading}
+        className="w-full min-h-[64px] rounded-3xl border-2 border-emerald-700 dark:border-emerald-500 bg-white dark:bg-stone-900 text-emerald-900 dark:text-emerald-200 text-lg font-bold flex items-center justify-center gap-3 px-4 shadow-sm active:scale-[0.98] transition-transform disabled:opacity-60"
+      >
+        <Landmark className="w-6 h-6 shrink-0" aria-hidden="true" />
+        <span className="text-left leading-snug">
+          {lenderLoading
+            ? lang === 'bn' ? 'হিসাব খোলা হচ্ছে...' : 'Opening...'
+            : lang === 'bn' ? 'ঋণের জন্য হিসাব দেখুন ও ছাপুন' : 'Farm record for a lender'}
+        </span>
+      </button>
 
       {/* Top Banner / Explanation */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-900 via-teal-900 to-slate-900 text-white p-6 sm:p-8 shadow-xl border border-emerald-700/40">
@@ -670,7 +709,21 @@ export default function FarmerDossier({ lang, onNavigateToTab, active = true }: 
 
       </div>
 
-      {/* Printed page: the farm record and the server score. Not a credit document. */}
+      {/* Printed page: the farm record and the server score. Not a credit document.
+          While the lender view is open, that view is what prints instead. */}
+      {lenderView ? (
+        <Suspense fallback={null}>
+          <LenderView
+            lang={lang}
+            record={lenderView.record}
+            score={lenderView.score}
+            farmerName={profile?.fullName || effectiveName || ''}
+            district={profile?.locationDistrict || ''}
+            upazila={profile?.locationUpazila || ''}
+            onClose={closeLenderView}
+          />
+        </Suspense>
+      ) : (
       <div className="hidden print:block">
         <FarmRecordPrint
           lang={lang}
@@ -681,6 +734,7 @@ export default function FarmerDossier({ lang, onNavigateToTab, active = true }: 
           upazila={profile?.locationUpazila || ''}
         />
       </div>
+      )}
 
       {/* Manual Farm Profile Editor Modal */}
       <AnimatePresence>

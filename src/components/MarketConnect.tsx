@@ -26,6 +26,7 @@ import Disclosure from './ui/Disclosure';
 import BigActionButton from './ui/BigActionButton';
 import OfficialPriceCard from './market/OfficialPriceCard';
 import LocalPriceCard from './market/LocalPriceCard';
+import SellTimingCard from './market/SellTimingCard';
 import ReportPriceForm from './market/ReportPriceForm';
 import { localPriceCrop } from '../utils/localPriceCrops';
 
@@ -351,6 +352,9 @@ export default function MarketConnect({
     />
   );
 
+  // "কখন বেচবেন?": the stored bulletin trend for this crop (starts on the main crop).
+  const sellTimingCard = <SellTimingCard lang={lang} crop={produce} cropName={cropName} />;
+
   const localPriceCards = reportCrop && (
     <>
       <LocalPriceCard lang={lang} crop={reportCrop} cropName={cropName(produce)} refreshKey={localPriceRefresh} />
@@ -511,6 +515,7 @@ export default function MarketConnect({
         </h1>
         {cropPicker}
         {priceCard}
+        {sellTimingCard}
         {localPriceCards}
         {actionButtons}
         <Disclosure label={bn ? 'এআই-এর বাজার মন্তব্য (অনুমান)' : 'AI market note (estimate)'} keepMounted>
@@ -633,6 +638,7 @@ export default function MarketConnect({
 
         <div className="lg:col-span-8 space-y-4">
           {priceCard}
+          {sellTimingCard}
           {actionButtons}
           {estimateNotice}
           {insights ? renderInsights() : (

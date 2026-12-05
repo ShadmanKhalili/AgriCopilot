@@ -52,7 +52,7 @@ export default function FarmRecordPrint({ lang, record, score, farmerName, distr
 
   return (
     <div className="hidden print:block bg-white text-black text-[10.5pt] leading-snug font-sans">
-      <header className="border-b-2 border-black pb-2 mb-3">
+      <div className="border-b-2 border-black pb-2 mb-3">
         <h1 className="text-[16pt] font-black">{t('আমার খামারের হিসাব', 'My farm record')}</h1>
         {(farmerName || place) && (
           <p>
@@ -75,7 +75,7 @@ export default function FarmRecordPrint({ lang, record, score, farmerName, distr
           <span className="font-bold">{t('ছাপার তারিখ: ', 'Date printed: ')}</span>
           {dayText(dhakaDateString(), lang)}
         </p>
-      </header>
+      </div>
 
       <section className="mb-3">
         <h2 className="text-[12pt] font-bold mb-1">{t('জমি', 'Land')}</h2>

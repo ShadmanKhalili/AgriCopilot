@@ -10,8 +10,12 @@
  *                           /api/weathernext-3 feed (the Home Today card's feed); + farm-actions.ts rules
  *   get_week_forecast       the same feed + weekActionsFromFeed
  *   get_my_season           loadFarmerFacts (season)
- *   get_my_money            loadFarmerFacts (active season) or the named crop's open (else newest) season
+ *   get_my_money            loadFarmerFacts (active season) or the named crop's open (else newest) season;
+ *                           for the active season also the Phase 14 estimate (money-model.ts seasonForecast,
+ *                           the same inputs and wording as the Home card)
  *   get_market_price        the DAM bulletin, the same cache/parse and commodity matching as /api/market-prices
+ *   get_price_trend         the stored bulletin days (priceHistory, last 60) + price-trend.ts, as the
+ *                           Market screen's "কখন বেচবেন?" card
  *   get_area_warnings       loadFarmerFacts (area_summaries for the farmer's upazila)
  *   get_open_tasks          loadFarmerFacts (open tasks)
  *   lookup_disease          src/data/diseaseKb.ts
@@ -20,7 +24,8 @@
  * (propose_* and open_screen). They never write: they only return proposals
  * the farmer must confirm in the app. The whole runner makes no Firestore
  * write; its only Firestore calls are GET lists of the caller's own seasons
- * and their costs / sales.
+ * and their costs / sales, and one GET list of the shared priceHistory
+ * collection (get_price_trend).
  */
 
 import type { AssistantLang, TodayReading, ToolDeclaration, ToolResult, ToolRunner } from './assistant-core.ts';
@@ -42,7 +47,35 @@ import { NOT_IN_BULLETIN, matchCommodities, type BulletinItem } from './market-p
 import type { BulletinPayload } from './market-bulletin.ts';
 import { MAIN_CROPS } from '../../../src/data/mainCrops.ts';
 import { CROP_KNOWLEDGE } from '../../../src/data/diseaseKb.ts';
-import { EXPENSE_CATEGORY_LABELS } from '../../../src/utils/seasonMath.ts';
+import { CROP_BENCHMARKS } from '../../../src/data/cropBenchmarks.ts';
+import { EXPENSE_CATEGORY_LABELS, KG_PER_MON } from '../../../src/utils/seasonMath.ts';
+import {
+  MISSING_LABELS,
+  overPercent,
+  overTypicalChecks,
+  seasonForecast,
+  type MarketPriceInput,
+  type SeasonForecast,
+} from './money-model.ts';
+import {
+  CONFIDENCE_LABELS,
+  SOURCE_LABELS,
+  forecastHeadline,
+  overItemLine,
+  type SourceKind,
+} from '../../../src/utils/seasonForecastView.ts';
+import {
+  PRICE_HISTORY_COLLECTION,
+  PRICE_HISTORY_READ_DAYS,
+  commodityForCrop,
+  historyPoints,
+  isStorableCrop,
+  priceTrend,
+  sellHint,
+  type HintLocalPrice,
+  type PriceHistoryDoc,
+  type PriceHistoryItem,
+} from './price-trend.ts';
 import { signalsSpeech, todaySignals } from '../../../src/utils/todaySignals.ts';
 import {
   ACTION_DECLARATIONS,
@@ -106,7 +139,7 @@ export const READ_TOOL_DECLARATIONS: ToolDeclaration[] = [
   {
     name: 'get_my_money',
     description:
-      "Costs, sales and sales-minus-costs recorded by the farmer for the active crop season, or for the latest season of a named crop.",
+      "Costs, sales and sales-minus-costs recorded by the farmer for the active crop season, or for the latest season of a named crop. For the active season also the app's estimated profit range for the whole season and costs running well over typical (the same as the Home card).",
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -122,6 +155,18 @@ export const READ_TOOL_DECLARATIONS: ToolDeclaration[] = [
       type: 'OBJECT',
       properties: {
         crop: { type: 'STRING', description: 'Crop or item name in English or Bangla, e.g. "onion" or "পেঁয়াজ".' },
+      },
+      required: ['crop'],
+    },
+  },
+  {
+    name: 'get_price_trend',
+    description:
+      "For sell-or-keep questions: how the government bulletin price of a crop moved over the last 2 to 4 weeks (from the app's stored daily bulletins), the latest price, and the app's rule-built hint (an estimate, never a forecast). Says when the crop is not in the government list or there is not enough history yet.",
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        crop: { type: 'STRING', description: 'Crop name in English or Bangla, e.g. "onion" or "পেঁয়াজ". Empty for the active season\'s crop.' },
       },
       required: ['crop'],
     },
@@ -441,6 +486,108 @@ export const findBulletinItems = (items: BulletinItem[], crop: string, raw: stri
 };
 
 // ---------------------------------------------------------------------------
+// Season estimate (Phase 14)
+// ---------------------------------------------------------------------------
+
+const PRICE_KIND: Record<NonNullable<SeasonForecast['pricePerMon']>['source'], SourceKind> = {
+  sales: 'own',
+  farmer: 'own',
+  local: 'estimate',
+  bulletin: 'official',
+  benchmark: 'estimate',
+};
+
+/**
+ * The estimate as the assistant gets it: the Home card's own headline and
+ * warning lines (seasonForecastView.ts), the numbers behind them, and every
+ * source labelled. At most 3 over-typical items.
+ */
+export const forecastView = (f: SeasonForecast, lang: AssistantLang) => {
+  const l = lang === 'bn' ? 'bn' : 'en';
+  const head = forecastHeadline(f, l);
+  const p = f.pricePerMon;
+  return {
+    headline: head ? `${head.label}: ${head.amount}` : null,
+    expectedNet: f.expectedNet,
+    exact: f.exact,
+    costSoFar: f.costSoFar,
+    salesSoFar: f.salesSoFar,
+    expectedCost: f.expectedCost,
+    expectedYieldMon: f.expectedYieldMon,
+    yieldSource: f.expectedYieldSource,
+    pricePerMon: p ? { value: p.value, source: p.source, label: SOURCE_LABELS[PRICE_KIND[p.source]][l] } : null,
+    confidence: f.confidence,
+    confidenceLabel: CONFIDENCE_LABELS[f.confidence][l],
+    missing: f.missing.map((k) => MISSING_LABELS[k][l]),
+    overTypical: overTypicalChecks(f)
+      .slice(0, 3)
+      .map((c) => ({ item: c.item, spent: c.spent, typical: c.typical, overPct: overPercent(c), line: overItemLine(c, l) })),
+  };
+};
+
+const ESTIMATE_NOTE =
+  "estimate = the app's rule-built estimate for the whole season (আনুমানিক; typical costs and yields pending agronomist review), the same as the Home card. Say the headline range as written and that it is an estimate, not a promise; name overTypical lines if any. pricePerMon.source: sales = the farmer's average sale price, farmer = the price they planned with, bulletin = the LOW end of today's government bulletin per mon (only onion and green chilli; farmers usually get less), benchmark = a typical price, not today's market. missing = what would make it better.";
+
+// ---------------------------------------------------------------------------
+// Price trend (Phase 14)
+// ---------------------------------------------------------------------------
+
+/** The priceHistory read gets at most this long, inside the tool's own budget. */
+export const PRICE_HISTORY_TIMEOUT_MS = 4_000;
+
+const DAY_ID = /^\d{4}-\d{2}-\d{2}$/;
+
+/** One stored day, cleaned like the app's `cleanDay` (src/services/priceHistory.ts). */
+const cleanHistoryDay = (id: string, data: any): PriceHistoryDoc | null => {
+  if (!DAY_ID.test(id) || !data || typeof data.items !== 'object' || data.items === null) return null;
+  const items: Record<string, PriceHistoryItem> = {};
+  for (const [key, raw] of Object.entries<any>(data.items)) {
+    const low = Number(raw?.low);
+    const high = Number(raw?.high);
+    if (!(Number.isFinite(low) && Number.isFinite(high) && low > 0 && high >= low)) continue;
+    items[key] = { low, high, unit: typeof raw?.unit === 'string' ? raw.unit : 'kg' };
+  }
+  return { date: id, items };
+};
+
+/** The newest PRICE_HISTORY_READ_DAYS stored days. Throws when they cannot be read in time. */
+export const readPriceHistory = async (
+  call: AssistantToolDeps['adminFetch'],
+  signal: AbortSignal
+): Promise<PriceHistoryDoc[]> => {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal.aborted) abort();
+  else signal.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(abort, PRICE_HISTORY_TIMEOUT_MS);
+  try {
+    // A plain GET list (the ids are the dates), newest first: the tools never send a write method.
+    const order = encodeURIComponent('__name__ desc');
+    const response = await call(`/documents/${PRICE_HISTORY_COLLECTION}?pageSize=${PRICE_HISTORY_READ_DAYS}&orderBy=${order}`, {
+      signal: controller.signal,
+    });
+    if (response.status === 404) return [];
+    if (!response.ok) throw new Error(`price_history_${response.status}`);
+    const body: any = await response.json();
+    const days: PriceHistoryDoc[] = [];
+    for (const d of Array.isArray(body?.documents) ? body.documents : []) {
+      if (typeof d?.name !== 'string') continue;
+      const day = cleanHistoryDay(d.name.split('/').pop() || '', fromFirestoreDocument(d));
+      if (day) days.push(day);
+    }
+    return days;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', abort);
+  }
+};
+
+const UNIT_WORDS: Record<string, { bn: string; en: string }> = {
+  kg: { bn: 'কেজি', en: 'kg' },
+  hali: { bn: 'হালি', en: 'hali (4)' },
+};
+
+// ---------------------------------------------------------------------------
 // Disease reference
 // ---------------------------------------------------------------------------
 
@@ -496,6 +643,54 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
       });
     }
     return seasonsPromise;
+  };
+
+  // One priceHistory read per turn.
+  let historyPromise: Promise<PriceHistoryDoc[]> | null = null;
+  const priceHistory = (signal: AbortSignal): Promise<PriceHistoryDoc[]> => {
+    if (!historyPromise) {
+      historyPromise = readPriceHistory(deps.adminFetch, signal);
+      historyPromise.catch(() => {
+        historyPromise = null;
+      });
+    }
+    return historyPromise;
+  };
+
+  /**
+   * The bulletin price the Home card's estimate uses: only for a crop the
+   * bulletin carries itself (onion, green chilli; never rice for paddy), the
+   * LOW end of the range × 40 kg. Null when the bulletin cannot be read (the
+   * Home card then has none either).
+   */
+  const bulletinPerMon = async (crop: string, signal: AbortSignal): Promise<MarketPriceInput | null> => {
+    const link = commodityForCrop(crop);
+    if (!link || link.related) return null;
+    try {
+      const bulletin = await deps.getBulletin(signal);
+      const hit = matchCommodities(bulletin.items ?? []).matched.find((m) => m.id === link.commodity && m.found && m.item);
+      const perMon = hit?.item ? Math.round(hit.item.low * KG_PER_MON) : 0;
+      return perMon > 0 ? { perMon, source: 'bulletin' } : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const seasonEstimate = async (signal: AbortSignal): Promise<{ estimate: ReturnType<typeof forecastView> | null; note: string }> => {
+    const input = facts.forecastInput;
+    if (input === undefined) return { estimate: null, note: 'The season estimate could not be read just now; give the recorded figures only.' };
+    if (input === null) return { estimate: null, note: 'No season estimate: the saved season is missing its land size or plan.' };
+    const benchmark = Object.prototype.hasOwnProperty.call(CROP_BENCHMARKS, input.season.crop) ? CROP_BENCHMARKS[input.season.crop] : null;
+    const forecast = seasonForecast({
+      season: input.season,
+      expenses: input.expenses,
+      sales: input.sales,
+      benchmark,
+      landDecimals: input.landDecimals,
+      today: facts.today ?? dhakaDay(now()),
+      marketPrice: await bulletinPerMon(input.season.crop, signal),
+    });
+    return { estimate: forecastView(forecast, ctx.lang), note: ESTIMATE_NOTE };
   };
 
   const collector = createActionCollector(deps.randomId ?? randomProposalId);
@@ -609,6 +804,7 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
             note: 'No saved crop season to count costs and sales against. Costs and sales are unknown.',
           };
         }
+        const { estimate, note } = await seasonEstimate(signal);
         return {
           source: 'farmer_records',
           found: true,
@@ -616,7 +812,8 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
           cropNameBn: cropNames(activeKey).bn,
           active: true,
           money: facts.money,
-          notes: moneyNotes,
+          estimate,
+          notes: { ...moneyNotes, estimate: note },
         };
       }
 
@@ -643,7 +840,73 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
         active: pick.data.stage !== 'harvested',
         sowingDate: typeof pick.data.sowingDate === 'string' ? pick.data.sowingDate.slice(0, 10) : null,
         money: await readSeasonMoney(deps.adminFetch, uid, pick.id, signal),
-        notes: moneyNotes,
+        notes: { ...moneyNotes, estimate: 'No profit estimate for this crop: the app estimates only the active season.' },
+      };
+    },
+
+    async get_price_trend(args, signal) {
+      const asked = argText(args.crop);
+      const raw = asked || (facts.season?.crop ?? '') || (facts.profile?.mainCrop ?? '');
+      if (!raw) return { source: 'govt_bulletin', found: false, note: 'No crop named. Ask which crop.' };
+      const key = canonicalCrop(raw);
+      const bn = ctx.lang === 'bn';
+      const names = cropNames(key);
+      const name = (bn ? names.bn : names.en) ?? raw;
+      const storable = isStorableCrop(key);
+      const lp = facts.area?.localPrice;
+      const local: (HintLocalPrice & { lowPerMon: number; highPerMon: number }) | null =
+        lp && canonicalCrop(lp.crop) === key && isPositive(lp.avgPerMon)
+          ? { avgPerMon: lp.avgPerMon, lowPerMon: lp.lowPerMon, highPerMon: lp.highPerMon, farmers: lp.farmers }
+          : null;
+      const sources = {
+        price: bn ? SOURCE_LABELS.official.bn : SOURCE_LABELS.official.en,
+        hint: bn ? SOURCE_LABELS.estimate.bn : SOURCE_LABELS.estimate.en,
+      };
+      const base = { source: 'govt_bulletin' as const, crop: key, cropName: name, storable, localPrice: local };
+      const link = commodityForCrop(key);
+      if (!link) {
+        return {
+          ...base,
+          found: false,
+          inGovtList: false,
+          text: bn
+            ? `${name}-এর দাম সরকারি দৈনিক তালিকায় নেই, তাই দামের ধারা দেখানো যাচ্ছে না।`
+            : `${name} is not in the government's daily price list, so there is no price trend to show.`,
+          note: 'Not in the government daily price list: there is no price trend. Say so plainly (the text field); never guess or predict a price. localPrice, if any, is what farmers nearby reported (not checked).',
+        };
+      }
+      const days = await priceHistory(signal);
+      const points = historyPoints(days, link.commodity);
+      const trend = priceTrend(points, facts.today ?? dhakaDay(now()));
+      const unit = days.find((d) => d.items[link.commodity])?.items[link.commodity]?.unit ?? 'kg';
+      const hint = sellHint({ trend, storable, localPrice: local });
+      const latest = trend.latest;
+      const perMon = (n: number) => (unit === 'kg' ? Math.round(n * KG_PER_MON) : null);
+      return {
+        ...base,
+        found: true,
+        inGovtList: true,
+        related: link.related,
+        ...(link.related
+          ? {
+              relatedNote: bn
+                ? 'ধানের নিজের দাম তালিকায় নেই; এটি মোটা চালের দাম।'
+                : 'Paddy itself is not listed; this is the coarse rice price.',
+            }
+          : {}),
+        unit: (UNIT_WORDS[unit] ?? { bn: unit, en: unit })[bn ? 'bn' : 'en'],
+        latest: latest
+          ? { date: latest.date, low: latest.low, high: latest.high, lowPerMon: perMon(latest.low), highPerMon: perMon(latest.high) }
+          : null,
+        change14dPct: trend.change14d,
+        change30dPct: trend.change30d,
+        direction: trend.direction,
+        enoughData: trend.enoughData,
+        daysOfData: trend.points,
+        hint: bn ? hint.text.bn : hint.text.en,
+        hintTone: hint.tone,
+        sources,
+        note: "latest = the newest government bulletin price (Dhaka markets, per unit; perMon = × 40 kg), সরকারি তথ্য. hint = the app's rule-built hint (আনুমানিক): repeat it in your own short words. It describes what the price did, never what it will do: never say the price will rise or fall, and never add advice it does not give.",
       };
     },
 
@@ -811,10 +1074,21 @@ const marketQuick = (r: any, lang: AssistantLang): string | null => {
   return `Government price bulletin (DAM${date ? `, ${date}` : ''}), per kg: ${lines.join('; ')}. These are Dhaka market prices; your local price can differ.${r.stale ? ' The bulletin could not be refreshed, so this is the last known copy.' : ''}`;
 };
 
+const trendQuick = (r: any, lang: AssistantLang): string | null => {
+  if (r?.source !== 'govt_bulletin' || typeof r.crop !== 'string') return null;
+  if (r.found === false && typeof r.text === 'string') return r.text;
+  if (r.found !== true || typeof r.hint !== 'string') return null;
+  // Paddy: the trend is the rice price; say so, or the hint reads as the paddy price.
+  const related = typeof r.relatedNote === 'string' && r.relatedNote ? ` ${r.relatedNote}` : '';
+  return lang === 'bn'
+    ? `${r.cropName}: ${r.hint}${related} (আনুমানিক পরামর্শ)`
+    : `${r.cropName}: ${r.hint}${related} (an estimate)`;
+};
+
 /**
  * A short fixed answer from the tool results, for when the model cannot finish
  * (`quickAnswer` in assistant-core.ts). Today's verdicts first, then the
- * market price; null when neither tool returned data.
+ * market price, then the price trend hint; null when none returned data.
  */
 export const quickAnswerFromTools = (
   results: Array<{ name: string; result: ToolResult }>,
@@ -835,6 +1109,15 @@ export const quickAnswerFromTools = (
       const m = marketQuick(r.result, lang);
       if (m) {
         parts.push(m);
+        break;
+      }
+    }
+  }
+  for (const r of results) {
+    if (r.name === 'get_price_trend') {
+      const t = trendQuick(r.result, lang);
+      if (t) {
+        parts.push(t);
         break;
       }
     }

@@ -7,6 +7,7 @@ import {
   dhakaDay,
   describeCropCalendar,
   formatFarmerContext,
+  forecastInputFrom,
   loadFarmerFacts,
   type FarmerContextDeps,
   type FarmerFacts,
@@ -1005,5 +1006,64 @@ describe('loadFarmerFacts', () => {
       expect(signals.length).toBeGreaterThan(5);
       expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
     });
+  });
+});
+
+describe('forecast inputs (Phase 14)', () => {
+  const plan = { uid: 'u1', crop: 'potato', landSize: 1, landUnit: 'bigha', expectedYieldMon: 21.4, expectedPricePerMon: 1150, plannedCost: 0 };
+  const line = (extra: Record<string, unknown>) => ({ uid: 'u1', seasonId: 's1', date: '2026-11-01', note: '', ...extra });
+
+  it('cleans the season, costs and sales the way the app does for the Home card', () => {
+    const input = forecastInputFrom(
+      'u1',
+      { ...plan, stage: 'growing', sowingDate: '2026-10-15', harvestMon: 'x' },
+      [
+        line({ category: 'seeds', amount: 4000 }),
+        line({ category: 'fertilizer', amount: 2500.4 }),
+        line({ category: 'magic', amount: 900 }),
+        line({ category: 'seeds', amount: 0 }),
+        line({ category: 'labor', amount: 800, uid: 'someone-else' }),
+        { category: 'labor', amount: 800, uid: 'u1' },
+      ],
+      [
+        { uid: 'u1', seasonId: 's1', quantityMon: 5, pricePerMon: 1200, buyerType: 'trader', date: '2026-11-20' },
+        { uid: 'u1', seasonId: 's1', quantityMon: 5, pricePerMon: 1200, buyerType: 'nobody', date: '2026-11-20' },
+      ]
+    );
+    expect(input).toEqual({
+      season: {
+        crop: 'potato',
+        stage: 'growing',
+        sowingDate: '2026-10-15',
+        harvestDate: undefined,
+        harvestMon: undefined,
+        expectedYieldMon: 21.4,
+        expectedPricePerMon: 1150,
+      },
+      landDecimals: 33,
+      expenses: [
+        { category: 'seeds', amount: 4000 },
+        { category: 'fertilizer', amount: 2500 },
+      ],
+      sales: [{ quantityMon: 5, pricePerMon: 1200 }],
+    });
+  });
+
+  it('is null for a season the app could not read (no land)', () => {
+    expect(forecastInputFrom('u1', { ...plan, landSize: 0 }, [], [])).toBeNull();
+  });
+
+  it('is loaded with the money for the active season only', async () => {
+    const { deps } = makeDeps({
+      seasons: [season('s1', { ...plan, stage: 'growing', updatedAt: '2026-11-15T00:00:00.000Z' })],
+      expenses: { s1: [doc('users/u1/seasons/s1/expenses/e1', line({ category: 'seeds', amount: 4000 }))] },
+      sales: { s1: [] },
+    });
+    const facts = await loadFarmerFacts('u1', deps);
+    expect(facts.forecastInput).toMatchObject({ landDecimals: 33, expenses: [{ category: 'seeds', amount: 4000 }], sales: [] });
+    const none = await loadFarmerFacts('u1', makeDeps({ seasons: [] }).deps);
+    expect(none.forecastInput).toBeNull();
+    // Not part of the prompt.
+    expect(formatFarmerContext(facts, 'en')).toBe(formatFarmerContext({ ...facts, forecastInput: undefined }, 'en'));
   });
 });

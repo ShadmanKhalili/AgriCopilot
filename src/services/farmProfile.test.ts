@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { MAX_LAND_ANSWER_DECIMALS } from '../utils/landFacts';
 import {
   farmProfileKey,
   fromFarmProfileDoc,
@@ -216,5 +218,50 @@ describe('hasOnboardingAnswers', () => {
     expect(hasOnboardingAnswers(toFarmProfileDoc({ cropPlan: plan }))).toBe(true);
     // A position or language alone is not an onboarding answer.
     expect(hasOnboardingAnswers(toFarmProfileDoc({ lang: 'en', location: { latitude: 23.8, longitude: 90.4 } }))).toBe(false);
+  });
+});
+
+describe('land answers in the profile (Phase 14)', () => {
+  it('adds landDecimals and landTenure only when they are set and valid', () => {
+    expect(Object.keys(toFarmProfileDoc({}))).not.toContain('landDecimals');
+    expect(Object.keys(toFarmProfileDoc({ landDecimals: null, landTenure: 'x' }))).toEqual([
+      'schemaVersion', 'lang', 'mainCrop', 'place', 'location', 'cropPlan',
+    ]);
+    const doc = toFarmProfileDoc({ landDecimals: 66.004, landTenure: 'tenant' });
+    expect(doc.landDecimals).toBe(66);
+    expect(doc.landTenure).toBe('tenant');
+  });
+
+  it('refuses land outside the rule bounds', () => {
+    expect(toFarmProfileDoc({ landDecimals: 0 }).landDecimals).toBeUndefined();
+    expect(toFarmProfileDoc({ landDecimals: -5 }).landDecimals).toBeUndefined();
+    expect(toFarmProfileDoc({ landDecimals: 100_001 }).landDecimals).toBeUndefined();
+    expect(toFarmProfileDoc({ landDecimals: Number.NaN }).landDecimals).toBeUndefined();
+    expect(toFarmProfileDoc({ landDecimals: '33' }).landDecimals).toBeUndefined();
+    expect(toFarmProfileDoc({ landDecimals: 100_000 }).landDecimals).toBe(100_000);
+  });
+
+  it('round-trips through fromFarmProfileDoc', () => {
+    const doc = toFarmProfileDoc({ mainCrop: 'Rice', landDecimals: 33, landTenure: 'owner' });
+    expect(fromFarmProfileDoc(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
+  });
+
+  it('merges field by field: device wins, server fills the gaps', () => {
+    const device = toFarmProfileDoc({ landTenure: 'tenant' });
+    const server = toFarmProfileDoc({ landDecimals: 50, landTenure: 'owner' });
+    const merged = mergeFarmProfile(device, server);
+    expect(merged.landDecimals).toBe(50);
+    expect(merged.landTenure).toBe('tenant');
+    expect(mergeFarmProfile(device, server, { serverWins: true }).landTenure).toBe('owner');
+    expect(Object.keys(mergeFarmProfile(toFarmProfileDoc({}), toFarmProfileDoc({})))).not.toContain('landTenure');
+  });
+
+  it('firestore.rules accept the same optional fields and bounds', () => {
+    const rules = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
+    expect(rules).toContain(
+      "data.keys().hasOnly(['schemaVersion', 'lang', 'mainCrop', 'place', 'location', 'cropPlan', 'landDecimals', 'landTenure', 'updatedAt'])"
+    );
+    expect(rules).toContain(`data.landDecimals > 0 && data.landDecimals <= ${MAX_LAND_ANSWER_DECIMALS}`);
+    expect(rules).toContain("data.landTenure in ['owner', 'tenant']");
   });
 });

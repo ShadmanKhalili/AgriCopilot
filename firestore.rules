@@ -906,6 +906,15 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // Phase 14 B: one government bulletin a day, `priceHistory/{YYYY-MM-DD}`.
+    // Public prices, written only by the server (price-snapshot, service account).
+    // Anyone signed in (guests too) may read; lists are capped at 100 days.
+    match /priceHistory/{day} {
+      allow get: if isSignedIn() && isValidId(day);
+      allow list: if isSignedIn() && request.query.limit <= 100;
+      allow create, update, delete: if false;
+    }
+
     // Who reported what, kept under a one-way code. Server only.
     match /area_reporters/{reporterId} {
       allow read, write: if false;
@@ -1203,9 +1212,14 @@ service cloud.firestore {
 
     // users/{uid}/farm_profile/main. `mainCrop`, `place`, `location` and
     // `cropPlan` may be left out or null; when present they are checked.
+    // Phase 14: the two quick land answers from the schemes screen
+    // (`landDecimals` 0 < x <= 100000, `landTenure` owner|tenant) are
+    // optional and, when present, checked (src/utils/landFacts.ts).
     function isValidAssistantFarmProfile(data) {
       return data.keys().hasAll(['schemaVersion', 'lang', 'updatedAt']) &&
-             data.keys().hasOnly(['schemaVersion', 'lang', 'mainCrop', 'place', 'location', 'cropPlan', 'updatedAt']) &&
+             data.keys().hasOnly(['schemaVersion', 'lang', 'mainCrop', 'place', 'location', 'cropPlan', 'landDecimals', 'landTenure', 'updatedAt']) &&
+             (!data.keys().hasAny(['landDecimals']) || (data.landDecimals is number && data.landDecimals > 0 && data.landDecimals <= 100000)) &&
+             (!data.keys().hasAny(['landTenure']) || data.landTenure in ['owner', 'tenant']) &&
              data.schemaVersion is int && data.schemaVersion == 1 &&
              data.lang in ['bn', 'en'] &&
              data.updatedAt == request.time &&

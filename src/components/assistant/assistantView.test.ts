@@ -344,6 +344,7 @@ describe('sourcesForItem', () => {
       get_my_season: ['farmer_records'],
       get_my_money: ['farmer_records'],
       get_market_price: ['govt_bulletin'],
+      get_price_trend: ['govt_bulletin'],
       get_area_warnings: ['app_data'],
       get_open_tasks: ['farmer_records'],
       lookup_disease: ['app_data'],

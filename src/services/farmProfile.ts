@@ -13,6 +13,7 @@
  */
 
 import type { CropPlan } from '../utils/cropCalendar';
+import { cleanLandDecimals, cleanLandTenure, type LandTenure } from '../utils/landAnswers';
 
 export const FARM_PROFILE_SCHEMA_VERSION = 1;
 
@@ -37,6 +38,13 @@ export interface FarmProfileDoc {
   place: FarmProfilePlace | null;
   location: FarmProfileLocation | null;
   cropPlan: CropPlan | null;
+  /**
+   * Phase 14 quick land answers (schemes screen), only for a farmer with no
+   * plots. Written only when set, so a profile without them stays exactly the
+   * Phase 8 shape (and older rules keep accepting it).
+   */
+  landDecimals?: number;
+  landTenure?: LandTenure;
 }
 
 /** What the device holds; every part may be missing or malformed. */
@@ -46,6 +54,8 @@ export interface LocalFarmSettings {
   place?: unknown;
   location?: unknown;
   cropPlan?: unknown;
+  landDecimals?: unknown;
+  landTenure?: unknown;
 }
 
 /** Bangladesh bounds the rules accept for a saved position. */
@@ -120,7 +130,7 @@ const cleanCropPlan = (value: unknown): CropPlan | null => {
  * JSON of two equal profiles is identical.
  */
 export function toFarmProfileDoc(local: LocalFarmSettings): FarmProfileDoc {
-  return {
+  const doc: FarmProfileDoc = {
     schemaVersion: FARM_PROFILE_SCHEMA_VERSION,
     lang: local.lang === 'en' ? 'en' : 'bn',
     mainCrop: text(local.mainCrop, 40),
@@ -128,7 +138,17 @@ export function toFarmProfileDoc(local: LocalFarmSettings): FarmProfileDoc {
     location: cleanLocation(local.location),
     cropPlan: cleanCropPlan(local.cropPlan),
   };
+  return withLand(doc, cleanLandDecimals(local.landDecimals), cleanLandTenure(local.landTenure));
 }
+
+/** The document with the land answers added when they are set (never as null or undefined). */
+const withLand = (doc: FarmProfileDoc, landDecimals: number | null, landTenure: LandTenure | null): FarmProfileDoc => {
+  const { landDecimals: _d, landTenure: _t, ...base } = doc;
+  const out: FarmProfileDoc = { ...base };
+  if (landDecimals !== null) out.landDecimals = landDecimals;
+  if (landTenure !== null) out.landTenure = landTenure;
+  return out;
+};
 
 /**
  * Pure and defensive: read a stored document (anything at all) back into the
@@ -143,6 +163,8 @@ export function fromFarmProfileDoc(data: unknown): FarmProfileDoc | null {
     place: data.place,
     location: data.location,
     cropPlan: data.cropPlan,
+    landDecimals: data.landDecimals,
+    landTenure: data.landTenure,
   });
 }
 
@@ -162,7 +184,7 @@ export interface MergeOptions {
 
 /**
  * Pure: combine the device's profile with the server's, field by field
- * (mainCrop, place, location, cropPlan). The device value wins when both have
+ * (mainCrop, place, location, cropPlan, landDecimals, landTenure). The device value wins when both have
  * one, the server fills the gaps; with `serverWins` it is the other way round.
  * Fields are independent, so a crop plan without a main crop is fine.
  */
@@ -174,7 +196,7 @@ export function mergeFarmProfile(
   if (!server) return device;
   const { serverWins = false, deviceLangChosen = true } = options;
   const pick = <T>(d: T | null, s: T | null): T | null => (serverWins ? s ?? d : d ?? s);
-  return {
+  const merged: FarmProfileDoc = {
     schemaVersion: FARM_PROFILE_SCHEMA_VERSION,
     lang: deviceLangChosen ? device.lang : server.lang,
     mainCrop: pick(device.mainCrop, server.mainCrop),
@@ -182,6 +204,11 @@ export function mergeFarmProfile(
     location: pick(device.location, server.location),
     cropPlan: pick(device.cropPlan, server.cropPlan),
   };
+  return withLand(
+    merged,
+    pick(device.landDecimals ?? null, server.landDecimals ?? null),
+    pick(device.landTenure ?? null, server.landTenure ?? null)
+  );
 }
 
 /**

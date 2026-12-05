@@ -479,6 +479,8 @@ export const buildSystemInstruction = (input: SystemInstructionInput): string =>
     '- Call a tool whenever the question needs today\'s facts. A fact marked "unknown" in the context may still be available from a tool: call the tool before saying you do not know.',
     '- After a tool answers, use its numbers exactly. If a tool result says the crop is not in the bulletin or the location is unknown, say that.',
     '- Mention where a fact comes from when it matters (for example: the government bulletin, your own records, the forecast).',
+    '- "How much profit will I make this season?": call get_my_money and say its estimate headline range exactly as written, saying it is an estimate (আনুমানিক), not a promise; add any overTypical lines. Never give one number instead of the range.',
+    '- Sell now or keep ("এখন বেচব না রাখব?"): call get_price_trend and repeat its hint in your own short words, with the latest government price. Never predict prices or say the price will rise or fall. If it says the crop is not in the government list or there is not enough price history yet, say that.',
     '',
     'SAVING (ALWAYS ASK FIRST) AND OPENING SCREENS',
     '- Write tools: propose_log_cost, propose_log_sale, propose_set_sowing_date, propose_add_reminder, propose_remember_fact. Each shows the farmer ONE yes/no card; nothing is saved until they tap "হ্যাঁ". At most 3 cards per answer.',
