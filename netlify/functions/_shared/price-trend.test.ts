@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { PriceHistoryDoc } from './price-trend.ts';
 import {
   commodityForCrop,
   historyPoints,
@@ -186,5 +187,24 @@ describe('stale prices', () => {
     expect(hint.text.bn).toContain('নতুন দাম জমেনি');
     expect(hint.text.en).toContain('2026-10-22');
     expect(hint.text.bn).not.toContain('বেড়েছে');
+  });
+});
+
+describe('a bulletin that stopped updating', () => {
+  const day = (n: number, low: number, dateSource: 'bulletin' | 'fetch' = 'fetch'): PriceHistoryDoc => ({
+    date: `2026-12-${String(n).padStart(2, '0')}`,
+    dateSource,
+    items: { a: { low, high: low + 5, unit: 'kg' }, b: { low: 50, high: 60, unit: 'kg' }, c: { low: 70, high: 80, unit: 'kg' } },
+  });
+  it('keeps only the first of 5 or more identical fetch days, so the price goes stale', () => {
+    const docs = [day(1, 30), day(2, 40), ...[3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map((n) => day(n, 40))];
+    const points = historyPoints(docs, 'a');
+    expect(points.map((p) => p.date)).toEqual(['2026-12-01', '2026-12-02']);
+    expect(priceTrend(points, '2026-12-20').stale).toBe(true);
+  });
+  it('leaves short runs, moving prices and dated bulletins alone', () => {
+    expect(historyPoints([1, 2, 3, 4].map((n) => day(n, 40)), 'a')).toHaveLength(4);
+    expect(historyPoints([1, 2, 3, 4, 5, 6].map((n) => day(n, 40 + n)), 'a')).toHaveLength(6);
+    expect(historyPoints([1, 2, 3, 4, 5, 6].map((n) => day(n, 40, 'bulletin')), 'a')).toHaveLength(6);
   });
 });

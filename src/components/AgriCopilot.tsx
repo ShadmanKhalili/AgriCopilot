@@ -44,6 +44,7 @@ import DosageCalculator from './DosageCalculator';
 import { geoData } from '../utils/geoData';
 import { detectUserLocation } from '../utils/geolocation';
 import { recordFarmerInteractionEvent } from '../utils/farmerProfiler';
+import ExampleDisease from './crop-doctor/ExampleDisease';
 import { INVESTOR_DEMO_PRESETS, DemoPreset } from '../data/investorDemoPresets';
 import toBn from '../utils/banglaNum';
 import { aiErrorMessage } from '../utils/aiErrorMessage';
@@ -81,6 +82,7 @@ const SAMPLE_CROP_EMOJI: Record<string, string> = {
   betelLeaf: '🍃', onion: '🧅', maize: '🌽', mustard: '🌼', cucumber: '🥒', jute: '🌿', pulse: '🥣',
 };
 
+/** Read-only examples: signs only. No confidence, no treatment and no dose (audit S1). */
 const SAMPLE_DIAGNOSIS_CASES = [
   {
     crop: 'paddy',
@@ -90,15 +92,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Rice Blast & Blight',
     descBn: 'পাতায় ডিম্বাকৃতি বাদামি দাগ ও নোড সংক্রমণ',
     descEn: 'Spindle-shaped brown lesions with ash center',
-    sampleDiagnosis: {
-      disease: 'Rice Blast (Magnaporthe oryzae)',
-      diseaseBn: 'ধানের ব্লাস্ট রোগ (ম্যাগনাপর্থে ওরাইজি)',
-      confidence: 94,
-      severity: 'High',
-      qualitativeSeverity: 'High',
-      cause: 'Fungal infection exacerbated by high humidity and excess nitrogen.',
-      organicRemedy: 'Spray neem seed extract (50g/L water) or trichoderma harzianum suspension during early morning.',
-      chemicalRemedy: 'Foliar application of Tricyclazole 75 WP @ 0.75g/L water or Nativo 75 WG @ 0.6g/L.',
+    signs: {
       verificationAdvice: 'Inspect the leaf collar and panicle neck for characteristic diamond-shaped lesions.',
       symptomsBreakdown: [
         'Spindle-shaped spots with necrotic grey centers on leaf blade',
@@ -115,15 +109,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Rice Brown Plant Hopper & Sheath Blight',
     descBn: 'গাছের গোড়ায় পোকার ঝাঁক ও হপারবার্ন ছোপ',
     descEn: 'Hopper burn circular drying patches with sheath lesions',
-    sampleDiagnosis: {
-      disease: 'Brown Plant Hopper (BPH) & Sheath Blight (Rhizoctonia solani)',
-      diseaseBn: 'বাদামি গাছফড়িং (বিপিএইচ) ও খোল পোড়া রোগ',
-      confidence: 92,
-      severity: 'High',
-      qualitativeSeverity: 'High',
-      cause: 'Dense planting, stagnant warm water, and excessive urea usage.',
-      organicRemedy: 'Drain standing water for 3-4 days to expose base, encourage spiders/mirid bugs, and spray Beauveria bassiana.',
-      chemicalRemedy: 'Pymetrozine (Chess 50 WDG) @ 0.6g/L or Dinotefuran 20 SG @ 0.4g/L directed strictly at the plant base.',
+    signs: {
       verificationAdvice: 'Part the tillers near ground water level and vigorously shake plants over white paper to count falling nymphs.',
       symptomsBreakdown: [
         'Rapid circular yellowing and drying ("hopper burn") in field patches',
@@ -140,15 +126,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Rice Bacterial Leaf Blight (BLB)',
     descBn: 'পাতার কিনার থেকে ঢেউ খেলানো হলদে দাগ',
     descEn: 'Wavy water-soaked margins turning straw-yellow',
-    sampleDiagnosis: {
-      disease: 'Bacterial Leaf Blight (Xanthomonas oryzae)',
-      diseaseBn: 'ধানের ব্যাক্টেরিয়াল পাতা পোড়া (বিএলবি)',
-      confidence: 90,
-      severity: 'Medium',
-      qualitativeSeverity: 'Medium',
-      cause: 'Bacterial infection spread through storm winds, rain splashing, and injured leaves.',
-      organicRemedy: 'Topdress with Muriate of Potash (MoP) 5kg/bigha, spray copper hydroxide 2g/L, and withhold urea application.',
-      chemicalRemedy: 'Bismerthiazol (Bactroban) @ 1.5g/L + Copper Oxychloride @ 2g/L or Streptocycline @ 0.2g/L.',
+    signs: {
       verificationAdvice: 'Cut freshly infected leaf edge, place in clear glass of water, and look for milky bacterial ooze streaming from cut vein.',
       symptomsBreakdown: [
         'Wavy, undulating lesion margins starting from leaf tips downward',
@@ -165,15 +143,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Potato Late Blight',
     descBn: 'পাতার কিনারায় ভেজা জলছাপ ও সাদা ছত্রাক',
     descEn: 'Water-soaked lesions with white down on leaf underside',
-    sampleDiagnosis: {
-      disease: 'Late Blight (Phytophthora infestans)',
-      diseaseBn: 'আলুর নাবী ধসা রোগ (ফাইটোপথোরা ইনফেস্ট্যান্স)',
-      confidence: 95,
-      severity: 'High',
-      qualitativeSeverity: 'High',
-      cause: 'Cold humid weather with persistent fog and prolonged leaf wetness.',
-      organicRemedy: 'Apply copper hydroxide dust or Bordeaux mixture (1%) as preventive barrier.',
-      chemicalRemedy: 'Mancozeb (Indofil M-45) @ 2g/L or Metalaxyl+Mancozeb (Ridomil Gold) @ 2g/L water.',
+    signs: {
       verificationAdvice: 'Check lower leaf undersides in the early morning for delicate white cottony fungal growth.',
       symptomsBreakdown: [
         'Irregular water-soaked spots turning rapidly dark brown to purplish-black',
@@ -190,15 +160,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Potato Early Blight',
     descBn: 'পাতায় সমকেন্দ্রিক বলয়াকার বাদামি দাগ',
     descEn: 'Target-board concentric rings on older lower leaves',
-    sampleDiagnosis: {
-      disease: 'Early Blight (Alternaria solani)',
-      diseaseBn: 'আলুর আগাম ধসা রোগ (অল্টারনারিয়া সোলানি)',
-      confidence: 89,
-      severity: 'Medium',
-      qualitativeSeverity: 'Medium',
-      cause: 'Alternating wet and dry periods affecting mature or nitrogen-stressed plants.',
-      organicRemedy: 'Apply Trichoderma harzianum or spray garlic extract; remove lower yellow senescent foliage.',
-      chemicalRemedy: 'Azoxystrobin + Difenoconazole (Amistar Top) @ 1ml/L or Chlorothalonil @ 2g/L.',
+    signs: {
       verificationAdvice: 'Examine dark spots under sunlight to observe clear circular rings like an archery target.',
       symptomsBreakdown: [
         'Dark brown necrotic spots surrounded by chlorotic yellow halos',
@@ -215,15 +177,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Tomato Leaf Curl Virus',
     descBn: 'পাতা উপরের দিকে কুঁকড়ে যাওয়া ও শিরা হলুদ',
     descEn: 'Upward leaf curling, thickening, and stunted terminal growth',
-    sampleDiagnosis: {
-      disease: 'Tomato Leaf Curl Virus (ToLCV)',
-      diseaseBn: 'টমেটোর পাতা কোঁকড়ানো ভাইরাস (ToLCV)',
-      confidence: 91,
-      severity: 'Medium',
-      qualitativeSeverity: 'Medium',
-      cause: 'Whitefly (Bemisia tabaci) transmission under dry warm conditions.',
-      organicRemedy: 'Erect yellow sticky traps (1 trap/100 sq meters) and spray soap-water emulsion (5ml/L).',
-      chemicalRemedy: 'Imidacloprid (Admire 200 SL) @ 0.5ml/L or Acetamiprid @ 0.5g/L to control vector.',
+    signs: {
       verificationAdvice: 'Check young apical shoots for upward cupping and observe whitefly activity on undersides.',
       symptomsBreakdown: [
         'Severe upward curling and crinkling of young leaflets',
@@ -240,15 +194,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Tomato Late Blight & Fruit Rot',
     descBn: 'কাঁচা ফলে তামাটে শক্ত দাগ ও পাতার ডগা পচন',
     descEn: 'Greasy bronze blotches on green fruit with stem rotting',
-    sampleDiagnosis: {
-      disease: 'Late Blight (Phytophthora infestans)',
-      diseaseBn: 'টমেটোর নাবী ধসা ও ফল পচা রোগ',
-      confidence: 93,
-      severity: 'High',
-      qualitativeSeverity: 'High',
-      cause: 'Continuous cloudy overcast skies, high humidity (>90%), and temperatures between 15-22°C.',
-      organicRemedy: 'Remove and burn all infected green fruits and lower leaves immediately; spray copper oxychloride 2g/L.',
-      chemicalRemedy: 'Dimethomorph + Mancozeb (Acrobat MZ) @ 2g/L or Cymoxanil + Mancozeb (Curzate) @ 2g/L.',
+    signs: {
       verificationAdvice: 'Touch infected fruit spots — feel firm, greasy texture without immediate soft watery collapse.',
       symptomsBreakdown: [
         'Dark olivaceous greasy lesions on fruit shoulders',
@@ -265,15 +211,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Brinjal Shoot & Fruit Borer (BSFB)',
     descBn: 'কচি ডগা নুয়ে পড়া ও ফলে ছোট ছিদ্র ও বিষ্ঠা',
     descEn: 'Wilting shoot tips and boreholes plugged with frass',
-    sampleDiagnosis: {
-      disease: 'Brinjal Fruit & Shoot Borer (Leucinodes orbonalis)',
-      diseaseBn: 'বেগুনের ডগা ও ফল ছিদ্রকারী পোকা',
-      confidence: 96,
-      severity: 'High',
-      qualitativeSeverity: 'High',
-      cause: 'Lepidopteran larvae boring into tender vegetative shoots and developing fruits.',
-      organicRemedy: 'Clipping and burying wilted shoots weekly; install Lucin-lure sex pheromone traps @ 4-5 per bigha.',
-      chemicalRemedy: 'Spinosad 45 SC (Tracer) @ 0.4ml/L or Chlorantraniliprole 18.5 SC (Coragen) @ 0.3ml/L.',
+    signs: {
       verificationAdvice: 'Snap off bent wilted shoot tips — split open lengthwise to spot the pinkish caterpillar inside.',
       symptomsBreakdown: [
         'Sudden wilting and drooping of tender apical shoots',
@@ -290,15 +228,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Brinjal Phomopsis Blight',
     descBn: 'পাতায় বৃত্তাকার দাগ ও ফলে শুকনো বাদামি পচন',
     descEn: 'Concentric lesions with black pycnidia on leaves and fruit',
-    sampleDiagnosis: {
-      disease: 'Phomopsis Blight (Phomopsis vexans)',
-      diseaseBn: 'বেগুনের ফোমোপসিস ব্লাইট ও ফল পচন রোগ',
-      confidence: 88,
-      severity: 'Medium',
-      qualitativeSeverity: 'Medium',
-      cause: 'Fungal spores splashing from old debris under warm rainy conditions.',
-      organicRemedy: 'Seed treatment with hot water (50°C for 25 min) and soil drenching with Trichoderma.',
-      chemicalRemedy: 'Carbendazim 50 WP @ 1g/L or Mancozeb @ 2.5g/L sprayed every 10-12 days.',
+    signs: {
       verificationAdvice: 'Use magnifying lens to see tiny pimple-like black dots (pycnidia) arranged inside leaf spots.',
       symptomsBreakdown: [
         'Circular clearly demarcated brown spots with pale centers on leaves',
@@ -315,15 +245,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Chili Anthracnose & Dieback',
     descBn: 'পাকা মরিচে গোল দাগ ও ডাল ওপর থেকে শুকানো',
     descEn: 'Sunken necrotic spots on ripe pods and branch dieback',
-    sampleDiagnosis: {
-      disease: 'Chili Anthracnose (Colletotrichum capsici)',
-      diseaseBn: 'মরিচের অ্যানথ্রাকনোজ ও ডাইব্যাক রোগ',
-      confidence: 93,
-      severity: 'High',
-      qualitativeSeverity: 'High',
-      cause: 'Fungus thriving during high moisture and rainfall when fruits reach turning/red ripe stage.',
-      organicRemedy: 'Use disease-free treated seeds, practice 2-year crop rotation, and spray Pseudomonas fluorescens (5g/L).',
-      chemicalRemedy: 'Azoxystrobin + Difenoconazole (Amistar Top) @ 1ml/L or Propiconazole (Tilt 250 EC) @ 0.5ml/L.',
+    signs: {
       verificationAdvice: 'Inspect ripe pods for concentric rings of tiny black dots surrounded by straw-colored sunken rims.',
       symptomsBreakdown: [
         'Circular, sunken necrotic lesions on ripening and red chili pods',
@@ -340,15 +262,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Chili Thrips & Mite Complex (Murda)',
     descBn: 'পাতা নৌকার মতো উল্টে কুঁকড়ে যাওয়া ও খর্বাকৃতি',
     descEn: 'Upward/downward leaf curling with bronzed underside',
-    sampleDiagnosis: {
-      disease: 'Chili Leaf Curl (Thrips & Yellow Mite Complex)',
-      diseaseBn: 'মরিচের থ্রিপস ও মাকড় আক্রমণ (মুড়দা রোগ)',
-      confidence: 91,
-      severity: 'Medium',
-      qualitativeSeverity: 'Medium',
-      cause: 'Combined feeding by tiny sap-sucking yellow mites and thrips in warm weather.',
-      organicRemedy: 'Spray neem oil (5ml/L) with soap nut water; dust sulfur (80% WP) @ 2g/L for mites.',
-      chemicalRemedy: 'Diafenthiuron 50 WP (Pegasus) @ 1g/L or Fipronil 5 SC @ 1.5ml/L + Abamectin 1.8 EC @ 1ml/L.',
+    signs: {
       verificationAdvice: 'Look at the leaf curl: upward boat-shaped = thrips; downward inverted cup = mites.',
       symptomsBreakdown: [
         'Upward boat-shaped curling and brittle leaves caused by thrips',
@@ -365,15 +279,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Watermelon Gummy Stem Blight',
     descBn: 'কাণ্ড ফেটে বাদামি আঠালো রস নির্গমন ও পাতা শুকানো',
     descEn: 'Amber gummy exudate oozing from cracked stem crowns',
-    sampleDiagnosis: {
-      disease: 'Gummy Stem Blight (Didymella bryoniae)',
-      diseaseBn: 'তরমুজের আঠা ঝরা রোগ (ডিডিমেলা ব্রায়োনি)',
-      confidence: 92,
-      severity: 'High',
-      qualitativeSeverity: 'High',
-      cause: 'Soil-borne fungus invading stem wounds during warm temperatures (24-28°C) and high humidity.',
-      organicRemedy: 'Avoid stem injuries during weeding; paste Trichoderma harzianum or Bordeaux paste directly onto stem lesions.',
-      chemicalRemedy: 'Thiophanate Methyl 70 WP @ 1.5g/L or Tebuconazole + Trifloxystrobin (Nativo) @ 0.6g/L.',
+    signs: {
       verificationAdvice: 'Check crown area just above ground line for characteristic cracked bark with dark reddish-brown sticky droplets.',
       symptomsBreakdown: [
         'Water-soaked circular lesions on leaves spreading from margins inward',
@@ -390,15 +296,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Betel Vine Foot & Root Rot',
     descBn: 'পানের লতা হলদে হয়ে ঢলে পড়া ও গোড়ায় কালো দাগ',
     descEn: 'Sudden vine wilting with black rotting girdles at collar',
-    sampleDiagnosis: {
-      disease: 'Foot Rot & Leaf Rot (Phytophthora parasitica var. piperina)',
-      diseaseBn: 'পানের গোড়া ও লতা পচা রোগ',
-      confidence: 94,
-      severity: 'High',
-      qualitativeSeverity: 'High',
-      cause: 'Excess dampness, poor drainage in Boroj (pan baroj), and contaminated cuttings.',
-      organicRemedy: 'Ensure trench drainage outside Boroj; drench soil with Trichoderma-enriched mustard oil cake.',
-      chemicalRemedy: 'Soil drenching with Metalaxyl + Mancozeb (Ridomil Gold) @ 2g/L or Fosetyl-Al (Aliette) @ 2.5g/L.',
+    signs: {
       verificationAdvice: 'Gently pull the wilted vine — collar zone slips off easily showing shredded dark brown vascular strands.',
       symptomsBreakdown: [
         'Rapid yellowing and flaccid wilting of leaves from top to bottom',
@@ -415,15 +313,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Onion Purple Blotch',
     descBn: 'পাতায় লম্বাটে বেগুনি কেন্দ্রের দাগ ও ডগা ভাঙা',
     descEn: 'Sunken purplish-brown elliptical leaf spots',
-    sampleDiagnosis: {
-      disease: 'Purple Blotch (Alternaria porri)',
-      diseaseBn: 'পেঁয়াজের বেগুনি দাগ রোগ (অল্টারনারিয়া পরি)',
-      confidence: 91,
-      severity: 'Medium',
-      qualitativeSeverity: 'Medium',
-      cause: 'Spreads during foggy mornings, heavy dews, and temperatures between 21-30°C.',
-      organicRemedy: 'Spray garlic clove extract (5%) or copper hydroxide dust; maintain proper furrow drainage.',
-      chemicalRemedy: 'Rovral 50 WP (Iprodione) @ 2g/L or Difenoconazole (Score 250 EC) @ 0.5ml/L.',
+    signs: {
       verificationAdvice: 'Observe the center of leaf lesions — distinctly purplish or dark violet surrounded by yellow halos.',
       symptomsBreakdown: [
         'Small sunken whitish spots rapidly turning purplish in center',
@@ -440,15 +330,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Maize Fall Armyworm (FAW)',
     descBn: 'কচি শিষ ও পাতার গোছায় করাত দিয়ে কাটার মতো ক্ষত',
     descEn: 'Ragged shot-hole defoliation and dense sawdust-like frass in whorl',
-    sampleDiagnosis: {
-      disease: 'Fall Armyworm (Spodoptera frugiperda)',
-      diseaseBn: 'ভুট্টার ফল আর্মিওয়ার্ম কীড়া আক্রমণ',
-      confidence: 95,
-      severity: 'High',
-      qualitativeSeverity: 'High',
-      cause: 'Invasive noctuid moth larvae actively voracious on young corn whorls.',
-      organicRemedy: 'Handpick egg masses; apply fine wood ash or dry sand mixed with neem powder directly inside whorls.',
-      chemicalRemedy: 'Emamectin Benzoate 5 SG (Proclaim) @ 1g/L or Spinetoram 11.7 SC (Delegate) @ 0.5ml/L into the whorl.',
+    signs: {
       verificationAdvice: 'Look inside the leaf whorl: spot the caterpillar with 4 dark spots arranged in a square on the 8th segment.',
       symptomsBreakdown: [
         'Extensive ragged windowing and "shot-hole" tears in unfurling leaves',
@@ -465,15 +347,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Mustard Aphid Infestation',
     descBn: 'মুকুল ও কচি ফলে লাখ লাখ কালচে পোকার আস্তরণ',
     descEn: 'Dense clusters of greenish-black aphids on flowers and pods',
-    sampleDiagnosis: {
-      disease: 'Mustard Aphid (Lipaphis erysimi)',
-      diseaseBn: 'সরিষার জাবপোকা আক্রমণ',
-      confidence: 94,
-      severity: 'High',
-      qualitativeSeverity: 'High',
-      cause: 'Overcast, calm, cloudy weather with morning fog during flowering and pod development.',
-      organicRemedy: 'Spray liquid dish soap solution (5ml/L) or tobacco leaf decoction; conserve ladybird beetles.',
-      chemicalRemedy: 'Imidacloprid 200 SL @ 0.5ml/L or Dimethoate 40 EC (Rogor) @ 1.5ml/L in the late afternoon.',
+    signs: {
       verificationAdvice: 'Gently shake the flowering twig: sticky honeydew glistening with thousands of tiny sap suckers.',
       symptomsBreakdown: [
         'Curled, yellowed inflorescences incapable of setting healthy pods',
@@ -490,15 +364,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Cucumber Downy Mildew',
     descBn: 'পাতার শিরা দিয়ে সীমাবদ্ধ চারকোনা হলুদ ছোপ',
     descEn: 'Angular chlorotic yellow patches delineated by leaf veins',
-    sampleDiagnosis: {
-      disease: 'Downy Mildew (Pseudoperonospora cubensis)',
-      diseaseBn: 'শসা ও লাউ জাতীয় ফসলের ডাউনি মিলডিউ রোগ',
-      confidence: 90,
-      severity: 'Medium',
-      qualitativeSeverity: 'Medium',
-      cause: 'Airborne sporangia germinating rapidly in the presence of free water or morning fog.',
-      organicRemedy: 'Trellis vines off wet soil; spray baking soda (5g/L) + neem oil emulsion as preventive.',
-      chemicalRemedy: 'Cymoxanil + Mancozeb (Curzate) @ 2g/L or Fenamidone + Mancozeb (Sectin) @ 2g/L.',
+    signs: {
       verificationAdvice: 'Flip the leaf over: under every angular yellow spot on the top side, note grayish-purple fuzzy mildew underneath.',
       symptomsBreakdown: [
         'Angular, vein-delimited bright yellow patches on the upper leaf surface',
@@ -515,15 +381,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Jute Stem Rot',
     descBn: 'পাটের কাণ্ডে বাদামি ছোপ ও আঁশ ফেটে নষ্ট হওয়া',
     descEn: 'Dark lesions on stem node resulting in shredding fibers',
-    sampleDiagnosis: {
-      disease: 'Jute Stem Rot (Macrophomina phaseolina)',
-      diseaseBn: 'পাটের কাণ্ড পচা রোগ',
-      confidence: 89,
-      severity: 'Medium',
-      qualitativeSeverity: 'Medium',
-      cause: 'Seed-borne and soil-borne fungus active in poorly drained soil during monsoon downpours.',
-      organicRemedy: 'Seed treatment with Trichoderma; avoid dense broadcast sowing by line sowing with proper spacing.',
-      chemicalRemedy: 'Carbendazim 50 WP (Autostin) @ 1.5g/L or Mancozeb @ 2.5g/L sprayed targeting stems.',
+    signs: {
       verificationAdvice: 'Peel back bark at infected node: notice charcoal-like black sclerotia embedded in fiber bundles.',
       symptomsBreakdown: [
         'Brown, sunken necrotic spots centered on nodes along the green stem',
@@ -540,15 +398,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Watermelon Fusarium Wilt',
     descBn: 'হঠাৎ দুপুরের রোদে তরমুজের গাছ নুয়ে পড়ে শুকিয়ে যাওয়া',
     descEn: 'Sudden daytime wilting of runners followed by vine collapse',
-    sampleDiagnosis: {
-      disease: 'Fusarium Wilt (Fusarium oxysporum f. sp. niveum)',
-      diseaseBn: 'তরমুজের ফিউজারিয়াম উইল্ট বা লতা ঢলে পড়া রোগ',
-      confidence: 92,
-      severity: 'High',
-      qualitativeSeverity: 'High',
-      cause: 'Soil-borne fungal pathogen invading vascular roots in warm sandy soils.',
-      organicRemedy: 'Soil solarization; drench root zone with Trichoderma viride enriched vermicompost.',
-      chemicalRemedy: 'Carbendazim 50 WP @ 2g/L or Thiophanate-methyl (Topsin-M) @ 1.5g/L drenching around stem base.',
+    signs: {
       verificationAdvice: 'Slice base of runner stem vertically: notice reddish-brown vascular discoloration inside.',
       symptomsBreakdown: [
         'Vines wilt during hot midday sun and temporarily recover at night',
@@ -565,15 +415,7 @@ const SAMPLE_DIAGNOSIS_CASES = [
     titleEn: 'Lentil Stemphylium Blight',
     descBn: 'গাছের ডালপালা ও পাতায় বাদামি দাগ হয়ে দ্রুত ঝরে পড়া',
     descEn: 'Small pinhead spots coalescing into brown foliage blight',
-    sampleDiagnosis: {
-      disease: 'Stemphylium Blight (Stemphylium botryosum)',
-      diseaseBn: 'মসুরের স্টেমফিলিয়াম ব্লাইট বা পাতা ঝলসানো রোগ',
-      confidence: 91,
-      severity: 'High',
-      qualitativeSeverity: 'High',
-      cause: 'Overcast skies, heavy morning fog, and dense vegetative growth.',
-      organicRemedy: 'Avoid dense seed broadcast; spray bio-fungicide Trichoderma suspension early.',
-      chemicalRemedy: 'Iprodione (Rovral 50 WP) @ 2g/L or Azoxystrobin @ 1ml/L at first appearance of spots.',
+    signs: {
       verificationAdvice: 'Check canopy during morning fog: leaves show water-soaked spots rapidly turning ash-grey.',
       symptomsBreakdown: [
         'Minute pinhead spots on leaflets rapidly expanding to blight the leaf',
@@ -583,8 +425,6 @@ const SAMPLE_DIAGNOSIS_CASES = [
     }
   }
 ];
-
-type SampleDiagnosis = typeof SAMPLE_DIAGNOSIS_CASES[number]['sampleDiagnosis'];
 
 /**
  * What the speaker button reads out: the problem name, then the start of the
@@ -621,24 +461,6 @@ function Layered({ simple, label, innerClassName, children }: {
     </Disclosure>
   );
 }
-
-/**
- * The result card renders `diagnosis` as its main text, but the sample cases
- * only carry structured fields, so every sample opened onto an empty card with
- * no disease name and no treatment. Compose that text from the sample itself.
- */
-const buildSampleDiagnosisText = (sample: SampleDiagnosis, lang: Language): string => {
-  const bn = lang === 'bn';
-  return [
-    `### ${bn ? sample.diseaseBn : sample.disease}`,
-    `**${bn ? 'কারণ' : 'Cause'}:** ${sample.cause}`,
-    `**${bn ? 'জৈব সমাধান' : 'Organic treatment'}:** ${sample.organicRemedy}`,
-    `**${bn ? 'রাসায়নিক সমাধান' : 'Chemical treatment'}:** ${sample.chemicalRemedy}`,
-    bn
-      ? '> স্প্রে করার আগে অপেক্ষমাণ সময় (PHI) জেনে নিন এবং স্থানীয় উপ-সহকারী কৃষি কর্মকর্তার (SAAO) পরামর্শ নিন।'
-      : '> Check the pre-harvest interval (PHI) and confirm with your local Sub-Assistant Agriculture Officer (SAAO) before spraying.',
-  ].join('\n\n');
-};
 
 /** One bubble of the follow-up chat. `sources` come from the assistant's answer. */
 interface ChatMessage {
@@ -989,26 +811,6 @@ export default function AgriCopilot({
     setDiagError(null);
     toast.success(lang === 'bn' ? 'ফলাফল মুছে নতুন রোগ নির্ণয়ের জন্য প্রস্তুত করা হয়েছে' : 'Ready for fresh diagnosis');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleSelectSampleDiagnosis = (sc: typeof SAMPLE_DIAGNOSIS_CASES[0]) => {
-    setCrop(sc.crop);
-    if (setPersistedCrop) setPersistedCrop(sc.crop);
-    const sampleDiag = {
-      ...sc.sampleDiagnosis,
-      status: 'Valid',
-      diagnosis: buildSampleDiagnosisText(sc.sampleDiagnosis, lang),
-    };
-    setDiagnosis(sampleDiag);
-    if (setPersistedDiagnosis) setPersistedDiagnosis(sampleDiag);
-    
-    setChatMessages([]);
-    setChatSummary(null);
-
-    toast.success(lang === 'bn' ? `${sc.titleBn} নমুনা লোড হয়েছে` : `Loaded ${sc.titleEn} sample`);
-    setTimeout(() => {
-      resultsRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, 150);
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -3983,25 +3785,22 @@ export default function AgriCopilot({
             </div>
             <div className="min-w-0">
               <p className="text-xs font-bold text-stone-800 dark:text-stone-200 block truncate">
-                {lang === 'bn' ? 'নমুনা ফসল রোগ নির্ণয় ও লক্ষণ পরিস্থিতি' : 'Sample Crop Disease Scenarios'}
+                {lang === 'bn' ? 'উদাহরণ: ফসলের রোগ ও লক্ষণ' : 'Examples: crop diseases and their signs'}
               </p>
               <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
-                {lang === 'bn' ? 'নিচের কার্ডে চাপ দিন ( ২০ টি আঞ্চ্লিক রোগ )' : 'Tap a sample card below (20 regional cases)'}
+                {lang === 'bn' ? 'কার্ডে চাপ দিয়ে লক্ষণ দেখুন (২০টি রোগ)' : 'Tap a card to see the signs (20 diseases)'}
               </p>
             </div>
           </div>
 
           <div className="w-full">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2" aria-label="Sample disease scenario cards (20)">
+            <div className="grid grid-flow-row-dense grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2" aria-label="Example disease cards (20)">
               {SAMPLE_DIAGNOSIS_CASES.map((sc, originalIdx) => (
+                <React.Fragment key={originalIdx}>
                 <button
-                  key={originalIdx}
                   type="button"
-                  onClick={() => {
-                    setActiveSampleIdx(originalIdx);
-                    handleSelectSampleDiagnosis(sc);
-                    setCopilotMode('static_upload');
-                  }}
+                  onClick={() => setActiveSampleIdx(activeSampleIdx === originalIdx ? null : originalIdx)}
+                  aria-expanded={activeSampleIdx === originalIdx}
                   title={lang === 'bn' ? sc.descBn : sc.descEn}
                   aria-label={(lang === 'bn' ? sc.titleBn : sc.titleEn) + '. ' + (lang === 'bn' ? sc.categoryBn : sc.categoryEn)}
                   className={`flex items-center gap-2 w-full p-2.5 min-h-[64px] rounded-xl border text-left transition-all active:scale-[0.98] cursor-pointer ${
@@ -4019,6 +3818,8 @@ export default function AgriCopilot({
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                   )}
                 </button>
+                {activeSampleIdx === originalIdx && <ExampleDisease lang={lang} example={sc} />}
+                </React.Fragment>
               ))}
             </div>
           </div>

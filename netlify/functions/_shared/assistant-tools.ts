@@ -526,7 +526,7 @@ export const forecastView = (f: SeasonForecast, lang: AssistantLang) => {
 };
 
 const ESTIMATE_NOTE =
-  "estimate = the app's rule-built estimate for the whole season (আনুমানিক; typical costs and yields pending agronomist review), the same as the Home card. Say the headline range as written and that it is an estimate, not a promise; name overTypical lines if any. pricePerMon.source: sales = the farmer's average sale price, farmer = the price they planned with, bulletin = the LOW end of today's government bulletin per mon (only onion and green chilli; farmers usually get less), benchmark = a typical price, not today's market. missing = what would make it better.";
+  "estimate = the app's rule-built estimate for the whole season (আনুমানিক; typical costs and yields pending agronomist review), the same as the Home card. Say the headline range as written and that it is an estimate, not a promise; name overTypical lines if any. pricePerMon.source: sales = the farmer's average sale price, farmer = the price they planned with, bulletin = the LOW end of the government's Dhaka market price per mon (only onion and green chilli; NOT the farm price, so say the estimate assumes the Dhaka price and farmers usually get less), benchmark = a typical price, not today's market. missing = what would make it better.";
 
 // ---------------------------------------------------------------------------
 // Price trend (Phase 14)
@@ -547,7 +547,8 @@ const cleanHistoryDay = (id: string, data: any): PriceHistoryDoc | null => {
     if (!(Number.isFinite(low) && Number.isFinite(high) && low > 0 && high >= low)) continue;
     items[key] = { low, high, unit: typeof raw?.unit === 'string' ? raw.unit : 'kg' };
   }
-  return { date: id, items };
+  const dateSource = data.dateSource === 'bulletin' ? ('bulletin' as const) : data.dateSource === 'fetch' ? ('fetch' as const) : undefined;
+  return { date: id, items, ...(dateSource ? { dateSource } : {}) };
 };
 
 /** The newest PRICE_HISTORY_READ_DAYS stored days. Throws when they cannot be read in time. */
@@ -668,6 +669,8 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
     if (!link || link.related) return null;
     try {
       const bulletin = await deps.getBulletin(signal);
+      // An old copy is not a price to forecast with.
+      if (bulletin.stale) return null;
       const hit = matchCommodities(bulletin.items ?? []).matched.find((m) => m.id === link.commodity && m.found && m.item);
       const perMon = hit?.item ? Math.round(hit.item.low * KG_PER_MON) : 0;
       return perMon > 0 ? { perMon, source: 'bulletin' } : null;
@@ -916,11 +919,14 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
       const key = canonicalCrop(asked);
       const bulletin = await deps.getBulletin(signal);
       const match = matchMarket(bulletin.items ?? [], key, asked.normalize('NFC'));
-      const date = typeof bulletin.fetchedAt === 'string' && bulletin.fetchedAt ? dhakaDay(new Date(bulletin.fetchedAt)) : null;
+      // The bulletin's own date, never the fetch day dressed up as one.
+      const date = typeof bulletin.bulletinDate === 'string' && DAY_ID.test(bulletin.bulletinDate) ? bulletin.bulletinDate : null;
+      const fetchedOn = typeof bulletin.fetchedAt === 'string' && bulletin.fetchedAt ? dhakaDay(new Date(bulletin.fetchedAt)) : null;
       const base = {
         source: 'govt_bulletin' as const,
         bulletin: 'Department of Agricultural Marketing (DAM) daily price bulletin',
         date,
+        fetchedOn,
         stale: !!bulletin.stale,
         crop: asked,
       };
@@ -957,6 +963,7 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
           (match.primary.length > 0 ? 'The first line(s) are the ones the Market screen shows (same label). ' : '') +
           (key === 'paddy' ? 'The bulletin lists rice (চাল), not paddy (ধান). ' : '') +
           'A national bulletin range (Dhaka markets); the local price can differ.' +
+          (date ? '' : ' The bulletin prints no date (date is null): do not call these today\'s prices; say the list date is not known and give fetchedOn as the day it was fetched.') +
           (bulletin.stale ? ' The bulletin could not be refreshed, so this is the last known copy.' : ''),
       };
     },
@@ -1067,7 +1074,13 @@ const marketQuick = (r: any, lang: AssistantLang): string | null => {
     const name = bn ? String(p.item) : String(p.label ?? p.item);
     return bn ? `${name}: ৳${p.low}–${p.high}` : `${name}: Tk ${p.low}–${p.high}`;
   });
-  const date = typeof r.date === 'string' ? r.date : null;
+  const fetched = typeof r.fetchedOn === 'string' ? r.fetchedOn : null;
+  const date =
+    typeof r.date === 'string'
+      ? r.date
+      : fetched
+        ? bn ? `তালিকার তারিখ জানা নেই, আনা হয়েছে ${fetched}` : `list date not known, fetched ${fetched}`
+        : null;
   if (bn) {
     return `সরকারি বাজারদর বুলেটিন (কৃষি বিপণন অধিদপ্তর${date ? `, ${date}` : ''}), প্রতি কেজি: ${lines.join('; ')}। এটি ঢাকার বাজারের দাম, স্থানীয় দাম আলাদা হতে পারে।${r.stale ? ' বুলেটিন নতুন করে আনা যায়নি, এটি শেষ জানা দাম।' : ''}`;
   }

@@ -177,6 +177,12 @@ export const CONFIDENCE_LABELS: Record<SeasonForecast['confidence'], { bn: strin
   high: { bn: 'বেশ নিশ্চিত', en: 'High confidence' },
 };
 
+/** Shown and read out whenever the unsold crop is valued at the government's Dhaka price. */
+export const DHAKA_PRICE_NOTE = {
+  bn: 'ঢাকার বাজারদর ধরে হিসাব। আপনার এলাকায় দাম সাধারণত কম।',
+  en: 'Based on the Dhaka market price. Prices near you are usually lower.',
+};
+
 /** One short text for the Listen button. */
 export const forecastSpeech = (forecast: SeasonForecast, cropName: string, lang: Lang): string => {
   const bn = lang === 'bn';
@@ -186,6 +192,7 @@ export const forecastSpeech = (forecast: SeasonForecast, cropName: string, lang:
   else parts.push(bn ? 'লাভের হিসাব করার মতো তথ্য এখনো নেই।' : 'Not enough information yet to estimate profit.');
   for (const line of overItemLines(forecast, lang)) parts.push(bn ? `${line}।` : `${line}.`);
   if (head && !forecast.exact) {
+    if (forecast.pricePerMon?.source === 'bulletin') parts.push(DHAKA_PRICE_NOTE[lang]);
     parts.push(bn ? 'এটি আনুমানিক হিসাব, নিশ্চিত নয়।' : 'This is an estimate, not a promise.');
   }
   return parts.join(' ');

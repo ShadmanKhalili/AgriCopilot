@@ -2,7 +2,7 @@ import React from 'react';
 import { ArrowDownRight, ArrowUpRight, Landmark, Minus, RefreshCw } from 'lucide-react';
 import type { Language } from '../../utils/translations';
 import type { OfficialBulletin } from '../../services/marketPrices';
-import { bulletinDateLabel, cropPriceFromBulletin, perKgToPerMon } from '../../utils/marketPriceView';
+import { bulletinWhenLabel, cropPriceFromBulletin, perKgToPerMon } from '../../utils/marketPriceView';
 import toBn from '../../utils/banglaNum';
 import Card from '../ui/Card';
 import ListenButton from '../ui/ListenButton';
@@ -79,18 +79,18 @@ export default function OfficialPriceCard({ lang, crop, cropName, bulletin, stat
     );
   }
 
-  const { price, fetchedAt, stale } = state;
+  const { price, stale } = state;
   const related = state.kind === 'related';
-  const date = bulletinDateLabel(fetchedAt, lang);
+  const when = bulletinWhenLabel(state, lang);
   const itemName = bn ? price.name : price.label;
   const moved = price.changePct !== null && price.changePct !== 0;
   const Arrow = !moved ? Minus : price.direction === 'up' ? ArrowUpRight : price.direction === 'down' ? ArrowDownRight : Minus;
   const change =
     price.changePct === null || price.changePct === 0
-      ? bn ? 'গতকালের মতোই' : 'Same as yesterday'
+      ? bn ? 'আগের দিনের মতোই' : 'Same as the day before'
       : price.direction === 'up'
-        ? bn ? `গতকালের চেয়ে ${num(price.changePct)}% বেশি` : `${price.changePct}% higher than yesterday`
-        : bn ? `গতকালের চেয়ে ${num(price.changePct)}% কম` : `${price.changePct}% lower than yesterday`;
+        ? bn ? `আগের দিনের চেয়ে ${num(price.changePct)}% বেশি` : `${price.changePct}% higher than the day before`
+        : bn ? `আগের দিনের চেয়ে ${num(price.changePct)}% কম` : `${price.changePct}% lower than the day before`;
 
   const range = bn
     ? `৳${num(price.low)} – ৳${num(price.high)} প্রতি কেজি`
@@ -126,7 +126,7 @@ export default function OfficialPriceCard({ lang, crop, cropName, bulletin, stat
       <p className="mt-2 text-base text-stone-700 dark:text-stone-300 leading-snug">{explain}</p>
       <p className="mt-2 text-sm text-stone-500 dark:text-stone-400">
         {bn ? 'উৎস: কৃষি বিপণন অধিদপ্তর' : 'Source: Department of Agricultural Marketing'}
-        {date ? ` · ${date}` : ''}
+        {` · ${when}`}
         {stale ? (bn ? ' (পুরোনো কপি)' : ' (older copy)') : ''}
       </p>
       <ListenButton text={spoken} lang={lang} className="mt-3" />

@@ -93,18 +93,13 @@ const readCachedBulletin = (): OfficialBulletin | null => {
 
 /**
  * True when it is honest to call this bulletin "today's": it is not a stale
- * copy (the server's flag, or a copy kept on the device) and it was fetched on
- * today's date in Dhaka. Anything else must be shown as "latest available".
+ * copy and the bulletin ITSELF is dated today in Dhaka. The day it was fetched
+ * proves nothing: the source can go on serving an old list.
  */
 export const isBulletinFromToday = (
-  bulletin: { fetchedAt: string; stale: boolean },
+  bulletin: { stale: boolean; bulletinDate?: string | null },
   now: Date = new Date()
-): boolean => {
-  if (bulletin.stale) return false;
-  const fetched = new Date(bulletin.fetchedAt);
-  if (Number.isNaN(fetched.getTime())) return false;
-  return dhakaDateString(fetched) === dhakaDateString(now);
-};
+): boolean => !bulletin.stale && !!bulletin.bulletinDate && bulletin.bulletinDate === dhakaDateString(now);
 
 /** Keep the bulletin for next time. */
 const writeCachedBulletin = (bulletin: OfficialBulletin): void => {
@@ -211,7 +206,7 @@ export const bulletinPromptContext = (
     : '';
 
   return [
-    `OFFICIAL REFERENCE PRICES — Department of Agricultural Marketing (DAM) daily bulletin, fetched ${date}.`,
+    `OFFICIAL REFERENCE PRICES — Department of Agricultural Marketing (DAM) daily bulletin, ${bulletin.bulletinDate ? `dated ${bulletin.bulletinDate}` : 'date not printed'}, fetched ${date}.`,
     `Source: ${bulletin.sourceUrl}`,
     'These are the price ranges (lowest to highest) the government published for Dhaka markets, in BDT per kg.',
     'They are not farm-gate prices and not a wholesale/retail split. Use them as the reference figure.',

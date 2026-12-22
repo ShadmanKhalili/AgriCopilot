@@ -102,6 +102,13 @@ describe('irrigateAction', () => {
     expect(irrigateAction({ soilMoisture: 0.4 })).toMatchObject({ status: 'stop', reason: 'soil_wet' });
   });
 
+  it('waits on dry soil when there is some chance of rain', () => {
+    for (const rainChance of [25, 49]) {
+      expect(irrigateAction({ ...calm, soilMoisture: 0.1, rainChance })).toMatchObject({ status: 'wait', reason: 'rain_possible' });
+    }
+    expect(irrigateAction({ ...calm, soilMoisture: 0.1, rainChance: 24 })).toMatchObject({ status: 'go', reason: 'soil_dry' });
+  });
+
   it('asks to check the soil without a reading', () => {
     expect(irrigateAction(calm)).toMatchObject({ status: 'wait', reason: 'check_soil' });
     expect(irrigateAction({ ...calm, rainChance: 40 })).toMatchObject({ status: 'wait', reason: 'check_soil' });

@@ -2,26 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { isBulletinFromToday } from './marketPrices';
 
 describe('isBulletinFromToday', () => {
-  const now = new Date('2026-11-28T05:00:00Z'); // 11:00 in Dhaka, 28 Nov
+  const now = new Date('2026-11-28T06:00:00Z');
 
-  it('is true for a live bulletin fetched today in Dhaka', () => {
-    expect(isBulletinFromToday({ fetchedAt: '2026-11-28T02:00:00Z', stale: false }, now)).toBe(true);
+  it("is true only when the bulletin's own date is today in Dhaka", () => {
+    expect(isBulletinFromToday({ stale: false, bulletinDate: '2026-11-28' }, now)).toBe(true);
+    expect(isBulletinFromToday({ stale: false, bulletinDate: '2026-11-27' }, now)).toBe(false);
   });
 
-  it('is false when the server marked it stale', () => {
-    expect(isBulletinFromToday({ fetchedAt: '2026-11-28T02:00:00Z', stale: true }, now)).toBe(false);
+  it('is false when the bulletin prints no date, however fresh the fetch', () => {
+    expect(isBulletinFromToday({ stale: false, bulletinDate: null }, now)).toBe(false);
+    expect(isBulletinFromToday({ stale: false }, now)).toBe(false);
   });
 
-  it('is false for yesterday’s bulletin even if not flagged stale', () => {
-    expect(isBulletinFromToday({ fetchedAt: '2026-11-27T05:00:00Z', stale: false }, now)).toBe(false);
+  it('is false for a stale copy', () => {
+    expect(isBulletinFromToday({ stale: true, bulletinDate: '2026-11-28' }, now)).toBe(false);
   });
 
-  it('uses the Dhaka date, not the UTC date', () => {
-    // 19:00 UTC on 27 Nov is already 01:00 on 28 Nov in Dhaka.
-    expect(isBulletinFromToday({ fetchedAt: '2026-11-27T19:00:00Z', stale: false }, now)).toBe(true);
-  });
-
-  it('is false for an unreadable date', () => {
-    expect(isBulletinFromToday({ fetchedAt: 'garbage', stale: false }, now)).toBe(false);
+  it('uses the Dhaka day, not the UTC day', () => {
+    expect(isBulletinFromToday({ stale: false, bulletinDate: '2026-11-28' }, new Date('2026-11-27T19:00:00Z'))).toBe(true);
   });
 });

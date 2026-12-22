@@ -23,7 +23,7 @@ export type ActionStatus = 'go' | 'wait' | 'stop';
 export type ActionReason =
   /** Rain is likely (chance >= RAIN_LIKELY). spray/irrigate/fertilise: stop. */
   | 'rain_likely'
-  /** Some chance of rain (>= RAIN_POSSIBLE). spray/fertilise: wait. */
+  /** Some chance of rain (>= RAIN_POSSIBLE). spray/fertilise: wait; irrigate on dry soil: wait. */
   | 'rain_possible'
   /** Wind above WIND_TOO_STRONG. spray: stop. */
   | 'wind_strong'
@@ -171,6 +171,8 @@ export function irrigateAction(input: ActionInput): FarmAction {
   if (soil !== undefined && soil >= T.SOIL_WET) return { kind: 'irrigate', status: 'stop', reason: 'soil_wet' };
   // Dry soil but no rain forecast: do not say "go" on a guess.
   if (soil !== undefined && soil < T.SOIL_DRY && rain === undefined) return { kind: 'irrigate', status: 'wait', reason: 'no_data' };
+  // Dry soil with some chance of rain: look at the sky before paying for the pump.
+  if (soil !== undefined && soil < T.SOIL_DRY && rain !== undefined && rain >= T.RAIN_POSSIBLE) return { kind: 'irrigate', status: 'wait', reason: 'rain_possible' };
   if (soil !== undefined && soil < T.SOIL_DRY) return { kind: 'irrigate', status: 'go', reason: 'soil_dry' };
   return { kind: 'irrigate', status: 'wait', reason: 'check_soil' };
 }

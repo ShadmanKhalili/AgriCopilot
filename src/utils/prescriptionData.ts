@@ -116,16 +116,20 @@ export const splitSteps = (text: string | undefined | null): string[] => {
  * The prompt asks for it explicitly ("you MUST explicitly state the
  * Pre-Harvest Interval (PHI)"), so when it is there we use it; when it is
  * not, the card simply does not print one.
+ *
+ * The number must be followed by "দিন"/"days": "PHI ... 2 g per litre" is a
+ * dose, not a waiting time. With a range or several products, the longest wait
+ * is used.
  */
 export const extractPhiDays = (text: string | undefined | null): number | undefined => {
   if (!text) return undefined;
   const normalized = toAsciiDigits(String(text));
-  const match = normalized.match(
-    /(?:phi|pre-?harvest|harvest\s+interval|অপেক্ষমাণ|ফসল\s+তোলার\s+বিরতি)[^0-9]{0,30}(\d{1,3})/i
-  );
-  if (!match) return undefined;
-  const days = Number(match[1]);
-  return Number.isFinite(days) && days > 0 && days <= 365 ? days : undefined;
+  const pattern =
+    /(?:phi|pre-?harvest|harvest\s+interval|অপেক্ষমাণ|ফসল\s+তোলার\s+বিরতি)[^0-9]{0,30}(\d{1,3})(?:\s*(?:-|–|—|to|থেকে)\s*(\d{1,3}))?\s*(?:\([^)0-9]{0,15}\)\s*)?-?\s*(?:দিন|days?\b)/gi;
+  const days = [...normalized.matchAll(pattern)]
+    .flatMap((m) => [Number(m[1]), Number(m[2] ?? 0)])
+    .filter((n) => n > 0 && n <= 365);
+  return days.length ? Math.max(...days) : undefined;
 };
 
 const CHEMICAL_HEADING = /(রাসায়নিক|কেমিক্যাল|chemical|কেমিকাল)/i;

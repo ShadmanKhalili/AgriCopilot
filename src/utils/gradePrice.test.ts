@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { cropKeyForProduce, priceEstimateRange, formatEstimate, estimateLine } from './gradePrice';
+import { cropKeyForProduce, offerPriceLine } from './gradePrice';
+import type { OfficialBulletin } from '../services/marketPrices';
 
 describe('cropKeyForProduce', () => {
   it('maps chili to the bulletin crop', () => {
@@ -14,29 +15,21 @@ describe('cropKeyForProduce', () => {
   });
 });
 
-describe('priceEstimateRange', () => {
-  it('uses the range when given, ordered', () => {
-    expect(priceEstimateRange({ estimatedPriceBdt: 50, estimatedPriceLowBdt: 60, estimatedPriceHighBdt: 40 }))
-      .toEqual({ low: 40, high: 60, isRange: true });
+describe('offerPriceLine', () => {
+  const bulletin = (over: Partial<OfficialBulletin> = {}): OfficialBulletin => ({
+    source: 'DAM', sourceUrl: '', fetchedAt: '2026-12-22T04:00:00Z', stale: false, bulletinDate: null, itemCount: 1, missing: [],
+    prices: [{ id: 'pabna_chili', label: 'Green Chilli', name: 'কাঁচা মরিচ', low: 80, high: 100, changePct: null, direction: 'flat' }],
+    ...over,
   });
-  it('falls back to the single figure', () => {
-    expect(priceEstimateRange({ estimatedPriceBdt: 45.4 })).toEqual({ low: 45, high: 45, isRange: false });
+  it('gives the government range and says the list date is not known', () => {
+    const bn = offerPriceLine(bulletin(), 'chili', 'bn');
+    expect(bn).toContain('৳৮০–১০০/কেজি');
+    expect(bn).toContain('তালিকার তারিখ জানা নেই');
+    expect(offerPriceLine(bulletin({ bulletinDate: '2026-12-21' }), 'chili', 'en')).toContain('list dated 21 Dec');
   });
-  it('returns null for missing, zero or bad numbers', () => {
-    expect(priceEstimateRange({})).toBeNull();
-    expect(priceEstimateRange({ estimatedPriceBdt: 0 })).toBeNull();
-    expect(priceEstimateRange({ estimatedPriceBdt: 'x' })).toBeNull();
-    expect(priceEstimateRange({ estimatedPriceBdt: NaN })).toBeNull();
-  });
-});
-
-describe('formatting', () => {
-  it('formats in Bangla numerals', () => {
-    expect(formatEstimate({ low: 40, high: 60, isRange: true }, 'bn')).toBe('৳৪০–৬০');
-  });
-  it('labels the estimate', () => {
-    expect(estimateLine({ low: 40, high: 60, isRange: true }, 'en')).toBe('৳40–60/kg (AI estimate)');
-    expect(estimateLine({ low: 40, high: 40, isRange: false }, 'bn')).toContain('এআই-এর অনুমান');
-    expect(estimateLine(null, 'en')).toBe('Price: no estimate');
+  it('gives no figure without a fresh government price', () => {
+    for (const [b, k] of [[bulletin(), null], [null, 'chili'], [bulletin({ stale: true }), 'chili']] as const) {
+      expect(offerPriceLine(b, k, 'en')).toBe('to be agreed');
+    }
   });
 });

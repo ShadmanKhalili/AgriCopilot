@@ -42,9 +42,9 @@ export const bulletinLinkForCrop = (crop: string | null | undefined): CropBullet
 
 export type CropPriceState =
   /** The bulletin carries this crop. */
-  | { kind: 'official'; price: BulletinPrice; related: false; fetchedAt: string; stale: boolean }
+  | { kind: 'official'; price: BulletinPrice; related: false; fetchedAt: string; stale: boolean; bulletinDate: string | null }
   /** The bulletin carries a related product only (rice for paddy). */
-  | { kind: 'related'; price: BulletinPrice; related: true; fetchedAt: string; stale: boolean }
+  | { kind: 'related'; price: BulletinPrice; related: true; fetchedAt: string; stale: boolean; bulletinDate: string | null }
   /** The bulletin does not list this crop at all. */
   | { kind: 'not_listed' }
   /** No bulletin could be loaded. */
@@ -60,7 +60,7 @@ export const cropPriceFromBulletin = (
   if (!link) return { kind: 'not_listed' };
   const price = bulletin.prices.find((p) => p.id === link.bulletinId);
   if (!price) return { kind: 'not_listed' };
-  const base = { price, fetchedAt: bulletin.fetchedAt, stale: bulletin.stale };
+  const base = { price, fetchedAt: bulletin.fetchedAt, stale: bulletin.stale, bulletinDate: bulletin.bulletinDate ?? null };
   return link.related
     ? { kind: 'related', related: true, ...base }
     : { kind: 'official', related: false, ...base };
@@ -78,4 +78,20 @@ export const bulletinDateLabel = (iso: string, lang: 'bn' | 'en'): string => {
     month: 'short',
     timeZone: 'Asia/Dhaka',
   });
+};
+
+/**
+ * Which day the prices are for. The bulletin's own date when it prints one;
+ * otherwise it says the date is unknown and when the list was fetched. The
+ * fetch day alone is never shown as the price's day.
+ */
+export const bulletinWhenLabel = (
+  b: { fetchedAt: string; bulletinDate?: string | null },
+  lang: 'bn' | 'en'
+): string => {
+  const own = b.bulletinDate ? bulletinDateLabel(`${b.bulletinDate}T12:00:00+06:00`, lang) : '';
+  if (own) return lang === 'bn' ? `তালিকার তারিখ ${own}` : `list dated ${own}`;
+  const fetched = bulletinDateLabel(b.fetchedAt, lang);
+  if (lang === 'bn') return `তালিকার তারিখ জানা নেই${fetched ? ` · আনা হয়েছে ${fetched}` : ''}`;
+  return `list date not known${fetched ? ` · fetched ${fetched}` : ''}`;
 };

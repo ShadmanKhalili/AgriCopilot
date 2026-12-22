@@ -7,6 +7,7 @@ import { dhakaDateString } from '../../utils/farmTaskDates';
 import { cropDisplay } from '../../utils/farmRecordView';
 import {
   CONFIDENCE_LABELS,
+  DHAKA_PRICE_NOTE,
   SOURCE_LABELS,
   forecastHeadline,
   forecastInputs,
@@ -64,7 +65,8 @@ function useBulletinPrice(crop: string): MarketPriceInput | null {
       if (!link || link.related) return;
       const bulletin = await loadBulletin();
       const state = view.cropPriceFromBulletin(bulletin, crop);
-      if (!alive || state.kind !== 'official') return;
+      // An old copy is not a price to forecast with.
+      if (!alive || state.kind !== 'official' || state.stale) return;
       const perMon = view.perKgToPerMon(state.price.low);
       if (perMon > 0) setPrice({ perMon, source: 'bulletin' });
     })().catch(() => undefined);
@@ -139,6 +141,10 @@ export default function SeasonForecastPanel({ lang, season, expenses, sales, var
         <p className="text-base text-stone-700 dark:text-stone-300 leading-snug">
           {bn ? 'লাভের আন্দাজ করতে আরও তথ্য লাগবে।' : 'More information is needed to estimate the profit.'}
         </p>
+      )}
+
+      {head && !forecast.exact && forecast.pricePerMon?.source === 'bulletin' && (
+        <p className="mt-1 text-sm text-stone-700 dark:text-stone-300">{DHAKA_PRICE_NOTE[l]}</p>
       )}
 
       {warns.length > 0 && (

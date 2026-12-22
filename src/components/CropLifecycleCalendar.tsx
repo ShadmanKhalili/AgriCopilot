@@ -7,6 +7,7 @@ import { toBn } from '../utils/banglaNum';
 import { CROP_SCHEDULES } from '../data/cropCalendars';
 import { hasCalendar, planTimeline, type CropPlan } from '../utils/cropCalendar';
 import { toggleStageDone } from '../utils/cropPlan';
+import { dhakaDateString } from '../utils/farmTaskDates';
 import { useCropPlan } from '../hooks/useCropPlan';
 
 interface Props {
@@ -16,14 +17,6 @@ interface Props {
 }
 
 const CROP_KEYS = Object.keys(CROP_SCHEDULES);
-
-/** Today as 'YYYY-MM-DD' in the farmer's local calendar. */
-function localToday(): string {
-  const d = new Date();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${mm}-${dd}`;
-}
 
 function formatDue(dueDate: string, lang: Language): string {
   const d = new Date(`${dueDate}T00:00:00Z`);
@@ -44,7 +37,7 @@ export default function CropLifecycleCalendar({
   const num = (n: number | string) => (bn ? toBn(n) : String(n));
   const [savedPlan, setSavedPlan] = useCropPlan();
 
-  const today = localToday();
+  const today = dhakaDateString();
 
   // The farmer's saved plan wins. Without one, start from the prop (as before) and today's date.
   const plan: CropPlan = useMemo(
