@@ -309,6 +309,17 @@ describe('netlify/functions surface', () => {
     expect(server).toMatch(/app\.post\("\/api\/briefing", briefingLimiter,/);
   });
 
+  it('gives the dev server no route code of its own: every /api route runs a Netlify handler', () => {
+    const server = readFileSync(path.join(REPO_ROOT, 'server.ts'), 'utf8');
+    const routes = server.split('\n').filter((line) => /app\.(get|post|all)\("\/api\//.test(line) && !line.includes('"/api/health"'));
+    expect(routes.length).toBeGreaterThan(15);
+    for (const line of routes) expect(line).toMatch(/=> call(Fetch|Event)Handler\(\w+, req, res\)\);$/);
+    // One route per function, except the scheduled ones.
+    const imported = [...server.matchAll(/from "\.\/netlify\/functions\/([a-z0-9-]+)\.ts"/g)].map((m) => m[1]).sort();
+    const scheduled = ['briefing-daily', 'price-snapshot', 'push-daily'];
+    expect(imported).toEqual(topLevelFiles.map((f) => f.replace(/\.[^.]+$/, '')).filter((f) => !scheduled.includes(f)).sort());
+  });
+
   it.each(subDirs)('subdirectory %s is not treated as a function', (dir) => {
     const inner = readdirSync(path.join(FUNCTIONS_DIR, dir));
     const offending = inner.filter((f) => {
