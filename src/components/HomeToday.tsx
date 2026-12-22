@@ -1,11 +1,10 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
-import { BellRing, Grid, Loader2, MapPin, MessageCircle } from 'lucide-react';
+import { Grid, Loader2, MapPin, MessageCircle } from 'lucide-react';
 import type { Language } from '../utils/translations';
 import type { Tab } from '../nav/tabs';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { useTodayWeather } from '../hooks/useTodayWeather';
 import { signalsSpeech, todaySignals } from '../utils/todaySignals';
-import toBn from '../utils/banglaNum';
 import Card from './ui/Card';
 const HomeCalendarTasks = lazy(() => import('./HomeCalendarTasks'));
 import { AskBar } from './assistant/AskBar';
@@ -15,7 +14,7 @@ import TodayLightsRow from './home/TodayLightsRow';
 import ToolGrid, { type CropDoctorMode } from './home/ToolGrid';
 import { todayForRequest } from './assistant/assistantView';
 import { useAuth } from './AuthProvider';
-import { dhakaDateString, isTaskDue, restoreTask } from '../utils/farmTaskDates';
+import { dhakaDateString, restoreTask } from '../utils/farmTaskDates';
 import toast from 'react-hot-toast';
 import type { FarmTask } from '../services/farmTasks';
 import type { ExpertRequestSeed } from '../utils/expertTypes';
@@ -49,14 +48,14 @@ interface Props {
 
 /**
  * The simple Home screen, top to bottom: the daily briefing, the Ask bar (mic,
- * camera, live video), today's spray / irrigate / fertilise lights, my season,
- * my tasks, then eight big doors into the tools a farmer uses most.
+ * camera, live video), today's spray / irrigate / fertilise lights, today's
+ * work (one list: crop calendar and reminders), prices, my season, then big
+ * doors into the tools a farmer uses most.
  */
 export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetArea, locationName, unreadExpertCount, onAsk, onOpenCropDoctor, onRequestExpert }: Props) {
   const { location } = useAppSettings();
   const { state, retry } = useTodayWeather(location);
   const bn = lang === 'bn';
-  const num = (value: number) => (bn ? toBn(Math.round(value)) : String(Math.round(value)));
 
   const signals = state.status === 'ready' ? todaySignals(state.weather) : [];
 
@@ -95,17 +94,12 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
   const today = dhakaDateString();
 
   // A follow-up that is due asks "how is the crop now?" (at most two cards);
-  // reminders, later follow-ups and any extra ones stay in the plain list.
+  // reminders, later follow-ups and any extra ones go in the one task list.
   const checks = uid ? dueFollowUps(tasks, today).slice(0, 2) : [];
   const listed = tasks.filter((task) => !checks.includes(task));
   const removeTask = useCallback((taskId: string) => setTasks((list) => list.filter((task) => task.id !== taskId)), []);
   const restoreOne = useCallback((task: FarmTask) => setTasks((list) => restoreTask(list, task, dhakaDateString())), []);
   const addTask = useCallback((task: FarmTask) => setTasks((list) => restoreTask(list, task, dhakaDateString())), []);
-  const dayLabel = (task: FarmTask): string => {
-    if (isTaskDue(task, today)) return bn ? 'আজ করুন' : 'Do today';
-    const days = Math.round((Date.parse(task.dueDate) - Date.parse(today)) / 86400000);
-    return bn ? `${num(days)} দিন পর` : `In ${days} day${days === 1 ? '' : 's'}`;
-  };
 
   // The same reading the assistant is given, so the briefing and Home never disagree.
   const todayReading = useMemo(
@@ -190,6 +184,10 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
       </Card>
 
       <Suspense fallback={null}>
+        <HomeCalendarTasks lang={lang} onNavigate={onNavigate} signals={signals} reminders={listed} onReminderDone={finishTask} />
+      </Suspense>
+
+      <Suspense fallback={null}>
         <PriceStrip lang={lang} onNavigate={onNavigate} />
       </Suspense>
 
@@ -218,53 +216,7 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
 
       <AreaWarningStrip lang={lang} onNavigate={onNavigate} />
 
-      {listed.length > 0 && (
-        <Card>
-          <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900 dark:text-white">
-            <BellRing className="w-6 h-6 text-amber-600" aria-hidden="true" />
-            <span>{bn ? 'আমার কাজ' : 'My tasks'}</span>
-          </h2>
-          <ul className="mt-3 space-y-2">
-            {listed.slice(0, 3).map((task) => {
-              const due = isTaskDue(task, today);
-              return (
-                <li
-                  key={task.id}
-                  className={`rounded-2xl border p-3 ${due ? 'border-amber-300 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-800' : 'border-stone-200 dark:border-emerald-900/60'}`}
-                >
-                  <p className="text-sm font-bold text-amber-800 dark:text-amber-300">{dayLabel(task)}</p>
-                  <p className="text-base font-bold text-stone-900 dark:text-white leading-snug">{task.title}</p>
-                  <div className={`mt-2 grid gap-2 ${task.kind === 'reminder' ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                    {/* "Check crop" only fits a crop follow-up; a reminder the farmer set shows its own title and just Done. */}
-                    {task.kind !== 'reminder' && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('agri-copilot')}
-                        className="min-h-[48px] rounded-xl bg-emerald-700 text-white text-base font-bold active:scale-[0.98] transition-transform"
-                      >
-                        {bn ? 'ফসল দেখান' : 'Check crop'}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => finishTask(task.id)}
-                      className="min-h-[48px] rounded-xl border-2 border-stone-300 dark:border-emerald-900/60 text-stone-800 dark:text-stone-100 text-base font-bold active:scale-[0.98] transition-transform"
-                    >
-                      {bn ? 'হয়ে গেছে' : 'Done'}
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-      )}
-
-      <Suspense fallback={null}>
-        <HomeCalendarTasks lang={lang} onNavigate={onNavigate} signals={signals} />
-      </Suspense>
-
-      <ToolGrid lang={lang} onNavigate={onNavigate} unreadExpertCount={unreadExpertCount} onOpenCropDoctor={onOpenCropDoctor} />
+      <ToolGrid lang={lang} onNavigate={onNavigate} unreadExpertCount={unreadExpertCount} />
 
       <button
         type="button"

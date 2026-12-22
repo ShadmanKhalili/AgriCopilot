@@ -38,8 +38,8 @@ const TrendArrow = ({ item, lang }: { item: PriceStripItem; lang: 'bn' | 'en' })
  * bulletin (DAM): the farmer's main crop first when the bulletin lists it,
  * then rice, onion and potato when listed. Dated with the bulletin's own date,
  * or "সর্বশেষ সরকারি দর" when the bulletin prints none. An arrow appears only
- * when the stored history has enough days. Hides itself while loading and on
- * any failure; tapping opens the market screen.
+ * when the stored history has enough days. If the prices cannot be loaded it
+ * says so with a retry; tapping the strip opens the market screen.
  */
 export default function PriceStrip({ lang, onNavigate }: Props) {
   const bn = lang === 'bn';
@@ -47,15 +47,22 @@ export default function PriceStrip({ lang, onNavigate }: Props) {
   const { user } = useAuth();
   const uid = user?.uid ?? null;
   const [bulletin, setBulletin] = useState<OfficialBulletin | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
   const [history, setHistory] = useState<PriceHistoryDoc[] | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
+    setStatus('loading');
     fetchOfficialBulletin(controller.signal)
-      .then((b) => { if (!controller.signal.aborted) setBulletin(b); })
-      .catch(() => {});
+      .then((b) => { 
+        if (controller.signal.aborted) return;
+        setBulletin(b);
+        setStatus(b ? 'ready' : 'error');
+      })
+      .catch(() => { if (!controller.signal.aborted) setStatus('error'); });
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,7 +76,31 @@ export default function PriceStrip({ lang, onNavigate }: Props) {
     () => buildPriceStrip({ bulletin, mainCrop, history, today: dhakaDateString() }),
     [bulletin, mainCrop, history]
   );
-  if (!view) return null;
+  if (!view) {
+    if (status === 'loading') return null;
+    // One honest line rather than a strip that silently is not there.
+    const failed = status === 'error';
+    return (
+      <section
+        aria-label={bn ? 'সরকারি বাজারদর' : 'Government market prices'}
+        className="flex items-center gap-3 rounded-3xl border border-stone-200 dark:border-emerald-900/50 bg-white dark:bg-[#0c1c13] p-3 shadow-sm"
+      >
+        <Landmark className="w-5 h-5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+        <p className="flex-1 min-w-0 text-base text-stone-700 dark:text-stone-300 leading-snug" role="status">
+          {failed
+            ? bn ? 'সরকারি বাজারদর এখন আনা যায়নি।' : 'Could not load government prices right now.'
+            : bn ? 'আজকের সরকারি তালিকায় আপনার ফসলের দর নেই।' : 'The government list has no price for your crops today.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => (failed ? setAttempt((n) => n + 1) : onNavigate('market-connect'))}
+          className="shrink-0 min-h-[48px] px-4 rounded-2xl border-2 border-emerald-700 text-emerald-800 dark:text-emerald-300 text-base font-bold active:scale-[0.98] transition-transform"
+        >
+          {failed ? (bn ? 'আবার চেষ্টা' : 'Retry') : bn ? 'বাজার দর' : 'Prices'}
+        </button>
+      </section>
+    );
+  }
 
   const l = bn ? 'bn' : 'en';
   const source = priceStripSourceLine(view.bulletinDate, l);

@@ -983,7 +983,7 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
 
   return (
     <div className="w-full mt-6 mb-4 space-y-3" role="region" aria-label={lang === 'bn' ? 'এআই ভয়েস কল' : 'AI voice call'}>
-      <p className="text-sm text-gray-300 text-center font-medium">
+      <p className="text-sm text-stone-600 dark:text-gray-300 text-center font-medium">
         {lang === 'bn'
           ? 'এটি এআই, মানুষ নয়। মানুষের পরামর্শের জন্য \'বিশেষজ্ঞ\' সেবায় যান।'
           : 'This is an AI, not a person. For a human, use the Expert service.'}

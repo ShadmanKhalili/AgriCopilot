@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, ChevronRight, Leaf, RefreshCw, Sprout, Wallet } from 'lucide-react';
+import { ChevronRight, Leaf, RefreshCw, Sprout, Wallet } from 'lucide-react';
 import type { Language } from '../../utils/translations';
 import type { Tab } from '../../nav/tabs';
 import { useActiveSeason } from '../../hooks/useActiveSeason';
 import { dhakaDateString } from '../../utils/farmTaskDates';
 import Card from '../ui/Card';
-import { buildMySeasonView } from './mySeasonView';
+import ListenButton from '../ui/ListenButton';
+import { buildMySeasonView, mySeasonSpeech } from './mySeasonView';
 import { seasonTotals, type Sale, type SeasonTotals } from '../../../netlify/functions/_shared/farm-record-model';
 import type { Expense } from '../../utils/seasonMath';
 import SeasonForecastPanel from '../farmRecord/SeasonForecastPanel';
@@ -23,15 +24,15 @@ type Money = { seasonId: string; totals: SeasonTotals; expenses: Expense[]; sale
 
 /**
  * "My season" on Home: the crop being grown, which day it is, how far through
- * its calendar it is, the stage due this week (with a "হয়ে গেছে" tick that is
- * saved on the season), the money so far and the estimated profit for the
+ * its calendar it is, the next step when nothing is due this week (due work is
+ * in the one task list), the money so far and the estimated profit for the
  * season (Phase 14, with costs running over typical). Loads on demand (the database
  * library stays out of the first load). With no season it invites the farmer
  * to start one in the profit screen, or to see what to plant.
  */
 export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
   const bn = lang === 'bn';
-  const { state, attempt, reload, setStageDone } = useActiveSeason(uid, lang);
+  const { state, attempt, reload } = useActiveSeason(uid, lang);
   const season = state.status === 'ready' ? state.season : null;
   const seasonId = season?.id ?? null;
   const [money, setMoney] = useState<Money>(null);
@@ -157,10 +158,13 @@ export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
 
   return (
     <Card>
-      <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900 dark:text-white">
+      <div className="flex items-center justify-between gap-3">
+      <h2 className="flex items-center gap-2 min-w-0 text-lg font-bold text-stone-900 dark:text-white">
         <span className="text-2xl leading-none" aria-hidden="true">{view.emoji}</span>
         <span className="min-w-0 truncate">{bn ? `আমার মৌসুম: ${view.crop}` : `My season: ${view.crop}`}</span>
       </h2>
+      <ListenButton text={mySeasonSpeech(view, lang)} lang={lang} variant="icon" className="shrink-0" />
+      </div>
 
       {view.dayLabel && (
         <p className="mt-1 text-base font-bold text-emerald-800 dark:text-emerald-300">{view.dayLabel}</p>
@@ -188,31 +192,13 @@ export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
         </div>
       )}
 
-      {view.due ? (
-        <div className="mt-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 p-3">
-          <p className="text-sm font-bold text-amber-800 dark:text-amber-300">
-            {bn ? 'এই সপ্তাহের কাজ · ' : 'This week · '}
-            {view.due.when}
-          </p>
-          <p className="text-base font-bold text-stone-900 dark:text-white leading-snug">{view.due.title}</p>
-          <p className="text-sm text-stone-700 dark:text-stone-300 leading-snug">{view.due.detail}</p>
-          <button
-            type="button"
-            onClick={() => setStageDone(view.due!.index, true)}
-            className="mt-2 flex items-center justify-center gap-2 w-full min-h-[48px] rounded-xl bg-emerald-700 text-white text-base font-bold active:scale-[0.98] transition-transform"
-          >
-            <Check className="w-5 h-5" aria-hidden="true" />
-            <span>{bn ? 'হয়ে গেছে' : 'Done'}</span>
-          </button>
-        </div>
-      ) : (
-        view.nextStep && (
-          <p className="mt-2 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-3 py-2 text-base text-stone-900 dark:text-white leading-snug">
-            <span className="font-bold">{bn ? 'পরের কাজ: ' : 'Next: '}</span>
-            {view.nextStep.title}
-            <span className="text-stone-700 dark:text-stone-300"> · {view.nextStep.when}</span>
-          </p>
-        )
+      {/* Work due this week is in Home's one task list ("আজকের কাজ"), not here. */}
+      {!view.due && view.nextStep && (
+        <p className="mt-2 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-3 py-2 text-base text-stone-900 dark:text-white leading-snug">
+          <span className="font-bold">{bn ? 'পরের কাজ: ' : 'Next: '}</span>
+          {view.nextStep.title}
+          <span className="text-stone-700 dark:text-stone-300"> · {view.nextStep.when}</span>
+        </p>
       )}
 
       <dl className="mt-3 grid grid-cols-2 gap-2">

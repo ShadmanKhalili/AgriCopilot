@@ -240,8 +240,26 @@ export default function BriefingCard({ lang, uid, todayReading, fallbackText }: 
   }
 
   if (state.status === 'error' || !briefing) {
-    // Nothing scary: Home's own line, or nothing at all.
-    return fallbackText ? <FallbackCard lang={lang} text={fallbackText} /> : null;
+    // Home's own line, or one honest line with a retry; never a silent gap.
+    if (fallbackText) return <FallbackCard lang={lang} text={fallbackText} />;
+    return (
+      <Card aria-label={TITLE[lang]}>
+        {title}
+        <p className="mt-2 text-base text-stone-700 dark:text-stone-300" role="status">
+          {bn ? 'আজকের সারাংশ এখন আনা যায়নি।' : "Could not load today's briefing right now."}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setState({ status: 'loading', uid });
+            load();
+          }}
+          className="mt-3 w-full min-h-[48px] rounded-2xl border-2 border-emerald-700 text-emerald-800 dark:text-emerald-300 text-base font-bold active:scale-[0.98] transition-transform"
+        >
+          {bn ? 'আবার চেষ্টা করুন' : 'Try again'}
+        </button>
+      </Card>
+    );
   }
 
   const label = briefingLabel(briefing, from, briefing.lang, today);

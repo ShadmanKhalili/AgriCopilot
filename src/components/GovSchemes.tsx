@@ -15,6 +15,7 @@ import { topicLabel } from './schemes/topicLabels';
 import toast from 'react-hot-toast';
 import { useUiMode } from '../context/useUiMode';
 import ListenButton from './ui/ListenButton';
+import MicButton from './ui/MicButton';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { mainCropLabel } from '../data/mainCrops';
 import {
@@ -475,10 +476,10 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
               initial={{ scale: 0.9, y: 20 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.9, y: 20 }}
-              className="bg-white w-full max-w-2xl h-[80vh] rounded-[3rem] shadow-2xl flex flex-col overflow-hidden border border-white/20"
+              className="easy-read bg-white w-full max-w-2xl h-[80vh] rounded-3xl sm:rounded-[3rem] shadow-2xl flex flex-col overflow-hidden border border-white/20"
             >
               {/* Header */}
-              <div className="p-6 sm:p-8 bg-blue-600 text-white flex items-center justify-between">
+              <div className="p-4 sm:p-8 bg-blue-600 text-white flex items-center justify-between">
                 <div className="flex items-center gap-4">
                   <div className="bg-white/20 p-3 rounded-2xl">
                     <Bot className="w-6 h-6 text-white" />
@@ -542,21 +543,26 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
               </div>
 
               {/* Input */}
-              <form onSubmit={handleSendMessage} className="p-6 sm:p-8 bg-gray-50 border-t border-gray-100">
-                <div className="relative group">
+              <form onSubmit={handleSendMessage} className="p-4 sm:p-8 bg-gray-50 border-t border-gray-100 flex items-center gap-2">
+                <MicButton
+                  lang={lang}
+                  onResult={(said) => setChatInput((now) => (now.trim() ? `${now.trim()} ${said}` : said))}
+                  className="shrink-0"
+                />
+                <div className="relative group flex-1 min-w-0">
                   <input
                     type="text"
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
                     placeholder={lang === 'bn' ? 'কিভাবে আবেদন করব?' : 'How do I apply? Ask anything...'}
-                    className="w-full bg-white border border-gray-200 p-5 pr-20 rounded-[2rem] text-base font-medium focus:ring-4 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all shadow-inner"
+                    className="w-full bg-white border border-gray-200 text-gray-900 p-5 pr-20 rounded-[2rem] text-base font-medium focus:ring-4 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all shadow-inner"
                     disabled={isChatLoading}
                   />
                   <button
                     type="submit"
                     disabled={!chatInput.trim() || isChatLoading}
                     aria-label={lang === 'bn' ? 'পাঠান' : 'Send'}
-                    className="absolute right-2 top-2 bottom-2 min-w-[48px] aspect-square bg-blue-600 text-white rounded-2xl flex items-center justify-center hover:bg-blue-700 disabled:opacity-50 disabled:hover:bg-blue-600 transition-colors cursor-pointer"
+                    className="absolute right-2 inset-y-0 my-auto w-12 h-12 bg-blue-600 text-white rounded-2xl flex items-center justify-center hover:bg-blue-700 disabled:opacity-50 disabled:hover:bg-blue-600 transition-colors cursor-pointer"
                   >
                     <Send className="w-5 h-5" />
                   </button>

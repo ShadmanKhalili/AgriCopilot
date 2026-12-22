@@ -5,6 +5,7 @@ import { CROP_BENCHMARKS } from '../../data/cropBenchmarks';
 import { planResult, type SeasonPlan } from '../../utils/seasonMath';
 import { formatNumber, formatTaka, landLabel } from '../../utils/profitPlan';
 import Card from '../ui/Card';
+import { useUiMode } from '../../context/useUiMode';
 import ExpenseNotes from './ExpenseNotes';
 
 interface Props {
@@ -25,6 +26,7 @@ interface Props {
 
 /** The farmer's saved plans, each with its own cost notes. */
 export default function SavedPlans({ lang, uid, plans, loaded, truncated = false, openPlan, onToggle, onEdit, onDelete }: Props) {
+  const simple = useUiMode() === 'simple';
   const bn = lang === 'bn';
   const taka = (v: number) => formatTaka(v, lang);
 
@@ -65,7 +67,7 @@ export default function SavedPlans({ lang, uid, plans, loaded, truncated = false
       ) : plans.length === 0 ? (
         <p className="text-base text-stone-600 dark:text-stone-400 leading-relaxed">
           {bn
-            ? "এখনো কোনো হিসাব রাখা হয়নি। উপরে হিসাব করে 'হিসাব রাখুন' চাপুন। তারপর মৌসুমজুড়ে খরচ লিখে রাখতে পারবেন।"
+            ? `এখনো কোনো হিসাব রাখা হয়নি। উপরে হিসাব করে '${simple ? 'মৌসুম শুরু করুন' : 'হিসাব রাখুন'}' চাপুন। তারপর মৌসুমজুড়ে খরচ লিখে রাখতে পারবেন।`
             : "No plans saved yet. Work one out above and press 'Save this plan'. You can then note your costs through the season."}
         </p>
       ) : (

@@ -11,6 +11,7 @@ import { notConfirmedNote, shortDay, warningSentence, warningSpeech } from '../u
 import { AREA_MIN_FARMERS, AREA_WINDOW_DAYS } from '../../netlify/functions/_shared/area-model';
 import toBn from '../utils/banglaNum';
 import ListenButton from './ui/ListenButton';
+import { useUiMode } from '../context/useUiMode';
 
 interface Props {
   lang: Language;
@@ -113,6 +114,8 @@ export default function CommunityRadar({ lang, onSetArea }: Props) {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const t = translations[lang];
+  const simple = useUiMode() === 'simple';
+  const num = (n: number) => (lang === 'bn' ? toBn(n) : String(n));
   const { user } = useAuth();
 
   useEffect(() => {
@@ -175,7 +178,7 @@ export default function CommunityRadar({ lang, onSetArea }: Props) {
     <motion.div 
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="space-y-4 md:space-y-6 w-full"
+      className={`space-y-4 md:space-y-6 w-full ${simple ? 'easy-read' : ''}`}
     >
       <div className="bg-white rounded-[24px] md:rounded-[32px] p-4 md:p-6 shadow-xl shadow-red-900/5 border border-red-100 mb-4 md:mb-6">
         <div className="flex items-center space-x-3 md:space-x-4">
@@ -253,7 +256,7 @@ export default function CommunityRadar({ lang, onSetArea }: Props) {
                   </div>
                   <div className="bg-red-50 text-red-700 px-2.5 py-1 rounded-full text-[11px] font-bold border border-red-100 shrink-0 whitespace-nowrap">
                     {typeof alert.severity === 'number' 
-                      ? `${alert.severity}% Severe` 
+                      ? (lang === 'bn' ? `তীব্রতা ${toBn(alert.severity)}%` : `${alert.severity}% Severe`)
                       : lang === 'bn' 
                         ? (alert.severity === 'High' ? 'উচ্চ ঝুঁকি' : 'মাঝারি ঝুঁকি')
                         : `${alert.severity} Severity`
@@ -276,10 +279,10 @@ export default function CommunityRadar({ lang, onSetArea }: Props) {
                   <span>
                     {(() => {
                       const diffInfo = Math.floor((new Date().getTime() - new Date(alert.createdAt).getTime()) / 60000);
-                      if (diffInfo < 60) return `${diffInfo} ${lang === 'bn' ? 'মিনিট আগে' : 'min ago'}`;
+                      if (diffInfo < 60) return `${num(Math.max(0, diffInfo))} ${lang === 'bn' ? 'মিনিট আগে' : 'min ago'}`;
                       const diffHours = Math.floor(diffInfo / 60);
-                      if (diffHours < 24) return `${diffHours} ${lang === 'bn' ? 'ঘন্টা আগে' : 'hr ago'}`;
-                      return new Date(alert.createdAt).toLocaleDateString();
+                      if (diffHours < 24) return `${num(diffHours)} ${lang === 'bn' ? 'ঘণ্টা আগে' : 'hr ago'}`;
+                      return new Date(alert.createdAt).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
                     })()}
                   </span>
                 </div>
