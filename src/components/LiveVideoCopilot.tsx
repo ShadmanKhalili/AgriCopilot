@@ -1227,6 +1227,12 @@ export default function LiveVideoCopilot({
           } catch (mediaErr) {
             console.error("Audio pipeline error:", mediaErr);
             stopAllMedia();
+            toast.error(
+              lang === 'bn'
+                ? 'মাইক্রোফোন চালু করা যায়নি, তাই লাইভ বন্ধ হয়েছে। আবার চেষ্টা করুন।'
+                : 'The microphone could not be started, so the live session ended. Please try again.',
+              { id: 'live-start-failed' }
+            );
           }
         },
 
@@ -1878,6 +1884,10 @@ Return a JSON object with this exact structure:
           dossierSummary = await saveLiveSessionDossier(currentTurns, currentDuration, toolActions);
         } catch (dossierError) {
           console.warn('Could not save the live session dossier:', dossierError);
+          toast.error(
+            lang === 'bn' ? 'লাইভের সারসংক্ষেপ সংরক্ষণ করা যায়নি।' : 'The live session summary could not be saved.',
+            { id: 'live-summary-failed' }
+          );
         }
       }
       // Phase 12: one short summary line in the Krishi Sathi conversation per

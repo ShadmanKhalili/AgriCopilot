@@ -187,6 +187,11 @@ export default function ExpertRequestWizard({
 
   const selectedDistrict = geoData.find((d) => d.name === districtName);
 
+  const voiceFailed = () => {
+    setIsListening(false);
+    toast.error(bn ? 'কথা শোনা যায়নি। আবার বলুন, অথবা লিখে দিন।' : 'Could not hear you. Try again, or type it.', { id: 'voice-failed' });
+  };
+
   const startVoiceInput = () => {
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SR) {
@@ -203,12 +208,13 @@ export default function ExpertRequestWizard({
         if (transcript) setSymptoms((prev) => (prev ? `${prev} ${transcript}` : transcript));
       };
       rec.onend = () => setIsListening(false);
-      rec.onerror = () => setIsListening(false);
+      // 'aborted' is the farmer's own tap on stop.
+      rec.onerror = (event: any) => (event?.error === 'aborted' ? setIsListening(false) : voiceFailed());
       recognitionRef.current = rec;
       setIsListening(true);
       rec.start();
     } catch (e) {
-      setIsListening(false);
+      voiceFailed();
     }
   };
 

@@ -19,7 +19,7 @@ export default defineConfig(({mode}) => {
           id: '/',
           name: "Agri-Copilot Bangladesh",
           short_name: 'AgriCopilot',
-          description: "AI-Powered Climate Intelligence & Crop Diagnostics for Cox's Bazar and Bangladesh Agriculture",
+          description: "Crop doctor, weather and market prices for farmers across Bangladesh",
           theme_color: '#064e3b',
           background_color: '#064e3b',
           display: 'standalone',

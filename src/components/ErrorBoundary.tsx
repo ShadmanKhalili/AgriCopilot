@@ -1,3 +1,4 @@
+import { isChunkLoadError } from '../utils/appUpdate';
 import * as React from 'react';
 import { AlertTriangle, RefreshCcw, Home } from 'lucide-react';
 import type { Language } from '../utils/translations';
@@ -32,12 +33,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    const errorMsg = String(error?.message || error || '');
-    const isChunkLoadError = error?.name === 'TypeError' && 
-      (errorMsg.includes('Failed to fetch dynamically imported module') ||
-       errorMsg.includes('dynamically imported'));
-
-    if (isChunkLoadError && typeof window !== 'undefined') {
+    if (isChunkLoadError(error) && typeof window !== 'undefined') {
       const storageKey = 'app_chunk_auto_reload';
       const lastReload = Number(sessionStorage.getItem(storageKey) || 0);
       const now = Date.now();

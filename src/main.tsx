@@ -7,6 +7,8 @@ import { AuthProvider } from './components/AuthProvider';
 import { Toaster } from 'react-hot-toast';
 import { AppSettingsProvider } from './context/AppSettingsContext';
 import { MotionConfig } from 'motion/react';
+import UpdatePrompt from './components/UpdatePrompt';
+import { loadAdsWhenIdle } from './utils/ads';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -18,8 +20,11 @@ createRoot(document.getElementById('root')!).render(
             <App />
           </MotionConfig>
           <Toaster position="top-center" />
+          <UpdatePrompt />
         </AuthProvider>
       </AppSettingsProvider>
     </ErrorBoundary>
   </StrictMode>,
 );
+
+loadAdsWhenIdle();

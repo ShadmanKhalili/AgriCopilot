@@ -497,7 +497,15 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
           } catch (err) {
             console.error("Microphone access denied:", err);
             // Only end THIS call: a newer one may be running by now.
-            if (sessionIdRef.current === currentSessionId) endCall();
+            if (sessionIdRef.current === currentSessionId) {
+              endCall();
+              toast.error(
+                lang === 'bn'
+                  ? 'মাইক্রোফোন চালু করা যায়নি। ফোনের সেটিংসে মাইক্রোফোনের অনুমতি দিয়ে আবার কল করুন।'
+                  : 'The microphone could not be started. Allow it in your phone settings and call again.',
+                { id: 'call-failed' }
+              );
+            }
           }
         },
         onmessage: (message: LiveServerMessage) => {
@@ -784,6 +792,12 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
         return;
       }
       endCall();
+      toast.error(
+        lang === 'bn'
+          ? 'কল চালু করা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।'
+          : 'The call could not be started. Check your internet connection and try again.',
+        { id: 'call-failed' }
+      );
     }
   };
 
