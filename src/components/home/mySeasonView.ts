@@ -215,3 +215,17 @@ export function buildMySeasonView(input: {
     sales: totals.soldMon > 0 || totals.revenue > 0 ? formatTaka(totals.revenue, lang) : null,
   };
 }
+
+/** What the Listen button says for the card. */
+export function mySeasonSpeech(view: MySeasonView, lang: Lang): string {
+  const bn = lang === 'bn';
+  const stop = bn ? '।' : '.';
+  return [
+    bn ? `আমার মৌসুম: ${view.crop}` : `My season: ${view.crop}`,
+    view.dayLabel ?? '',
+    view.progress?.caption ?? '',
+    view.nextStep ? `${bn ? 'পরের কাজ' : 'Next'}: ${view.nextStep.title}, ${view.nextStep.when}` : '',
+    view.costs ? `${bn ? 'খরচ এ পর্যন্ত' : 'Costs so far'} ${view.costs}` : bn ? 'এখনো কোনো খরচ লেখা হয়নি' : 'No costs noted yet',
+    view.sales ? `${bn ? 'বিক্রি এ পর্যন্ত' : 'Sales so far'} ${view.sales}` : '',
+  ].filter(Boolean).map((part) => `${part}${stop}`).join(' ');
+}

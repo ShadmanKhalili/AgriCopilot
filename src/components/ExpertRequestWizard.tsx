@@ -45,6 +45,9 @@ import {
 import { geoData } from '../utils/geoData';
 import toBn from '../utils/banglaNum';
 import { audioFeedback } from '../utils/audioFeedback';
+import ListenButton from './ui/ListenButton';
+import { useAppSettings } from '../context/AppSettingsContext';
+import { WIZARD_QUESTIONS, wizardSteps, type WizardStep } from './expert/wizardSteps';
 import PhotoPicker, { type PickedPhoto } from './expert/PhotoPicker';
 import { uploadConsultationPhotos } from '../services/expertPhotos';
 import { photoSrc } from '../utils/imageCompress';
@@ -85,7 +88,8 @@ export default function ExpertRequestWizard({
   const bn = lang === 'bn';
   const { user, userProfile, userRole } = useAuth();
 
-  const [step, setStep] = useState(0);
+  const { place } = useAppSettings();
+  const [step, setStep] = useState<WizardStep>('topic');
   const [category, setCategory] = useState(seed?.category || 'crop_disease');
   const [crop, setCrop] = useState(seed?.crop || '');
   const [symptoms, setSymptoms] = useState(seed?.diagnosisSummary || '');
@@ -105,6 +109,7 @@ export default function ExpertRequestWizard({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<any>(null);
+  const lastNextRef = useRef(0);
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   // Set once the request exists but some photos were not saved.
   const [createdId, setCreatedId] = useState<string | null>(null);
@@ -113,18 +118,24 @@ export default function ExpertRequestWizard({
 
   useEffect(() => {
     if (!isOpen) return;
-    setStep(0);
+    setStep('topic');
     setCategory(seed?.category || 'crop_disease');
     setCrop(seed?.crop || '');
     setSymptoms(seed?.diagnosisSummary || '');
     setSelectedExpertUid(preselectedExpertUid || null);
     setGpsCoords(null);
+    // The area the farmer already chose in the app; they see it and can change it.
+    if (place?.district && !districtName) {
+      setDistrictName(place.district);
+      setUpazilaName(place.upazila || '');
+    }
     setPhotos([]);
     setCreatedId(null);
     setFailedSlots([]);
     const base = {} as Record<ConsentKey, boolean>;
     CONSENT_ITEMS.forEach((item) => (base[item.id] = item.defaultOn));
     setConsent(base);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, seed, preselectedExpertUid]);
 
   useEffect(() => {
@@ -132,8 +143,11 @@ export default function ExpertRequestWizard({
     fetchFarmerProfile(user.uid)
       .then((p) => {
         setProfile(p);
-        if (p?.locationDistrict) setDistrictName(p.locationDistrict);
-        if (p?.locationUpazila) setUpazilaName(p.locationUpazila);
+        if (p?.locationDistrict) {
+          // Both together, so one district never carries another's upazila.
+          setDistrictName(p.locationDistrict);
+          setUpazilaName(p.locationUpazila || '');
+        }
         if (!crop && p?.primaryCrop) setCrop(p.primaryCrop);
       })
       .catch((e) => console.warn('Farmer profile not available for consent snapshot:', e?.code || e));
@@ -245,7 +259,7 @@ export default function ExpertRequestWizard({
     if (!user?.uid || !selectedExpert) return;
     if (!symptoms.trim()) {
       toast.error(bn ? 'সমস্যাটি একটু লিখুন বা বলুন।' : 'Please describe the problem.');
-      setStep(0);
+      setStep('problem');
       return;
     }
     if (consent.phone && phoneNumber.replace(/\D/g, '').length < 10) {
@@ -254,7 +268,7 @@ export default function ExpertRequestWizard({
           ? 'কলব্যাকের জন্য সঠিক মোবাইল নম্বর দিন, অথবা নম্বর শেয়ার করা বন্ধ করুন।'
           : 'Enter a valid mobile number, or turn off phone sharing.'
       );
-      setStep(2);
+      setStep('consent');
       return;
     }
     setIsSubmitting(true);
@@ -344,12 +358,18 @@ export default function ExpertRequestWizard({
 
   if (!isOpen) return null;
 
-  const steps = [
-    bn ? 'সমস্যা' : 'Problem',
-    bn ? 'জরুরি মাত্রা' : 'Urgency',
-    bn ? 'সম্মতি' : 'Consent',
-    bn ? 'বিশেষজ্ঞ' : 'Expert',
-  ];
+  const steps = wizardSteps(!profile?.locationDistrict, step);
+  const stepIndex = steps.indexOf(step);
+  const isLast = stepIndex === steps.length - 1;
+
+  /** The one question on this screen, with a button that reads it aloud. */
+  const question = (extra = '') => (
+    <div className="flex items-center justify-between gap-3">
+      <p className="text-lg font-black leading-snug text-slate-900 dark:text-emerald-100">{WIZARD_QUESTIONS[step][lang]}</p>
+      <ListenButton key={step} text={`${WIZARD_QUESTIONS[step][lang]} ${extra}`} lang={lang} variant="icon" className="shrink-0" />
+    </div>
+  );
+  const slide = { initial: { opacity: 0, x: 12 }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: -12 }, transition: { duration: 0.12 } };
 
   return (
     <div className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4">
@@ -378,24 +398,18 @@ export default function ExpertRequestWizard({
               <X className="w-5 h-5" />
             </button>
           </div>
-          <div className="mt-3 flex items-center gap-1.5">
-            {steps.map((label, idx) => (
-              <div key={label} className="flex-1 min-w-0">
-                <div
-                  className={`h-1.5 rounded-full transition-all ${
-                    idx <= step ? 'bg-white' : 'bg-white/25'
-                  }`}
-                />
-                <span
-                  className={`mt-1 block text-sm leading-tight font-bold ${
-                    idx <= step ? 'text-white' : 'text-white/50'
-                  }`}
-                >
-                  {toBn(idx + 1)}. {label}
-                </span>
+          {!createdId && (
+            <div className="mt-3">
+              <p className="text-sm font-bold">
+                {bn ? `ধাপ ${toBn(stepIndex + 1)}/${toBn(steps.length)}` : `Step ${stepIndex + 1} of ${steps.length}`}
+              </p>
+              <div className="mt-1.5 flex items-center gap-1.5" aria-hidden="true">
+                {steps.map((id, idx) => (
+                  <div key={id} className={`h-1.5 flex-1 rounded-full transition-all ${idx <= stepIndex ? 'bg-white' : 'bg-white/25'}`} />
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          )}
         </div>
 
         {createdId ? (
@@ -467,11 +481,9 @@ export default function ExpertRequestWizard({
         ) : (
         <div className="p-4 sm:p-5 space-y-5">
           <AnimatePresence mode="wait">
-            {step === 0 && (
-              <motion.div key="s0" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} className="space-y-4">
-                <p className="text-sm font-black text-slate-800 dark:text-emerald-100">
-                  {bn ? '১. কোন বিষয়ে পরামর্শ দরকার?' : '1. What do you need help with?'}
-                </p>
+            {step === 'topic' && (
+              <motion.div key="topic" {...slide} className="space-y-4">
+                {question(EXPERT_CATEGORIES.map((cat) => (bn ? cat.bn : cat.en)).join(', '))}
                 <div className="grid grid-cols-2 gap-2.5">
                   {EXPERT_CATEGORIES.map((cat) => {
                     const Icon = CATEGORY_ICONS[cat.id] || Sprout;
@@ -497,19 +509,25 @@ export default function ExpertRequestWizard({
                   })}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className="block">
-                    <span className="text-sm font-black text-slate-700 dark:text-slate-200">
-                      {bn ? 'ফসল / প্রাণী' : 'Crop / animal'}
-                    </span>
-                    <input
-                      value={crop}
-                      onChange={(e) => setCrop(e.target.value)}
-                      className="mt-1.5 w-full min-h-[48px] px-4 rounded-2xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
-                      placeholder={bn ? 'যেমন: ধান, টমেটো' : 'e.g. rice, tomato'}
-                    />
-                  </label>
-                  {!profile?.locationDistrict && (
+              </motion.div>
+            )}
+
+            {step === 'crop' && (
+              <motion.div key="crop" {...slide} className="space-y-4">
+                {question()}
+                <input
+                  value={crop}
+                  onChange={(e) => setCrop(e.target.value)}
+                  aria-label={WIZARD_QUESTIONS.crop[lang]}
+                  className="w-full min-h-[56px] px-4 rounded-2xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-base font-medium text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                  placeholder={bn ? 'যেমন: ধান, টমেটো' : 'e.g. rice, tomato'}
+                />
+              </motion.div>
+            )}
+
+            {step === 'place' && (
+              <motion.div key="place" {...slide} className="space-y-4">
+                {question()}
                     <label className="block">
                       <span className="text-sm font-black text-slate-700 dark:text-slate-200">
                         {bn ? 'জেলা' : 'District'}
@@ -530,9 +548,7 @@ export default function ExpertRequestWizard({
                         ))}
                       </select>
                     </label>
-                  )}
-                </div>
-                {!profile?.locationDistrict && selectedDistrict && (
+                {selectedDistrict && (
                   <label className="block">
                     <span className="text-sm font-black text-slate-700 dark:text-slate-200">
                       {bn ? 'উপজেলা' : 'Upazila'}
@@ -552,15 +568,17 @@ export default function ExpertRequestWizard({
                   </label>
                 )}
 
+              </motion.div>
+            )}
+
+            {step === 'problem' && (
+              <motion.div key="problem" {...slide} className="space-y-4">
+                {question()}
                 <div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-black text-slate-700 dark:text-slate-200">
-                      {bn ? 'সমস্যাটি বলুন বা লিখুন *' : 'Describe the problem *'}
-                    </span>
                     <button
                       type="button"
                       onClick={isListening ? stopVoiceInput : startVoiceInput}
-                      className={`min-h-[48px] px-3 rounded-2xl text-sm font-black flex items-center gap-1.5 transition-all active:scale-95 ${
+                      className={`w-full min-h-[56px] px-3 rounded-2xl text-base font-black flex items-center justify-center gap-2 transition-all active:scale-95 ${
                         isListening
                           ? 'bg-rose-600 text-white animate-pulse'
                           : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/70 dark:text-emerald-200'
@@ -569,16 +587,21 @@ export default function ExpertRequestWizard({
                       <Mic className="w-4 h-4" />
                       {isListening ? (bn ? 'থামান' : 'Stop') : bn ? 'বলে বলুন' : 'Speak'}
                     </button>
-                  </div>
                   <textarea
+                    aria-label={WIZARD_QUESTIONS.problem[lang]}
                     value={symptoms}
                     onChange={(e) => setSymptoms(e.target.value)}
-                    rows={3}
-                    className="mt-1.5 w-full px-4 py-3 rounded-2xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                    rows={4}
+                    className="mt-3 w-full px-4 py-3 rounded-2xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-base font-medium text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                     placeholder={bn ? 'যেমন: ধানের পাতায় বাদামি দাগ, ১০ দিন ধরে...' : 'e.g. brown spots on rice leaves for 10 days...'}
                   />
                 </div>
+              </motion.div>
+            )}
 
+            {step === 'photos' && (
+              <motion.div key="photos" {...slide} className="space-y-4">
+                {question()}
                 <PhotoPicker lang={lang} photos={photos} onChange={setPhotos} disabled={isSubmitting} />
                 {photos.length === 0 && (seed?.photosCount || 0) > 0 && (
                   <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
@@ -590,11 +613,9 @@ export default function ExpertRequestWizard({
               </motion.div>
             )}
 
-            {step === 1 && (
-              <motion.div key="s1" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} className="space-y-3">
-                <p className="text-sm font-black text-slate-800 dark:text-emerald-100">
-                  {bn ? '২. কত দ্রুত উত্তর দরকার?' : '2. How urgent is it?'}
-                </p>
+            {step === 'urgency' && (
+              <motion.div key="urgency" {...slide} className="space-y-3">
+                {question(bn ? 'এখনই জরুরি, আজকের মধ্যে, না সাধারণ প্রশ্ন?' : 'Emergency now, today, or a general question?')}
                 {(
                   [
                     { id: 'emergency', icon: AlertTriangle, bn: 'এখনই জরুরি', en: 'Emergency now' },
@@ -633,13 +654,15 @@ export default function ExpertRequestWizard({
               </motion.div>
             )}
 
-            {step === 2 && (
-              <motion.div key="s2" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} className="space-y-3">
+            {step === 'consent' && (
+              <motion.div key="consent" {...slide} className="space-y-3">
+                {question(
+                  bn
+                    ? 'শুধু আপনি যা অনুমতি দেবেন তা-ই দেখবেন, ৭ দিনের জন্য। যেকোনো সময় বাতিল করতে পারবেন।'
+                    : 'Only what you allow, for 7 days. You can revoke any time.'
+                )}
                 <div className="p-4 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900">
-                  <p className="text-sm font-black text-emerald-900 dark:text-emerald-100">
-                    {bn ? '৩. বিশেষজ্ঞ কী কী দেখতে পাবেন?' : '3. What may the expert see?'}
-                  </p>
-                  <p className="text-sm font-medium text-emerald-800 dark:text-emerald-300 mt-1">
+                  <p className="text-sm font-medium text-emerald-800 dark:text-emerald-300">
                     {bn
                       ? `শুধু আপনি যা অনুমতি দেবেন তা-ই দেখবেন, ${toBn(7)} দিনের জন্য। যেকোনো সময় বাতিল করতে পারবেন।`
                       : 'Only what you allow, for 7 days. You can revoke any time.'}
@@ -675,8 +698,8 @@ export default function ExpertRequestWizard({
                                 ? `আপনার বেছে নেওয়া ${toBn(photos.length)}টি ছবি`
                                 : `The ${photos.length} photo${photos.length === 1 ? '' : 's'} you chose`
                               : bn
-                              ? 'ধাপ ১-এ ছবি যোগ করুন'
-                              : 'Add photos in step 1'
+                              ? 'আগের ধাপে ছবি যোগ করুন'
+                              : 'Add photos in the photo step'
                             : bn
                             ? item.detailBn
                             : item.detailEn}
@@ -740,11 +763,9 @@ export default function ExpertRequestWizard({
               </motion.div>
             )}
 
-            {step === 3 && (
-              <motion.div key="s3" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} className="space-y-3">
-                <p className="text-sm font-black text-slate-800 dark:text-emerald-100">
-                  {bn ? '৪. কোন বিশেষজ্ঞকে চান?' : '4. Choose your expert'}
-                </p>
+            {step === 'expert' && (
+              <motion.div key="expert" {...slide} className="space-y-3">
+                {question(ranked.map((e) => e.displayName).join(', '))}
                 {ranked.length === 0 ? (
                   <div className="p-5 rounded-3xl bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-800 text-center space-y-2">
                     <p className="text-sm font-black text-amber-900 dark:text-amber-200">
@@ -850,30 +871,40 @@ export default function ExpertRequestWizard({
 
           {/* Navigation */}
           <div className="flex items-center gap-3 pt-1">
-            {step > 0 && (
+            {stepIndex > 0 && (
               <button
                 type="button"
-                onClick={() => setStep((s) => Math.max(0, s - 1))}
+                onClick={() => {
+                  stopVoiceInput();
+                  setStep(steps[Math.max(0, stepIndex - 1)]);
+                }}
                 className="min-h-[52px] px-5 rounded-2xl border-2 border-stone-200 dark:border-stone-700 text-slate-700 dark:text-slate-200 font-black text-sm flex items-center gap-1.5 active:scale-95 transition-all"
               >
                 <ChevronLeft className="w-4 h-4" />
                 {bn ? 'পিছনে' : 'Back'}
               </button>
             )}
-            {step < 3 ? (
+            {!isLast ? (
               <button
                 type="button"
                 onClick={() => {
-                  if (step === 0 && !symptoms.trim()) {
+                  // A second tap while the last screen is still sliding away must not skip a question.
+                  const now = Date.now();
+                  if (now - lastNextRef.current < 350) return;
+                  lastNextRef.current = now;
+                  if (step === 'problem' && !symptoms.trim()) {
                     toast.error(bn ? 'সমস্যাটি একটু লিখুন বা বলুন।' : 'Please describe the problem.');
                     return;
                   }
                   audioFeedback.playTactileClick();
-                  setStep((s) => Math.min(3, s + 1));
+                  stopVoiceInput();
+                  setStep(steps[Math.min(steps.length - 1, stepIndex + 1)]);
                 }}
                 className="flex-1 min-h-[52px] rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
               >
-                {bn ? 'পরবর্তী' : 'Next'}
+                {step === 'photos' && photos.length === 0
+                  ? bn ? 'ছবি ছাড়া এগিয়ে যান' : 'Go on without photos'
+                  : bn ? 'পরবর্তী' : 'Next'}
                 <ChevronRight className="w-4 h-4" />
               </button>
             ) : (

@@ -235,6 +235,52 @@
 
 
 
+/*
+ * Simple mode for screens first built for the full view: no text under 14px,
+ * no tap target under 48px, and dark colours where a class has no dark: twin.
+ * Put `easy-read` on the screen's root in Simple mode only.
+ */
+.easy-read :is(.text-xs, .text-\[10px\], .text-\[11px\], .text-\[12px\], .text-\[13px\]) {
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.easy-read :is(button:not([role="switch"]), select, input:not(.sr-only):not([type="checkbox"]):not([type="radio"]):not([type="range"])) {
+  min-height: 48px;
+}
+.easy-read button:not([role="switch"]) {
+  min-width: 48px;
+}
+.easy-read button > svg:only-child {
+  margin-inline: auto;
+}
+.easy-read :is(.text-gray-400, .text-gray-500, .text-stone-400, .text-stone-500) { color: #57534e; }
+.easy-read :is(.text-green-500, .text-green-600, .text-emerald-600) { color: #047857; }
+.dark .easy-read :is(.bg-white, .bg-white\/50, .bg-white\/60, .bg-white\/80):not([class*="dark:bg"]) { background-color: #0c1c13; }
+.dark .easy-read :is(.bg-gray-50, .bg-gray-100, .bg-stone-50, .bg-stone-100, .bg-slate-50, .bg-slate-100, [class*=" bg-gray-50/"], [class*=" bg-stone-50/"], [class*=" bg-slate-50/"], [class^="bg-gray-50/"], [class^="bg-stone-50/"], [class^="bg-slate-50/"]):not([class*="dark:bg"]) { background-color: #07140d; }
+.dark .easy-read :is(.bg-green-50, .bg-green-100, .bg-emerald-50, .bg-emerald-100, .bg-teal-50, .bg-teal-100, [class*=" bg-green-50/"], [class*=" bg-emerald-50/"], [class*=" bg-teal-50/"], [class^="bg-green-50/"], [class^="bg-emerald-50/"], [class^="bg-teal-50/"]):not([class*="dark:bg"]) { background-color: #06301f; }
+.dark .easy-read :is(.bg-blue-50, .bg-blue-100, .bg-sky-50, .bg-sky-100, .bg-indigo-50, .bg-indigo-100, [class*=" bg-blue-50/"], [class*=" bg-sky-50/"], [class*=" bg-indigo-50/"], [class^="bg-blue-50/"], [class^="bg-sky-50/"], [class^="bg-indigo-50/"]):not([class*="dark:bg"]) { background-color: #0d2438; }
+.dark .easy-read :is(.bg-red-50, .bg-red-100, .bg-rose-50, .bg-rose-100, [class*=" bg-red-50/"], [class*=" bg-rose-50/"], [class^="bg-red-50/"], [class^="bg-rose-50/"]):not([class*="dark:bg"]) { background-color: #3a1218; }
+.dark .easy-read :is(.bg-amber-50, .bg-amber-100, .bg-orange-50, .bg-orange-100, [class*=" bg-amber-50/"], [class*=" bg-orange-50/"], [class^="bg-amber-50/"], [class^="bg-orange-50/"]):not([class*="dark:bg"]) { background-color: #33230a; }
+.dark .easy-read :is(.text-gray-700, .text-gray-800, .text-gray-900, .text-gray-950, .text-stone-700, .text-stone-800, .text-stone-900, .text-stone-950, .text-slate-700, .text-slate-800, .text-slate-900, .text-slate-950):not([class*="dark:text"]) { color: #f5f5f4; }
+.dark .easy-read :is(.text-gray-400, .text-gray-500, .text-gray-600, .text-stone-400, .text-stone-500, .text-stone-600, .text-slate-400, .text-slate-500, .text-slate-600):not([class*="dark:text"]) { color: #d6d3d1; }
+.dark .easy-read :is(.text-green-600, .text-green-700, .text-green-800, .text-green-900, .text-green-950, .text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900, .text-emerald-950, .text-teal-600, .text-teal-700, .text-teal-800, .text-teal-900, .text-teal-950):not([class*="dark:text"]) { color: #6ee7b7; }
+.dark .easy-read :is(.text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900, .text-blue-950, .text-sky-600, .text-sky-700, .text-sky-800, .text-sky-900, .text-sky-950, .text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900, .text-indigo-950):not([class*="dark:text"]) { color: #93c5fd; }
+.dark .easy-read :is(.text-red-600, .text-red-700, .text-red-800, .text-red-900, .text-red-950, .text-rose-600, .text-rose-700, .text-rose-800, .text-rose-900, .text-rose-950):not([class*="dark:text"]) { color: #fda4af; }
+.dark .easy-read :is(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900, .text-amber-950, .text-orange-600, .text-orange-700, .text-orange-800, .text-orange-900, .text-orange-950):not([class*="dark:text"]) { color: #fcd34d; }
+.dark .easy-read :is(.border-gray-50, .border-gray-100, .border-gray-200, .border-gray-300, .border-stone-50, .border-stone-100, .border-stone-200, .border-stone-300, .border-slate-50, .border-slate-100, .border-slate-200, .border-slate-300):not([class*="dark:border"]) { border-color: rgb(6 78 59 / 0.6); }
+.dark .easy-read :is(.border-green-50, .border-green-100, .border-green-200, .border-green-300, .border-emerald-50, .border-emerald-100, .border-emerald-200, .border-emerald-300, .border-teal-50, .border-teal-100, .border-teal-200, .border-teal-300):not([class*="dark:border"]) { border-color: #065f46; }
+.dark .easy-read :is(.border-blue-50, .border-blue-100, .border-blue-200, .border-blue-300, .border-sky-50, .border-sky-100, .border-sky-200, .border-sky-300, .border-indigo-50, .border-indigo-100, .border-indigo-200, .border-indigo-300):not([class*="dark:border"]) { border-color: #1e3a5f; }
+.dark .easy-read :is(.border-red-50, .border-red-100, .border-red-200, .border-red-300, .border-rose-50, .border-rose-100, .border-rose-200, .border-rose-300):not([class*="dark:border"]) { border-color: #7f1d1d; }
+.dark .easy-read :is(.border-amber-50, .border-amber-100, .border-amber-200, .border-amber-300, .border-orange-50, .border-orange-100, .border-orange-200, .border-orange-300):not([class*="dark:border"]) { border-color: #78350f; }
+.dark .easy-read :is([class*="text-green-800/"], [class*="text-green-900/"], [class*="text-green-950/"], [class*="text-emerald-800/"], [class*="text-emerald-900/"], [class*="text-emerald-950/"], [class*="text-teal-800/"], [class*="text-teal-900/"], [class*="text-teal-950/"], [class*="text-blue-800/"], [class*="text-blue-900/"], [class*="text-blue-950/"], [class*="text-sky-800/"], [class*="text-sky-900/"], [class*="text-sky-950/"], [class*="text-indigo-800/"], [class*="text-indigo-900/"], [class*="text-indigo-950/"], [class*="text-red-800/"], [class*="text-red-900/"], [class*="text-red-950/"], [class*="text-rose-800/"], [class*="text-rose-900/"], [class*="text-rose-950/"], [class*="text-amber-800/"], [class*="text-amber-900/"], [class*="text-amber-950/"], [class*="text-orange-800/"], [class*="text-orange-900/"], [class*="text-orange-950/"]):not([class*="dark:text"]) { color: #e7e5e4; }
+.dark .easy-read .markdown-body :is(*) { color: inherit; }
+.dark .easy-read .markdown-body :is(strong, blockquote, code, th) { background: rgb(255 255 255 / 0.08); }
+/* White text needs a darker green than emerald-600 to be readable outdoors. */
+.easy-read button.bg-emerald-600 { background-color: #047857; }
+/* A switch keeps its shape; its touch area grows to 48px. */
+.easy-read [role="switch"] { position: relative; }
+.easy-read [role="switch"]::after { content: ''; position: absolute; inset: -14px -6px; }
+
 /* Printing (farm record, prescriptions): only the page content, never the
    app's header, menus or bottom bar, and no clipped scroll area. */
 @media print {

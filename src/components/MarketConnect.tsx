@@ -178,7 +178,7 @@ export default function MarketConnect({
     if (cached && !cached.isFallback) {
       setInsights(cached.data);
       setMarketCacheInfo({ isCached: true, timestamp: cached.timestamp });
-      setLastUpdated(new Date(cached.timestamp).toLocaleString());
+      setLastUpdated(new Date(cached.timestamp).toLocaleString(bn ? 'bn-BD' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }));
     } else {
       setInsights(null);
       setMarketCacheInfo(null);
@@ -249,7 +249,7 @@ export default function MarketConnect({
       if (requestId === marketRequestRef.current) {
         setInsights(result);
         setPersistedInsights?.(result);
-        setLastUpdated(new Date().toLocaleString());
+        setLastUpdated(new Date().toLocaleString(bn ? 'bn-BD' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }));
         setMarketCacheInfo(null);
       }
       saveCachedMarket(targetProduce, locKeyFor(targetCoords), result);
@@ -278,7 +278,7 @@ export default function MarketConnect({
         setInsights(cached.data);
         setMarketCacheInfo({ isCached: true, timestamp: cached.timestamp });
         setPersistedInsights?.(cached.data);
-        setLastUpdated(new Date(cached.timestamp).toLocaleString());
+        setLastUpdated(new Date(cached.timestamp).toLocaleString(bn ? 'bn-BD' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }));
         toast.success(bn ? 'নতুন মন্তব্য পাওয়া যায়নি, আগের সংরক্ষিত মন্তব্য দেখানো হচ্ছে' : 'Could not get a new note; showing the saved one');
         setIsLoading(false);
         return;

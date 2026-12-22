@@ -195,7 +195,7 @@ export default function KrishiProfitCalculator({ lang, initialCrop, onCropSelect
     toast.success(
       existing
         ? (lang === 'bn' ? 'বদল রাখা হয়েছে' : 'Changes saved')
-        : (lang === 'bn' ? 'হিসাব রাখা হয়েছে। নিচে খরচ লিখে রাখতে পারবেন।' : 'Plan saved. You can note your costs below.')
+        : (lang === 'bn' ? (simple ? 'মৌসুম শুরু হয়েছে। নিচে খরচ লিখে রাখতে পারবেন।' : 'হিসাব রাখা হয়েছে। নিচে খরচ লিখে রাখতে পারবেন।') : 'Plan saved. You can note your costs below.')
     );
   };
 
@@ -659,6 +659,7 @@ ${tenureNote}
     <div ref={topRef} className={`w-full mx-auto space-y-6 scroll-mt-24 ${simple ? 'max-w-2xl' : 'max-w-6xl'}`}>
       {simple ? (
         <SimpleProfitCard
+          key={editingId ?? 'new'}
           lang={lang}
           cropKey={selectedCrop}
           onCropChange={handleCropChange}

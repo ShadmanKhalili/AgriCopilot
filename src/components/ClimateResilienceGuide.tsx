@@ -10,6 +10,8 @@ import { findNearestLocation } from '../utils/geoData';
 import { getDistrictClimateRisks, type StressType } from '../utils/climateZones';
 import { RESILIENT_VARIETIES, SEASON_LABELS, SHORT_SOURCE, type VarietySource } from '../data/resilientVarieties';
 import { STRESS_TOLERANCE_LABELS } from '../utils/varietyAdvice';
+import { useUiMode } from '../context/useUiMode';
+import ListenButton from './ui/ListenButton';
 
 /** One card in the guide: a row of the shared variety table, with its stress. */
 export interface StressVariety {
@@ -47,6 +49,7 @@ type StressFilter = 'auto' | 'all' | StressType;
 
 export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLocation, onSetLocation }: Props) {
   const bn = lang === 'bn';
+  const simple = useUiMode() === 'simple';
   // "auto" = show the risks that matter in the farmer's district. It is the
   // default so a coastal farmer never lands on drought-zone varieties first.
   const [selectedStress, setSelectedStress] = useState<StressFilter>('auto');
@@ -197,7 +200,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
       : 'No district-specific risk mapping for this area — showing all varieties.';
 
   return (
-    <div className="w-full max-w-7xl mx-auto space-y-6 pb-12">
+    <div className={`w-full max-w-7xl mx-auto space-y-6 pb-12 ${simple ? 'easy-read' : ''}`}>
       {/* Header Banner */}
       <div className="bg-gradient-to-br from-emerald-950 via-teal-950 to-slate-950 rounded-3xl p-6 md:p-8 text-white relative overflow-hidden shadow-xl border border-emerald-800/40">
         <div className="absolute -top-24 -right-24 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -290,6 +293,16 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {locationInfo?.isWithinBangladesh && (
+              <ListenButton
+                lang={lang}
+                text={[
+                  bn ? `আপনার এলাকা ${districtName}।` : `Your area: ${districtName}.`,
+                  primaryRisk ? (bn ? `প্রধান ঝুঁকি ${riskLabel(primaryRisk)}।` : `Main risk: ${riskLabel(primaryRisk)}.`) : '',
+                  filterSummary,
+                ].filter(Boolean).join(' ')}
+              />
+            )}
             {onSetLocation && (
               <button
                 type="button"
@@ -464,6 +477,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
 
                 <div className="p-5 space-y-4">
                   {/* Name, season, tolerance */}
+                  <div className="flex items-start justify-between gap-3">
                   <div>
                     <h2 className="text-xl font-black text-stone-900 tracking-tight">
                       {variety.name}
@@ -471,6 +485,13 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
                     <div className="text-xs font-bold text-stone-500 mt-1 flex items-center space-x-2">
                       <span className="bg-stone-100 text-stone-700 px-2 py-0.5 rounded-md">{variety.seasonLabel}</span>
                     </div>
+                  </div>
+                  <ListenButton
+                    lang={lang}
+                    variant="icon"
+                    className="shrink-0"
+                    text={`${variety.name}. ${variety.seasonLabel}. ${STRESS_TOLERANCE_LABELS[variety.stressType][lang]}. ${variety.note ? variety.note[lang] : ''}`}
+                  />
                   </div>
 
                   <div className={`p-3 rounded-2xl ${theme.colorBg} border ${theme.colorBorder} text-sm font-bold text-stone-800`}>

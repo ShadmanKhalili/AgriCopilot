@@ -2090,13 +2090,13 @@ export default function AgriCopilot({
           </Suspense>
         </div>
       ) : (
-        <div className="flex flex-col space-y-4 md:space-y-6 w-full">
+        <div className={`flex flex-col space-y-4 md:space-y-6 w-full ${simple ? 'easy-read' : ''}`}>
           {/* Input Section */}
         <motion.div 
           initial={{ opacity: 0, x: -20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ delay: 0.1 }}
-          className="space-y-4 bg-white p-4 md:p-6 rounded-[24px] md:rounded-[28px] border border-green-100 shadow-xl shadow-green-50/50 relative overflow-hidden"
+          className="space-y-4 bg-white p-4 md:p-6 rounded-[24px] md:rounded-[28px] border border-green-100 shadow-xl shadow-green-50/50 dark:shadow-none relative overflow-hidden"
         >
           <div className="absolute top-0 right-0 w-32 h-32 bg-green-50 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3 opacity-50 pointer-events-none"></div>
           
@@ -2108,7 +2108,7 @@ export default function AgriCopilot({
                   <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                     {lang === 'bn' ? `${toBn(images.length)}/${toBn(5)} টি ছবি` : `${images.length}/5 Photos`}
                   </span>
-                  {(simple ? (images.length > 0 || Boolean(diagnosis)) : (images.length > 0 || crop || cropStage || analysisType || description || diagnosis)) && (
+                  {(simple ? (images.length > 0 && !diagnosis) : (images.length > 0 || crop || cropStage || analysisType || description || diagnosis)) && (
                     <button
                       onClick={handleClearAll}
                       type="button"
@@ -2178,7 +2178,7 @@ export default function AgriCopilot({
                             removeImage(idx);
                           }}
                           aria-label={lang === 'bn' ? 'ছবিটি মুছুন' : 'Remove image'}
-                          className="absolute top-1.5 right-1.5 bg-red-600/90 backdrop-blur-xs text-white p-1.5 rounded-xl opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-all hover:bg-red-700 focus:opacity-100 focus:ring-2 focus:ring-red-400 outline-none shadow-xs"
+                          className="absolute top-0 right-0 bg-red-600/90 backdrop-blur-xs text-white p-1.5 rounded-xl opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-all hover:bg-red-700 focus:opacity-100 focus:ring-2 focus:ring-red-400 outline-none shadow-xs"
                         >
                           <X className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -2189,7 +2189,7 @@ export default function AgriCopilot({
                     <motion.label 
                       whileHover={{ scale: 1.01 }}
                       whileTap={{ scale: 0.99 }}
-                      className="w-full py-3 rounded-2xl border-2 border-dashed border-green-200 flex items-center justify-center cursor-pointer hover:bg-green-50 hover:border-green-400 transition-all bg-green-50/30 focus-within:ring-2 focus-within:ring-green-500 outline-none"
+                      className="w-full min-h-[48px] py-3 rounded-2xl border-2 border-dashed border-green-200 flex items-center justify-center cursor-pointer hover:bg-green-50 hover:border-green-400 transition-all bg-green-50/30 focus-within:ring-2 focus-within:ring-green-500 outline-none"
                     >
                       <Plus className="w-5 h-5 text-green-500 mr-2" aria-hidden="true" />
                       <span className={`text-xs font-black text-green-600 ${caps('uppercase tracking-widest')}`}>{t.addPhoto}</span>
@@ -2210,7 +2210,7 @@ export default function AgriCopilot({
                 <motion.button
                   type="button"
                   whileHover={{ y: -2 }}
-                  className="w-full bg-gradient-to-br from-green-50/70 to-white rounded-3xl p-6 sm:p-8 border-2 border-dashed border-green-200 flex flex-col items-center justify-center text-center group hover:border-green-400 transition-all cursor-pointer shadow-inner focus:ring-2 focus:ring-green-500 outline-none" 
+                  className="w-full bg-gradient-to-br from-green-50/70 to-white dark:from-emerald-950/60 dark:to-[#0c1c13] rounded-3xl p-6 sm:p-8 border-2 border-dashed border-green-200 flex flex-col items-center justify-center text-center group hover:border-green-400 transition-all cursor-pointer shadow-inner focus:ring-2 focus:ring-green-500 outline-none" 
                   onClick={() => fileInputRef.current?.click()}
                   aria-label={t.captureImage}
                 >
@@ -2260,6 +2260,7 @@ export default function AgriCopilot({
                   )}
                 </motion.button>
 
+                {!simple && (
                 <button
                   type="button"
                   onClick={handleClearAll}
@@ -2268,14 +2269,15 @@ export default function AgriCopilot({
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{lang === 'bn' ? 'ফলাফল মুছে নতুন পরীক্ষা শুরু করুন' : 'Clear Results & Start Over'}</span>
                 </button>
+                )}
               </div>
             ) : (
               <motion.button
                 type="button"
                 whileHover={{ scale: 1.01 }}
                 whileTap={{ scale: 0.98 }}
-                onClick={handleDiagnose}
-                disabled={images.length === 0 || isLoading}
+                onClick={simple && images.length === 0 ? () => fileInputRef.current?.click() : handleDiagnose}
+                disabled={(images.length === 0 && !simple) || isLoading}
                 aria-busy={isLoading}
                 className="w-full bg-gradient-to-r from-green-600 to-emerald-600 text-white font-black py-4 sm:py-5 px-6 rounded-2xl hover:shadow-lg hover:shadow-green-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-3 transition-all text-base sm:text-lg tracking-tight focus:ring-4 focus:ring-green-400 outline-none relative overflow-hidden cursor-pointer"
               >
@@ -2295,7 +2297,7 @@ export default function AgriCopilot({
                 ) : (
                   <>
                     <Leaf className="w-7 h-7" aria-hidden="true" />
-                    <span>{t.diagnoseDisease}</span>
+                    <span>{simple && images.length === 0 ? (lang === 'bn' ? 'আগে ছবি দিন' : 'Add a photo first') : t.diagnoseDisease}</span>
                   </>
                 )}
               </motion.button>
@@ -2439,6 +2441,21 @@ export default function AgriCopilot({
                           </div>
                         </div>
                       </div>
+                      {simple ? (
+                      <div className="space-y-2">
+                        <p className="text-sm font-bold text-emerald-800">
+                          {lang === 'bn' ? 'এআই পরামর্শ — যাচাই করে নিন' : 'AI suggestion — please verify'}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleClearAll}
+                          className="w-full min-h-[48px] px-4 rounded-2xl border-2 border-emerald-700 text-emerald-800 text-base font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+                        >
+                          <RotateCcw className="w-5 h-5" aria-hidden="true" />
+                          <span>{lang === 'bn' ? 'নতুন পরীক্ষা' : 'New check'}</span>
+                        </button>
+                      </div>
+                      ) : (
                       <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 self-start sm:self-auto">
                         <button 
                           type="button"
@@ -2477,6 +2494,7 @@ export default function AgriCopilot({
                           <span className={`text-[11px] sm:text-[11px] font-black text-green-700 leading-none ${caps('uppercase tracking-widest')}`}>{lang === 'bn' ? 'এআই পরামর্শ — যাচাই করে নিন' : 'AI suggestion — please verify'}</span>
                         </div>
                       </div>
+                      )}
                     </div>
 
                     {/* Quick Guidance Ribbon: Start Over or Add Context */}
@@ -2524,7 +2542,7 @@ export default function AgriCopilot({
                         <motion.div 
                           initial={{ scale: 0.9, opacity: 0 }}
                           animate={{ scale: 1, opacity: 1 }}
-                          className="bg-red-50 border border-red-100 rounded-[2.5rem] p-10 flex items-start space-x-6 shadow-inner"
+                          className={`bg-red-50 border border-red-100 flex items-start shadow-inner ${simple ? 'rounded-3xl p-4 space-x-3' : 'rounded-[2.5rem] p-10 space-x-6'}`}
                         >
                           <div className="bg-white p-4 rounded-2xl shadow-sm text-red-500" aria-hidden="true">
                             <AlertTriangle className="w-10 h-10" />
@@ -2537,7 +2555,7 @@ export default function AgriCopilot({
                           <motion.div 
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
-                            className="bg-white rounded-[2.5rem] p-10 md:p-14 border border-green-100/60 text-gray-800 shadow-sm relative overflow-hidden"
+                            className={`text-gray-800 relative overflow-hidden ${simple ? '' : 'bg-white rounded-[2.5rem] p-10 md:p-14 border border-green-100/60 shadow-sm'}`}
                             role="article"
                             aria-labelledby="diagnosis-heading"
                           >
@@ -2545,7 +2563,7 @@ export default function AgriCopilot({
                             <div className="absolute top-0 right-0 w-full h-full pointer-events-none opacity-[0.03]" aria-hidden="true" style={{ backgroundImage: 'radial-gradient(#166534 0.5px, transparent 0.5px)', backgroundSize: '20px 20px' }}></div>
                             
                             <div className="relative z-10">
-                              <div className="flex items-center justify-between mb-8 border-b border-green-50 pb-5">
+                              <div className={`flex items-center justify-between border-b border-green-50 ${simple ? 'flex-wrap gap-3 mb-5 pb-4' : 'mb-8 pb-5'}`}>
                                 <span className={`font-display font-black text-sm text-green-800 ${caps('uppercase tracking-wider')}`}>
                                   {lang === 'bn' ? 'রোগ নির্ণয় ও সমাধান' : 'Crop Diagnosis & Treatment'}
                                 </span>
@@ -2554,10 +2572,10 @@ export default function AgriCopilot({
                                     type="button"
                                     onClick={handleOpenPrescriptionModal}
                                     className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-emerald-700 to-teal-800 hover:from-emerald-600 hover:to-teal-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-900/20 active:scale-95 transition-all cursor-pointer"
-                                    title={lang === 'bn' ? 'ডিজিটাল প্রেসক্রিপশন ডাউনলোড বা প্রিন্ট করুন' : 'Generate & Download Digital Krishi Rx Card'}
+                                    title={lang === 'bn' ? 'পরামর্শপত্র ডাউনলোড বা প্রিন্ট করুন' : 'Download or print the advice sheet'}
                                   >
                                     <FileText className="w-3.5 h-3.5" />
-                                    <span>{lang === 'bn' ? 'ডিজিটাল প্রেসক্রিপশন (Rx)' : 'Digital Krishi Rx'}</span>
+                                    <span>{simple ? (lang === 'bn' ? 'পরামর্শপত্র' : 'Advice sheet') : lang === 'bn' ? 'ডিজিটাল প্রেসক্রিপশন (Rx)' : 'Digital Krishi Rx'}</span>
                                   </button>
                                   <button
                                     type="button"
@@ -2593,6 +2611,7 @@ export default function AgriCopilot({
                                 </div>
                                 <div className="flex items-center space-x-2">
                                   <button 
+                                    aria-label={lang === 'bn' ? 'উপকার হয়েছে' : 'Helpful'}
                                     disabled={feedbackGiven !== null}
                                     onClick={async () => {
                                       setFeedbackGiven('up');
@@ -2611,6 +2630,7 @@ export default function AgriCopilot({
                                     {feedbackGiven === 'up' && <span className="text-xs font-bold pr-1">{lang === 'bn' ? 'উপকারী' : 'Helpful'}</span>}
                                   </button>
                                   <button 
+                                    aria-label={lang === 'bn' ? 'উপকার হয়নি' : 'Not helpful'}
                                     disabled={feedbackGiven !== null}
                                     onClick={async () => {
                                       setFeedbackGiven('down');
@@ -2631,8 +2651,8 @@ export default function AgriCopilot({
                               </div>
                             </div>
 
-                            {/* TTS Audio Player or Generator */}
-                            {!audioUrl ? (
+                            {/* TTS audio: Full view only; in Simple the Listen button above does this. */}
+                            {simple ? null : !audioUrl ? (
                               <div className="mt-8 flex justify-center">
                                 <motion.button
                                   whileHover={{ scale: 1.02 }}
@@ -2798,7 +2818,7 @@ export default function AgriCopilot({
                                 type="button"
                                 onClick={handleRemindFollowUp}
                                 disabled={reminderState === 'saving'}
-                                className="mt-3 w-full min-h-[56px] px-5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-lg font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60"
+                                className="mt-3 w-full min-h-[56px] px-5 rounded-2xl bg-amber-700 hover:bg-amber-800 text-white text-lg font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60"
                               >
                                 {reminderState === 'saving'
                                   ? <Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" />
@@ -3187,11 +3207,11 @@ export default function AgriCopilot({
                                           <Sparkles className="w-3.5 h-3.5" />
                                         </div>
                                         <h5 className="text-xs font-black text-emerald-950 dark:text-emerald-200 tracking-tight">
-                                          {lang === 'bn' ? 'নতুন ফিল্ড লক্ষণ বা অতিরিক্ত তথ্য যোগ করুন:' : 'Add Field Context & Symptoms:'}
+                                          {lang === 'bn' ? 'জমির নতুন লক্ষণ বা তথ্য যোগ করুন:' : 'Add Field Context & Symptoms:'}
                                         </h5>
                                       </div>
                                       <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-bold">
-                                        {lang === 'bn' ? '১-ক্লিকে প্রেসক্রিপশন আপডেট' : '1-Click Refine'}
+                                        {lang === 'bn' ? 'এক চাপে পরামর্শ হালনাগাদ' : '1-Click Refine'}
                                       </span>
                                     </div>
                                     <p className="text-[11px] text-emerald-900/80 dark:text-emerald-300/80 mb-2.5 leading-snug">
@@ -3261,7 +3281,7 @@ export default function AgriCopilot({
                               >
                                 <div className="flex-1 overflow-y-auto p-4 space-y-4">
                                   {chatMessages.length === 0 && !chatSummary && (
-                                    <div className="h-full flex flex-col items-center justify-center text-center p-6 text-gray-300">
+                                    <div className="h-full flex flex-col items-center justify-center text-center p-6 text-stone-600 dark:text-gray-300">
                                       <motion.div 
                                         animate={{ y: [0, -5, 0] }}
                                         transition={{ duration: 3, repeat: Infinity }}
@@ -3525,6 +3545,9 @@ export default function AgriCopilot({
                             </div>
                           </div>
 
+                          {/* 4-6: Full view only. Simple already has the expert card, one "new check" button and the bottom bar. */}
+                          {!simple && (
+                          <>
                           {/* 4. Chat with Expert (Search DAE) - Indicative */}
                           <div className="flex justify-center pt-2 pb-4">
                             <motion.button 
@@ -3674,6 +3697,8 @@ export default function AgriCopilot({
                                 </button>
                               </div>
                             </motion.div>
+                          )}
+                          </>
                           )}
                         </>
                       )}
@@ -3949,7 +3974,7 @@ export default function AgriCopilot({
       )}
 
       {/* Sample Crop Disease Diagnosis & Symptoms Dropdown (Last item of tab) */}
-      <Layered simple={simple} label={lang === 'bn' ? 'নমুনা রোগ দেখুন' : 'See example diseases'}>
+      <Layered simple={simple} label={lang === 'bn' ? 'নমুনা রোগ দেখুন' : 'See example diseases'} innerClassName="easy-read">
       <div className="mt-4 pt-3 border-t border-stone-200/60 dark:border-stone-800 w-full">
         <div className="bg-stone-50/90 dark:bg-stone-900/90 rounded-2xl border border-stone-200/90 dark:border-stone-800 p-3 sm:p-3.5 flex flex-col gap-3 shadow-2xs">
           <div className="flex items-center space-x-2.5 min-w-0">
