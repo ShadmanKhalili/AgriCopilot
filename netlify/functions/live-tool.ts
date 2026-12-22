@@ -2,7 +2,7 @@ import type { Config } from '@netlify/functions';
 import { authenticate } from './_shared/auth.ts';
 import { verifyAppCheck } from './_shared/app-check.ts';
 import { extractClientIp } from './_shared/ip-limit.ts';
-import { adminFetch } from './_shared/service-account.ts';
+import { adminFetch, serviceAccountConfigured } from './_shared/service-account.ts';
 import { loadFarmerFacts } from './_shared/farmer-context.ts';
 import { fetchWeatherFeed, getBulletin } from './_shared/farm-feeds.ts';
 import { LIVE_FACTS_TIMEOUT_MS, countLiveToolCall, handleLiveToolRequest } from './_shared/live-tools.ts';
@@ -29,7 +29,8 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
     authenticate,
     verifyAppCheck,
     loadFacts: (uid) => loadFarmerFacts(uid, { adminFetch, timeoutMs: LIVE_FACTS_TIMEOUT_MS }),
-    countToolCall: (uid) => countLiveToolCall(adminFetch, uid),
+    // Without a service account there is no counter to read; only the per-IP limits apply.
+    ...(serviceAccountConfigured() ? { countToolCall: (uid: string) => countLiveToolCall(adminFetch, uid) } : {}),
     adminFetch,
     fetchWeatherFeed,
     getBulletin: () => getBulletin(),

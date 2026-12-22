@@ -2,7 +2,8 @@ import type { Config } from '@netlify/functions';
 import { authenticate } from './_shared/auth.ts';
 import { verifyAppCheck } from './_shared/app-check.ts';
 import { extractClientIp } from './_shared/ip-limit.ts';
-import { adminFetch } from './_shared/service-account.ts';
+import { adminFetch, serviceAccountConfigured } from './_shared/service-account.ts';
+import { countThisHour } from './_shared/shared-limit.ts';
 import { pushConfigured, sendPushToUser } from './_shared/push-send.ts';
 import { handleExpertAlertRequest } from './_shared/expert-alert-core.ts';
 
@@ -30,4 +31,5 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
     sendPushToUser: (uid, message) => sendPushToUser(uid, message),
     pushConfigured,
     clientIp: (req) => extractClientIp(req),
+    ...(serviceAccountConfigured() ? { countAlert: (uid: string) => countThisHour(adminFetch, uid, 'expertAlert') } : {}),
   });

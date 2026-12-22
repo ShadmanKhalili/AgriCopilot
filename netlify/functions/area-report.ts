@@ -4,12 +4,14 @@
  * A signed-in farmer tells the server "a farmer here saw this problem" or
  * "a farmer here got this price". The server checks the report against the
  * app's own lists (places, crops, diseases), checks that a problem report
- * matches a diagnosis this farmer really ran in the last 14 days, and keeps
+ * matches a diagnosis this farmer really ran in the last 14 days (saved by the
+ * app, and named by our own AI: _shared/diagnosis-receipt.ts), and keeps
  * the per-farmer data in a private document. Only aggregates of 3 or more
  * farmers are published in `area_summaries` (see _shared/area-model.ts and
  * _shared/area-store.ts). When a problem reaches 3 different farmers, one
  * notification, built only from the app's own names, goes to the phones
- * subscribed in that area.
+ * subscribed in that area, at most one a day per area. A second problem that
+ * reaches 3 farmers on the same day still shows in the app, without a push.
  *
  * The same handler serves the Express route in server.ts (local dev).
  */
@@ -17,8 +19,9 @@
 import { verifyAppCheck } from './_shared/app-check.ts';
 import { authenticate } from './_shared/auth.ts';
 import { cleanAreaReport } from './_shared/area-model.ts';
-import { recordAreaReport } from './_shared/area-store.ts';
+import { claimAreaPush, recordAreaReport } from './_shared/area-store.ts';
 import { hasRecentDiagnosis } from './_shared/area-diagnosis.ts';
+import { hasDiagnosisReceipt } from './_shared/diagnosis-receipt.ts';
 import { areaWarningMessage, validateAreaReport } from './_shared/area-validate.ts';
 import { sendPushToArea } from './_shared/push-send.ts';
 import {
@@ -88,7 +91,9 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
         report.district,
         report.upazila
       );
-      if (!found) return jsonResponse(403, { error: 'no_recent_diagnosis' });
+      // The saved diagnosis is written by the app; the receipt only by the server.
+      const proven = found && (await hasDiagnosisReceipt(adminFetch, user.uid, validated.disease.key));
+      if (!proven) return jsonResponse(403, { error: 'no_recent_diagnosis' });
     } catch (error: any) {
       console.warn(`[area-report] could not check the diagnosis: ${String(error?.message || 'unknown')}`);
       return jsonResponse(502, { error: 'store_failed' });
@@ -112,7 +117,9 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
 
   if (result.status === 'stored' && result.crossedThreshold && report.kind === 'problem') {
     try {
-      await sendPushToArea(report.areaKey, areaWarningMessage(validated, result.farmers));
+      // At most one warning per area per day, whatever is reported.
+      if (await claimAreaPush({ adminFetch, documentName: firestoreDocumentName }, report.areaKey, dhakaToday()))
+        await sendPushToArea(report.areaKey, areaWarningMessage(validated, result.farmers));
     } catch {
       // A failed notification must never fail the report.
     }

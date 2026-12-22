@@ -12,6 +12,9 @@ import {
   recordAiUsage,
   utcDayNumber,
 } from "./_shared/usage-quota.ts";
+import { countGuestAddress } from "./_shared/shared-limit.ts";
+import { saveDiagnosisReceipts } from "./_shared/diagnosis-receipt.ts";
+import { adminFetch, serviceAccountConfigured } from "./_shared/service-account.ts";
 import { recordModerationEvent } from "./_shared/moderation-events.ts";
 import {
   MAX_CONFIG_TEXT_CHARS,
@@ -400,7 +403,7 @@ const streamText = async (
   config: Record<string, unknown>,
   requestedModel: string,
   requestedTools: any[] | undefined,
-  quota: { uid: string; idToken: string; dayNumber: number }
+  quota: { uid: string; idToken: string; dayNumber: number; noteDiseases: boolean }
 ): Promise<Response> => {
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
@@ -452,6 +455,8 @@ const streamText = async (
         });
 
         if (outcome.status === "ok") {
+          // Before "done": the app may send its area report right after it.
+          if (quota.noteDiseases) await saveDiagnosisReceipts(adminFetch, quota.uid, outcome.text);
           send({
             type: "done",
             text: outcome.text,
@@ -524,7 +529,7 @@ const bufferText = async (
   config: Record<string, unknown>,
   requestedModel: string,
   requestedTools: any[] | undefined,
-  quota: { uid: string; idToken: string; dayNumber: number }
+  quota: { uid: string; idToken: string; dayNumber: number; noteDiseases: boolean }
 ): Promise<Response> => {
   const candidateModels = getCandidateModels(requestedModel, false);
   const wantsTools =
@@ -540,6 +545,7 @@ const bufferText = async (
       if (deadline - Date.now() < 3_000) break;
       const outcome = await runModel(apiKey, model, contents, attemptConfig, deadline, () => {});
       if (outcome.status === "ok") {
+        if (quota.noteDiseases) await saveDiagnosisReceipts(adminFetch, quota.uid, outcome.text);
         return jsonResponse(200, {
           text: outcome.text,
           modelUsed: outcome.model,
@@ -676,6 +682,18 @@ export default async (request: Request, _context: any): Promise<Response> => {
     });
   }
 
+  // The same wall for guest accounts, counted across every server instance.
+  const guestAddress = await countGuestAddress(user.isGuest, extractClientIp(request));
+  if (guestAddress === "limited") {
+    return jsonResponse(429, {
+      error: "Too many guest AI requests from this connection. Please sign in, or try again in an hour.",
+      code: "ip_limit",
+    });
+  }
+  if (guestAddress === "unavailable") {
+    return jsonResponse(503, { error: "The AI service is busy. Please try again in a moment." });
+  }
+
   // ── 3. Enforce the daily allowance ──────────────────────────────────────
   const dayNumber = utcDayNumber();
   const plan = await getUserPlan(user.uid, idToken, user.isGuest);
@@ -765,7 +783,14 @@ export default async (request: Request, _context: any): Promise<Response> => {
   const isAudio = Array.isArray(modalities) && modalities.includes("AUDIO");
   const requestedModel = body?.model;
 
-  const quota = { uid: user.uid, idToken, dayNumber };
+  const quota = {
+    uid: user.uid,
+    idToken,
+    dayNumber,
+    // An answer about a photo leaves a server-side note of the diseases it
+    // names, which an area report needs. Guests cannot send area reports.
+    noteDiseases: images > 0 && !user.isGuest && serviceAccountConfigured(),
+  };
 
   // ── 6. Charge the allowance before spending anything ─────────────────────
   // Recording after the answer let a call go free when the write failed, for

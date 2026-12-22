@@ -1,3 +1,4 @@
+import { nextGuestConsultationId } from '../../../src/utils/guestConsultations';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ALERTS_PER_UID_PER_HOUR,
@@ -98,6 +99,10 @@ beforeEach(() => __resetExpertAlertLimitsForTests());
 describe('parseAlertBody', () => {
   it('accepts a plain Firestore id', () => {
     expect(parseAlertBody('{"requestId":"Ab12Cd34Ef56Gh78Ij90"}')).toBe('Ab12Cd34Ef56Gh78Ij90');
+  });
+  it('accepts the fixed id of a guest request', () => {
+    const id = nextGuestConsultationId('Ab12Cd34Ef56Gh78Ij90Kl12Mn34', []);
+    expect(parseAlertBody(JSON.stringify({ requestId: id }))).toBe('Ab12Cd34Ef56Gh78Ij90Kl12Mn34_g1');
   });
   it('refuses paths, empty, odd types and junk', () => {
     expect(parseAlertBody('{"requestId":"a/b"}')).toBeNull();
@@ -237,6 +242,15 @@ describe('handleExpertAlertRequest', () => {
       expect((await handleExpertAlertRequest(post({ requestId: 'abc123' }), deps)).status).toBe(404);
     }
     expect((await handleExpertAlertRequest(post({ requestId: 'abc123' }), deps)).status).toBe(429);
+  });
+
+  it('also honours the count shared by every server', async () => {
+    const { deps, adminFetch } = setup();
+    const limited = { ...deps, countAlert: async () => ALERTS_PER_UID_PER_HOUR + 1 };
+    expect((await handleExpertAlertRequest(post({ requestId: 'abc123' }), limited)).status).toBe(429);
+    expect(adminFetch).not.toHaveBeenCalled();
+    const unknown = { ...deps, countAlert: async () => null };
+    expect((await handleExpertAlertRequest(post({ requestId: 'abc123' }), unknown)).status).toBe(200);
   });
 
   it('never leaks error details', async () => {

@@ -208,3 +208,31 @@ export const recordAreaReport = async (
   }
   throw new Error('area_store_conflict');
 };
+
+/**
+ * Take the area's one warning for this day. True for the first caller only:
+ * the marker must not exist yet. False on any failure, so a doubt never sends
+ * a second warning.
+ */
+export const claimAreaPush = async (
+  deps: Pick<AreaStoreDeps, 'adminFetch' | 'documentName'>,
+  areaKey: string,
+  today: string
+): Promise<boolean> => {
+  try {
+    const response = await deps.adminFetch('/documents:commit', {
+      method: 'POST',
+      body: JSON.stringify({
+        writes: [
+          {
+            update: { name: deps.documentName(`area_reporters/push__${areaKey}__${today}`), fields: fieldsOf({ day: today }) },
+            currentDocument: { exists: false },
+          },
+        ],
+      }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+};
