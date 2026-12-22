@@ -420,9 +420,11 @@ const BULLETIN_NEEDLES: Record<string, string[]> = {
 /**
  * Crop key -> the Market screen's commodity ids (`COMMODITY_MATCHERS` /
  * `NOT_IN_BULLETIN` in market-prices.ts), so the assistant names the same
- * bulletin line, with the same label, as the Market screen.
+ * bulletin line, with the same label, as the Market screen. Wider than
+ * `CROP_TO_COMMODITY` in price-trend.ts (one line per crop, for trends); a test
+ * keeps the two in agreement.
  */
-const CROP_COMMODITIES: Record<string, string[]> = {
+export const CROP_COMMODITIES: Record<string, string[]> = {
   paddy: ['dinajpur_rice', 'kushtia_miniket'],
   onion: ['faridpur_onion'],
   chili: ['pabna_chili'],

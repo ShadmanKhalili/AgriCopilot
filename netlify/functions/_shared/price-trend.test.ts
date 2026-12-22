@@ -1,3 +1,5 @@
+import { CROP_COMMODITIES } from './assistant-tools.ts';
+import { CROP_TO_COMMODITY } from './price-trend.ts';
 import { describe, expect, it } from 'vitest';
 import type { PriceHistoryDoc } from './price-trend.ts';
 import {
@@ -206,5 +208,13 @@ describe('a bulletin that stopped updating', () => {
     expect(historyPoints([1, 2, 3, 4].map((n) => day(n, 40)), 'a')).toHaveLength(4);
     expect(historyPoints([1, 2, 3, 4, 5, 6].map((n) => day(n, 40 + n)), 'a')).toHaveLength(6);
     expect(historyPoints([1, 2, 3, 4, 5, 6].map((n) => day(n, 40, 'bulletin')), 'a')).toHaveLength(6);
+  });
+});
+
+describe('CROP_TO_COMMODITY', () => {
+  it('agrees with the bulletin lines the assistant uses for the same crop', () => {
+    for (const [crop, { commodity }] of Object.entries(CROP_TO_COMMODITY)) {
+      expect(CROP_COMMODITIES[crop.replace(/_(boro|aman)$/, '')], crop).toContain(commodity);
+    }
   });
 });

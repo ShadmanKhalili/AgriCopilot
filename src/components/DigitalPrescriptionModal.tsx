@@ -16,6 +16,7 @@ import { db } from '../firestore';
 import PlantHealthRecoveryTracker from './PlantHealthRecoveryTracker';
 import { audioFeedback } from '../utils/audioFeedback';
 import { copyText } from '../utils/clipboard';
+import { speakChecked } from '../utils/speech';
 import toBn from '../utils/banglaNum';
 import {
   toStorablePrescription,
@@ -123,7 +124,7 @@ export default function DigitalPrescriptionModal({
   const handleDownloadImage = async () => {
     if (!cardRef.current || isExporting) return;
     setIsExporting(true);
-    const toastId = toast.loading(lang === 'bn' ? 'প্রেসক্রিপশন ডাউনলোড হচ্ছে...' : 'Generating high-res Rx card...');
+    const toastId = toast.loading(lang === 'bn' ? 'পরামর্শপত্র ডাউনলোড হচ্ছে...' : 'Downloading the advice sheet...');
 
     try {
       // Small pause for rendering stability
@@ -139,10 +140,10 @@ export default function DigitalPrescriptionModal({
       link.href = dataUrl;
       link.click();
 
-      toast.success(lang === 'bn' ? 'প্রেসক্রিপশন সফলভাবে সংরক্ষিত হয়েছে!' : 'Prescription downloaded successfully!', { id: toastId });
+      toast.success(lang === 'bn' ? 'পরামর্শপত্র ডাউনলোড হয়েছে।' : 'Advice sheet downloaded.', { id: toastId });
     } catch (err) {
       console.error("Export prescription error:", err);
-      toast.error(lang === 'bn' ? 'ডাউনলোড ব্যর্থ হয়েছে' : 'Failed to download prescription', { id: toastId });
+      toast.error(lang === 'bn' ? 'ডাউনলোড করা যায়নি। আবার চেষ্টা করুন।' : 'Could not download the advice sheet. Please try again.', { id: toastId });
     } finally {
       setIsExporting(false);
     }
@@ -157,7 +158,7 @@ export default function DigitalPrescriptionModal({
   const buildReadAloudText = (): string => {
     const L = lang === 'bn';
     const parts: string[] = [];
-    parts.push(L ? `ডিজিটাল কৃষি ব্যবস্থাপত্র। আইডি ${rxId}।` : `Digital Krishi Prescription. ID ${rxId}.`);
+    parts.push(L ? `ফসলের পরামর্শপত্র। এআই পরামর্শ, সরকারি ব্যবস্থাপত্র নয়।` : `Crop advice sheet. AI advice, not an official prescription.`);
     parts.push(L ? `ফসল: ${data.crop}।` : `Crop: ${data.crop}.`);
     parts.push(L ? `সমস্যা: ${data.diseaseName}।` : `Issue: ${data.diseaseName}.`);
     if (data.symptoms && data.symptoms.length > 0) {
@@ -223,21 +224,19 @@ export default function DigitalPrescriptionModal({
       setIsSpeaking(true);
     } catch (err) {
       console.warn('Prescription TTS failed, falling back to Web Speech:', err);
-      if ('speechSynthesis' in window) {
-        try {
-          window.speechSynthesis.cancel();
-          const utterance = new SpeechSynthesisUtterance(text);
-          utterance.lang = lang === 'bn' ? 'bn-BD' : 'en-US';
-          utterance.rate = 0.95;
-          utterance.onend = () => setIsSpeaking(false);
-          utterance.onerror = () => setIsSpeaking(false);
-          window.speechSynthesis.speak(utterance);
-          setIsSpeaking(true);
-        } catch (synthErr) {
-          toast.error(lang === 'bn' ? 'ভয়েস চালু করা যায়নি।' : 'Could not start voice playback.');
-        }
+      // The phone's own voice, but never Bangla read by a voice that cannot speak it.
+      const spoken = await speakChecked(text, lang === 'bn' ? 'bn' : 'en', { rate: 0.95, onEnd: () => setIsSpeaking(false) });
+      if (spoken === 'started') {
+        setIsSpeaking(true);
+      } else if (spoken === 'no-voice') {
+        toast.error(
+          lang === 'bn'
+            ? 'এই ফোনে বাংলা কণ্ঠ নেই। ফোনের সেটিংসে Text-to-speech-এ গিয়ে বাংলা ভাষা যোগ করুন।'
+            : 'This phone has no voice for this language. Add one in your phone settings under Text-to-speech.',
+          { id: 'no-bangla-voice', duration: 7000 }
+        );
       } else {
-        toast.error(lang === 'bn' ? 'ভয়েস চালু করা যায়নি।' : 'Could not start voice playback.');
+        toast.error(lang === 'bn' ? 'পড়ে শোনানো যায়নি।' : 'Could not read it aloud.');
       }
     } finally {
       setIsSpeechLoading(false);
@@ -269,7 +268,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
       return;
     }
     setIsCopied(true);
-    toast.success(lang === 'bn' ? 'প্রেসক্রিপশন টেক্সট কপি হয়েছে!' : 'Prescription copied to clipboard!');
+    toast.success(lang === 'bn' ? 'পরামর্শ কপি হয়েছে।' : 'Advice copied.');
     setTimeout(() => setIsCopied(false), 2500);
   };
 
@@ -285,7 +284,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
         // refused, so a trimmed copy would lose the regimen.
         existing.unshift({ ...data, date: currentDate });
         localStorage.setItem('farmer_saved_prescriptions', JSON.stringify(existing.slice(0, 20)));
-        toast.success(lang === 'bn' ? 'স্থানীয় ডসিয়ারে সংরক্ষিত হয়েছে!' : 'Saved to local dossier!');
+        toast.success(lang === 'bn' ? 'এই ফোনে সংরক্ষিত হয়েছে।' : 'Saved on this phone.');
       } catch (e) {
         toast.error(lang === 'bn' ? 'সংরক্ষণ করা যায়নি' : 'Error saving');
       }
@@ -302,7 +301,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
         collection(db, 'prescriptions'),
         toStorablePrescription(data, user.uid, user.displayName || '')
       );
-      toast.success(lang === 'bn' ? 'কৃষক ডসিয়ারে সংরক্ষিত হয়েছে!' : 'Saved to Farmer Dossier!');
+      toast.success(lang === 'bn' ? 'খামারের খাতায় সংরক্ষিত হয়েছে।' : 'Saved to your farm record.');
     } catch (err) {
       console.warn("Could not save to firestore, falling back to local:", err);
       saveLocally();
@@ -316,7 +315,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
       className="fixed inset-0 z-[100] overflow-y-auto bg-black/75 backdrop-blur-sm flex items-start sm:items-center justify-center px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-5 print:p-0 print:bg-white print:static"
       role="dialog"
       aria-modal="true"
-      aria-label={lang === 'bn' ? 'ডিজিটাল কৃষি প্রেসক্রিপশন' : 'Digital krishi prescription'}
+      aria-label={lang === 'bn' ? 'ফসলের পরামর্শপত্র' : 'Crop advice sheet'}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -379,7 +378,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
                   ? 'bg-emerald-600 text-white border-emerald-500'
                   : 'text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border-stone-200 dark:border-stone-700'
               }`}
-              title={lang === 'bn' ? 'প্রেসক্রিপশন শুনুন (বাংলা)' : 'Listen to prescription'}
+              title={lang === 'bn' ? 'পরামর্শপত্র শুনুন' : 'Listen to the advice sheet'}
             >
               {isSpeechLoading ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -406,7 +405,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
             <button
               type="button"
               onClick={onClose}
-              aria-label={lang === 'bn' ? 'প্রেসক্রিপশন বন্ধ করুন' : 'Close prescription'}
+              aria-label={lang === 'bn' ? 'পরামর্শপত্র বন্ধ করুন' : 'Close advice sheet'}
               title={lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-100 rounded-xl hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer shrink-0"
             >
@@ -805,7 +804,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
             className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 rounded-xl flex items-center gap-1.5 shadow-sm"
           >
             <Download className="w-4 h-4" />
-            <span>{lang === 'bn' ? 'ডাউনলোড প্রেসক্রিপশন' : 'Download Rx Card'}</span>
+            <span>{lang === 'bn' ? 'পরামর্শপত্র ডাউনলোড' : 'Download advice sheet'}</span>
           </button>
         </div>
 
