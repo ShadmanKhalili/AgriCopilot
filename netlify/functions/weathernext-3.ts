@@ -9,7 +9,7 @@ import { OPEN_METEO_DAILY_PARAM, dateKeyInZone, mergeDailyForecast } from './_sh
 /**
  * AgroCast AI / Google Weather API agro-forecast endpoint (Netlify function).
  *
- * NOTE: This is the Netlify parity port of `handleWeatherNext3` in server.ts.
+ * server.ts runs this same handler for local development.
  * It serves /api/weathernext-3 and /api/weather-next (see netlify.toml redirects).
  *
  * PATHWAY 1: Live Google Maps Platform Weather API (weather.googleapis.com) -

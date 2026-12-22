@@ -5,7 +5,7 @@ import { checkIpRateLimit } from "./_shared/ip-limit.ts";
 /** The app asks once per visit; many farmers can share one mobile address. */
 const CALLS_PER_IP_PER_MINUTE = 60;
 
-// Bangladesh territory, same box the Express mirror in server.ts uses.
+// Bangladesh territory.
 const BD = { minLat: 20.0, maxLat: 27.0, minLng: 87.5, maxLng: 93.0 };
 
 const JSON_HEADERS = {

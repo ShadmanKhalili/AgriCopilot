@@ -20,7 +20,7 @@ const json = (statusCode: number, body: Record<string, unknown>) => ({
 /**
  * Endpoint to issue short-lived ephemeral session tokens for direct browser Live API sessions.
  *
- * Netlify parity port of the Express handler in server.ts (/api/gemini/live-token).
+ * server.ts runs this same handler for local development (/api/gemini/live-token).
  * The client (src/services/ai.ts -> getEphemeralLiveToken) fetches a single-use token
  * here so the real GEMINI_API_KEY never reaches the browser.
  *
