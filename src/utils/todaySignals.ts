@@ -130,6 +130,7 @@ const REASONS: Record<SignalKind, Partial<Record<ActionReason, Text>>> = {
   },
   irrigate: {
     rain_likely: { bn: 'বৃষ্টি হতে পারে। সেচের খরচ বাঁচান।', en: 'Rain is likely. Save the pumping cost.' },
+    rain_possible: { bn: 'মাটি শুকনো, তবে বৃষ্টির কিছু সম্ভাবনা আছে। আকাশ দেখে সেচ দিন।', en: 'The soil is dry, but there is some chance of rain. Check the sky before irrigating.' },
     soil_wet: { bn: 'মাটিতে যথেষ্ট রস আছে।', en: 'The soil is already moist.' },
     soil_dry: { bn: 'মাটি শুকনো এবং বৃষ্টির সম্ভাবনা কম।', en: 'The soil is dry and rain is unlikely.' },
     check_soil: { bn: 'মাটি শুকনো মনে হলে হালকা সেচ দিন।', en: 'Water lightly if the soil feels dry.' },

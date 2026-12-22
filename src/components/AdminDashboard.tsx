@@ -43,7 +43,6 @@ import {
   Cpu,
   Server,
   Check,
-  Plus,
   FileSpreadsheet,
   Sparkles,
   Share2,
@@ -325,17 +324,6 @@ export default function AdminDashboard({ lang }: { lang: Language }) {
 
   // Real-time Telemetry & Edge Status
   const [showTelemetryDrawer, setShowTelemetryDrawer] = useState(false);
-  const [telemetryLatency, setTelemetryLatency] = useState<number>(248);
-
-  // Invite Agronomist Modal
-  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
-  const [inviteForm, setInviteForm] = useState({
-    name: '',
-    phone: '',
-    email: '',
-    role: 'hub-manager',
-    district: 'Bogura'
-  });
 
   // Investor Interactive Revenue & Impact Model
   const [investorFarmersCount, setInvestorFarmersCount] = useState<number>(250000);
@@ -654,29 +642,6 @@ export default function AdminDashboard({ lang }: { lang: Language }) {
     toast.success(lang === 'bn' ? 'প্রেস্ক্রিপশন রেজিস্ট্রি CSV ডাউনলোড হয়েছে' : 'Rx Registry exported to CSV');
   };
 
-  // Add / Invite Agronomist or Extension Personnel
-  const handleInviteUser = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inviteForm.name.trim() || !inviteForm.phone.trim()) {
-      toast.error('Name and Phone number are required');
-      return;
-    }
-    const newUser = {
-      id: `usr_${Date.now()}`,
-      name: inviteForm.name.trim(),
-      phone: inviteForm.phone.trim(),
-      email: inviteForm.email.trim() || `${inviteForm.phone.replace(/[^0-9]/g, '')}@krishi.gov.bd`,
-      role: inviteForm.role,
-      tier: 'premium',
-      district: inviteForm.district,
-      lastUsedDate: new Date().toISOString().split('T')[0]
-    };
-    setAllUsers(prev => [newUser, ...prev]);
-    setIsInviteModalOpen(false);
-    setInviteForm({ name: '', phone: '', email: '', role: 'hub-manager', district: 'Bogura' });
-    toast.success(`${newUser.name} added to local directory (demo only — not persisted to Firestore)`);
-  };
-
   // Filtered Prescriptions List
   const filteredPrescriptions = allPrescriptions.filter(rx => {
     const matchesSearch = !prescriptionSearchQuery || (() => {
@@ -944,22 +909,6 @@ export default function AdminDashboard({ lang }: { lang: Language }) {
                     <div className="flex items-center gap-2 text-xs font-mono font-bold text-emerald-400">
                       <Server className="w-4 h-4 text-emerald-400" />
                       <span>HIGH-FREQUENCY MULTIMODAL TELEMETRY MATRIX</span> <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-black">Sample data</span>
-                    </div>
-                    <div className="flex items-center gap-3 text-[11px] font-mono">
-                      <span className="text-stone-300">PING: <strong className="text-emerald-400">{telemetryLatency}ms</strong></span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const t0 = performance.now();
-                          setTimeout(() => {
-                            setTelemetryLatency(Math.floor(210 + Math.random() * 60));
-                            toast.success(`Edge Ping: ${Math.round(performance.now() - t0 + 200)}ms to ASIA-EAST1`);
-                          }, 150);
-                        }}
-                        className="px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-bold border border-emerald-500/40 cursor-pointer"
-                      >
-                        Ping Edge
-                      </button>
                     </div>
                   </div>
 
@@ -1863,15 +1812,6 @@ export default function AdminDashboard({ lang }: { lang: Language }) {
                   <option value="free">Free</option>
                   <option value="premium">Krishi Pro (Premium)</option>
                 </select>
-
-                <button
-                  type="button"
-                  onClick={() => setIsInviteModalOpen(true)}
-                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-sm shadow-blue-900/30 flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{lang === 'bn' ? 'কর্মকর্তা যুক্ত করুন' : 'Invite Agronomist'}</span>
-                </button>
               </div>
             </div>
 
@@ -2142,7 +2082,9 @@ export default function AdminDashboard({ lang }: { lang: Language }) {
                 const annualRevenueBDT = payingUsers * 99 * 12;
                 const annualRevenueUSD = Math.round(annualRevenueBDT / 118);
                 const annualAiInferenceCostUSD = Math.round(investorFarmersCount * 12 * 0.0018 * 4); // ~4 turns/mo
-                const grossMargin = Math.round(((annualRevenueUSD - annualAiInferenceCostUSD) / annualRevenueUSD) * 100);
+                const grossMargin = annualRevenueUSD > 0
+                  ? Math.round(((annualRevenueUSD - annualAiInferenceCostUSD) / annualRevenueUSD) * 100)
+                  : null;
                 const economicLossPreventedUSD = Math.round((investorFarmersCount * 140 * 0.35) / 1000000);
 
                 return (
@@ -2161,7 +2103,7 @@ export default function AdminDashboard({ lang }: { lang: Language }) {
 
                     <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-1">
                       <span className="text-[11px] font-mono uppercase text-stone-400">Gross Margin</span>
-                      <div className="text-xl sm:text-2xl font-black font-display text-emerald-300">{Math.max(grossMargin, 91)}%</div>
+                      <div className="text-xl sm:text-2xl font-black font-display text-emerald-300">{grossMargin === null ? 'n/a' : `${grossMargin}%`}</div>
                       <span className="text-[11px] text-stone-400 font-mono">Inference: &lt;${annualAiInferenceCostUSD.toLocaleString()}/yr</span>
                     </div>
 
@@ -2196,98 +2138,6 @@ export default function AdminDashboard({ lang }: { lang: Language }) {
         )}
 
       </AnimatePresence>
-
-      {/* Invite Agronomist Modal */}
-      {isInviteModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-stone-900 border border-stone-800 text-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-white/10 pb-4">
-              <div className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-blue-400" />
-                <h3 className="font-display font-black text-base uppercase">
-                  {lang === 'bn' ? 'নতুন কর্মকর্তা আমন্ত্রণ' : 'Invite Field Agronomist'}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsInviteModalOpen(false)}
-                className="p-1 rounded-lg text-stone-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleInviteUser} className="space-y-3 text-xs">
-              <div>
-                <label className="block text-stone-400 font-bold mb-1">Full Name</label>
-                <input
-                  type="text"
-                  required
-                  value={inviteForm.name}
-                  onChange={(e) => setInviteForm({ ...inviteForm, name: e.target.value })}
-                  placeholder="e.g. Dr. Mahmudul Hasan"
-                  className="w-full bg-stone-800 border border-stone-700 rounded-xl px-3 py-2 text-white outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-stone-400 font-bold mb-1">Phone Number</label>
-                <input
-                  type="tel"
-                  required
-                  value={inviteForm.phone}
-                  onChange={(e) => setInviteForm({ ...inviteForm, phone: e.target.value })}
-                  placeholder="+8801XXXXXXXXX"
-                  className="w-full bg-stone-800 border border-stone-700 rounded-xl px-3 py-2 text-white outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-stone-400 font-bold mb-1">Assigned Role</label>
-                  <select
-                    value={inviteForm.role}
-                    onChange={(e) => setInviteForm({ ...inviteForm, role: e.target.value })}
-                    className="w-full bg-stone-800 border border-stone-700 rounded-xl px-3 py-2 text-white outline-none"
-                  >
-                    <option value="hub-manager">SAAO Officer</option>
-                    <option value="agri-preneur">Lead Farmer</option>
-                    <option value="admin">Administrator</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-stone-400 font-bold mb-1">District</label>
-                  <select
-                    value={inviteForm.district}
-                    onChange={(e) => setInviteForm({ ...inviteForm, district: e.target.value })}
-                    className="w-full bg-stone-800 border border-stone-700 rounded-xl px-3 py-2 text-white outline-none"
-                  >
-                    {['Bogura', 'Rajshahi', 'Mymensingh', 'Jessore', 'Rangpur', 'Dhaka', 'Barishal', 'Sylhet', 'Dinajpur'].map(d => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="pt-3 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsInviteModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold transition-all shadow-md cursor-pointer"
-                >
-                  Confirm & Send Invite
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* Prescription Modal Inspector */}
       {selectedRxForModal && (

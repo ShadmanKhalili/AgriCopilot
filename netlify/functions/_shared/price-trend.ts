@@ -150,10 +150,35 @@ export const priceTrend = (points: PricePoint[], today: string): PriceTrend => {
   return { latest, change14d, change30d, direction, enoughData, points: sorted.length, spanDays, stale };
 };
 
-/** The points for one commodity out of stored days. Bad or missing entries are skipped. */
+/** This many fetches in a row with every price unchanged means the source has stopped updating. */
+export const FROZEN_DAYS = 5;
+/** Compare at least this many commodities: one price can honestly stay flat for a week. */
+const FROZEN_MIN_ITEMS = 3;
+
+/**
+ * Drop repeats of a bulletin that has stopped updating. Days stored under the
+ * FETCH day (the page printed no date) keep arriving even when the source
+ * serves the same old list, so they would make old prices look new. When the
+ * newest FROZEN_DAYS or more such days carry exactly the same prices for every
+ * commodity, only the first of them is kept: the price is as old as that day.
+ */
+export const dropFrozenDays = (docs: PriceHistoryDoc[]): PriceHistoryDoc[] => {
+  if (!Array.isArray(docs)) return [];
+  const sorted = docs.filter((d) => d && d.items && DATE_RE.test(String(d.date))).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const print = (d: PriceHistoryDoc) =>
+    Object.keys(d.items).sort().map((k) => `${k}:${d.items[k]?.low}-${d.items[k]?.high}`).join('|');
+  const last = sorted[sorted.length - 1];
+  if (!last || last.dateSource === 'bulletin' || Object.keys(last.items).length < FROZEN_MIN_ITEMS) return sorted;
+  const same = print(last);
+  let first = sorted.length - 1;
+  while (first > 0 && sorted[first - 1].dateSource !== 'bulletin' && print(sorted[first - 1]) === same) first -= 1;
+  return sorted.length - first >= FROZEN_DAYS ? sorted.slice(0, first + 1) : sorted;
+};
+
+/** The points for one commodity out of stored days. Bad, missing and frozen (repeated) entries are skipped. */
 export const historyPoints = (docs: PriceHistoryDoc[], commodity: string): PricePoint[] => {
   const out: PricePoint[] = [];
-  for (const doc of Array.isArray(docs) ? docs : []) {
+  for (const doc of dropFrozenDays(docs)) {
     const item = doc?.items?.[commodity];
     if (!item || !goodPrice(item.low) || !goodPrice(item.high) || item.high < item.low) continue;
     if (!DATE_RE.test(String(doc.date))) continue;

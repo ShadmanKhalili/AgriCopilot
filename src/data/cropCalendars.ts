@@ -63,9 +63,9 @@ export const CROP_SCHEDULES: Record<string, CropScheduleConfig> = {
         actionBn: 'ইউরিয়ার দ্বিতীয় কিস্তি ও পটাশ সার দিন। জমিতে ৫-৭ সেমি পানি রাখুন।',
         actionEn: 'Apply 2nd Urea top-dressing + Potassium. Maintain 5-7cm standing water.',
         waterNeed: 'High',
-        riskBn: 'ব্লাস্ট ও খোলপোড়া রোগ প্রতিরোধে ট্রাইসাইক্লাজল বা হেক্সাকোনাজল স্প্রে।',
-        riskEn: 'Preventive Tricyclazole/Hexaconazole spray for Neck Blast & Sheath Blight.',
-        type: 'pesticide'
+        riskBn: 'ব্লাস্ট ও খোলপোড়ার দাগ আছে কি না দেখুন। লক্ষণ দেখা গেলে তবেই স্প্রে করুন, লেবেল ও কৃষি কর্মকর্তার পরামর্শ মেনে।',
+        riskEn: 'Check for blast and sheath blight. Spray only if signs appear, following the label and your agriculture officer.',
+        type: 'fertilizer'
       },
       {
         day: 75,
@@ -103,8 +103,8 @@ export const CROP_SCHEDULES: Record<string, CropScheduleConfig> = {
         actionBn: 'সুষম সার সহ বেড তৈরি ও শোধিত বীজ আলু রোপণ।',
         actionEn: 'Prepare raised furrows with balanced base manure & treated seed tubers.',
         waterNeed: 'Low',
-        riskBn: 'বীজ পচা রোধে কার্বেনডাজিম দিয়ে শোধন করুন।',
-        riskEn: 'Carbendazim seed dip to stop fungal rot.',
+        riskBn: 'পচন রোধে রোগমুক্ত, শোধিত বীজ আলু নিন। শোধন নিয়ে কৃষি কর্মকর্তার পরামর্শ নিন।',
+        riskEn: 'Use healthy, treated seed tubers to avoid rot. Ask your agriculture officer about seed treatment.',
         type: 'fertilizer'
       },
       {
@@ -125,9 +125,9 @@ export const CROP_SCHEDULES: Record<string, CropScheduleConfig> = {
         actionBn: 'দ্বিতীয় সেচ ও বোরন/পটাশ স্প্রে যাতে আলুর আকার বড় হয়।',
         actionEn: 'Second irrigation and foliar Potassium/Boron for uniform tuber sizing.',
         waterNeed: 'High',
-        riskBn: 'কুয়াশাচ্ছন্ন আবহাওয়ায় লেট ব্লাইট (নাবি ধসা) প্রতিরোধে ম্যানকোজেব স্প্রে।',
-        riskEn: 'High Late Blight risk during dense fog; apply prophylactic Mancozeb/Cymoxanil.',
-        type: 'pesticide'
+        riskBn: 'কুয়াশায় নাবি ধসার ঝুঁকি বেশি, রোজ পাতা দেখুন। লক্ষণ দেখা গেলে তবেই স্প্রে করুন, লেবেল ও কৃষি কর্মকর্তার পরামর্শ মেনে।',
+        riskEn: 'Late blight risk is high in fog; check leaves daily. Spray only if signs appear, following the label and your agriculture officer.',
+        type: 'irrigation'
       },
       {
         day: 80,
@@ -227,8 +227,8 @@ export const CROP_SCHEDULES: Record<string, CropScheduleConfig> = {
         actionBn: 'মাটিতে পরিমিত রস বজায় রাখুন। কন্দের উপর অতিরিক্ত মাটি সরাবেন না।',
         actionEn: 'Keep soil consistently moist but never waterlogged.',
         waterNeed: 'High',
-        riskBn: 'পার্পল ব্লচ (বেগুনি দাগ) রোগ প্রতিরোধে ইপ্রোডিয়ন/ম্যানকোজেব স্প্রে।',
-        riskEn: 'Purple Blotch fungal alert; spray Iprodione or Mancozeb.',
+        riskBn: 'পাতায় বেগুনি দাগ (পার্পল ব্লচ) আছে কি না দেখুন। লক্ষণ দেখা গেলে তবেই স্প্রে করুন, লেবেল ও কৃষি কর্মকর্তার পরামর্শ মেনে।',
+        riskEn: 'Check leaves for purple blotch. Spray only if signs appear, following the label and your agriculture officer.',
         type: 'pesticide'
       },
       {

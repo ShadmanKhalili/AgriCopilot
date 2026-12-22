@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { extractPhiDays } from './prescriptionData';
 import {
   buildPrescriptionData,
   buildPrescriptionFromRecord,
@@ -139,5 +140,18 @@ describe('stableRxId', () => {
     expect(stableRxId('a|b', 2026)).toBe(stableRxId('a|b', 2026));
     expect(stableRxId('a|b', 2026)).not.toBe(stableRxId('a|c', 2026));
     expect(stableRxId('a|b', 2026)).toMatch(/^RX-BD-2026-\d{6}$/);
+  });
+});
+
+describe('extractPhiDays needs the word for days', () => {
+  it('does not read a dose as a waiting time', () => {
+    expect(extractPhiDays('PHI: follow label, 2 g per litre')).toBeUndefined();
+    expect(extractPhiDays('অপেক্ষমাণ সময় লেবেলে দেখুন, ২ গ্রাম প্রতি লিটার')).toBeUndefined();
+  });
+  it('reads days in both languages and takes the longest', () => {
+    expect(extractPhiDays('PHI: 14 days')).toBe(14);
+    expect(extractPhiDays('PHI is a 14-day wait')).toBe(14);
+    expect(extractPhiDays('অপেক্ষমাণ সময়: ৭-১০ দিন')).toBe(10);
+    expect(extractPhiDays('PHI 7 days. Second product PHI 21 days')).toBe(21);
   });
 });

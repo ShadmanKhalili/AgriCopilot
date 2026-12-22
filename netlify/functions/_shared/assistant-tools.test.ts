@@ -331,7 +331,8 @@ describe('get_market_price', () => {
     expect(out).toMatchObject({
       source: 'govt_bulletin',
       found: true,
-      date: '2026-11-28',
+      date: null,
+      fetchedOn: '2026-11-28',
       stale: false,
       prices: [{ item: 'পেঁয়াজ (দেশী)', low: 110, high: 120 }],
     });
@@ -369,6 +370,15 @@ describe('get_market_price', () => {
     const other: any = await make().runner.run('get_market_price', { crop: 'dragon fruit' }, signal);
     expect(other).toMatchObject({ found: false });
     expect(other.note).toContain("not in today's government bulletin");
+  });
+
+  it("uses the bulletin's own date when it prints one, and says so when it does not", async () => {
+    const { runner } = make(FACTS, null, makeDeps({ getBulletin: async () => ({ ...BULLETIN, bulletinDate: '2026-11-26' }) }));
+    const dated: any = await runner.run('get_market_price', { crop: 'onion' }, signal);
+    expect(dated.date).toBe('2026-11-26');
+    const undated: any = await make().runner.run('get_market_price', { crop: 'onion' }, signal);
+    expect(undated.note).toContain('prints no date');
+    expect(quickAnswerFromTools([{ name: 'get_market_price', result: undated }], 'en')).toContain('list date not known, fetched 2026-11-28');
   });
 
   it('labels a stale bulletin', async () => {

@@ -25,9 +25,12 @@ const RFC = {
 const newVapidKeys = (): VapidKeys => {
   const ecdh = createECDH('prime256v1');
   ecdh.generateKeys();
+  // Node drops leading zero bytes, so about 1 key in 256 comes out short; pad to 32.
+  const raw = ecdh.getPrivateKey();
+  const privateKey = Buffer.concat([Buffer.alloc(32 - raw.length), raw]);
   return {
     publicKey: toBase64Url(ecdh.getPublicKey()),
-    privateKey: toBase64Url(ecdh.getPrivateKey()),
+    privateKey: toBase64Url(privateKey),
     subject: 'mailto:test@example.com',
   };
 };

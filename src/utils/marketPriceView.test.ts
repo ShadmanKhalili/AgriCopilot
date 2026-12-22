@@ -4,8 +4,7 @@ import {
   bulletinDateLabel,
   bulletinLinkForCrop,
   cropPriceFromBulletin,
-  perKgToPerMon,
-} from './marketPriceView';
+  perKgToPerMon, bulletinWhenLabel } from './marketPriceView';
 
 const price = (id: string, low: number, high: number): BulletinPrice => ({
   id,
@@ -69,6 +68,7 @@ describe('cropPriceFromBulletin', () => {
       related: false,
       fetchedAt: '2026-11-13T04:00:00Z',
       stale: false,
+      bulletinDate: null,
     });
   });
 
@@ -80,6 +80,7 @@ describe('cropPriceFromBulletin', () => {
       related: true,
       fetchedAt: '2026-11-13T04:00:00Z',
       stale: false,
+      bulletinDate: null,
     });
   });
 
@@ -118,5 +119,12 @@ describe('bulletinDateLabel', () => {
 
   it('gives a non-empty Bangla label', () => {
     expect(bulletinDateLabel('2026-11-12T20:30:00Z', 'bn')).not.toBe('');
+  });
+});
+
+describe('bulletinWhenLabel', () => {
+  it('never passes the fetch day off as the list date', () => {
+    expect(bulletinWhenLabel({ fetchedAt: '2026-12-22T04:00:00Z', bulletinDate: null }, 'en')).toBe('list date not known · fetched 22 Dec');
+    expect(bulletinWhenLabel({ fetchedAt: '2026-12-22T04:00:00Z', bulletinDate: '2026-12-20' }, 'en')).toBe('list dated 20 Dec');
   });
 });

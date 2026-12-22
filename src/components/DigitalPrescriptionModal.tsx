@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { 
-  X, Download, Printer, Share2, Check, ShieldCheck,
+  X, Download, Printer, Share2, Check, 
   MapPin, Calendar, Clock, AlertTriangle, Leaf, Award, 
   FileText, ArrowDownToLine, Copy, ExternalLink, Sparkles, Droplets, Thermometer, Wind,
   Volume2, Square, Loader2
@@ -246,7 +246,8 @@ export default function DigitalPrescriptionModal({
 
   // Copy textual summary to clipboard
   const handleCopyText = async () => {
-    const text = `📋 DIGITAL KRISHI PRESCRIPTION (${rxId})
+    const text = `📋 ${lang === 'bn' ? 'ফসলের পরামর্শপত্র' : 'Crop advice sheet'} (${rxId})
+⚠️ ${lang === 'bn' ? 'এআই পরামর্শ, সরকারি ব্যবস্থাপত্র নয়' : 'AI advice, not an official prescription'}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
 🌾 ${lang === 'bn' ? 'ফসল' : 'Crop'}: ${data.crop} (${data.cropStage || 'Field'})
 📍 ${lang === 'bn' ? 'এলাকা' : 'Location'}: ${data.location}
@@ -420,14 +421,14 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
             ref={cardRef} 
             className="bg-white text-stone-900 rounded-2xl p-6 sm:p-9 shadow-md border-2 border-emerald-900/15 relative overflow-hidden font-sans print:shadow-none print:border-stone-800"
           >
-            {/* Security Background Watermark */}
+            {/* Background mark: says what this is, also in the saved image */}
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.035] select-none">
               <span className="font-serif font-black text-6xl sm:text-8xl tracking-widest text-emerald-950 rotate-[-25deg]">
-                SMART KRISHI RX
+                AI ADVICE
               </span>
             </div>
 
-            {/* Official Institutional Header */}
+            {/* Header: plainly AI advice, not a government document */}
             <div className="relative z-10 border-b-2 border-emerald-800 pb-4 mb-5">
               <div className="flex flex-col sm:flex-row items-center sm:items-start justify-between gap-4">
                 <div className="flex items-center space-x-3.5 text-center sm:text-left">
@@ -436,27 +437,17 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
                   </div>
                   <div>
                     <h2 className={`text-lg sm:text-xl font-display font-black text-emerald-950 tracking-tight leading-tight ${caps('uppercase')}`}>
-                      {lang === 'bn' ? 'ডিজিটাল কৃষি ব্যবস্থাপত্র ও পরামর্শপত্র' : 'Digital Krishi Clinical Prescription'}
+                      {lang === 'bn' ? 'ফসলের পরামর্শপত্র' : 'Crop advice sheet'}
                     </h2>
-                    <p className="text-[11px] font-bold text-emerald-800 mt-0.5 tracking-wide">
-                      {lang === 'bn' 
-                        ? 'স্মার্ট কৃষি কপিলট • এআই রোগনির্ণয় ও কৃষি সিদ্ধান্ত সহায়তা নেটওয়ার্ক' 
-                        : 'Smart Agri-Copilot Multimodal AI • Decision-Support Advisory Network'}
-                    </p>
-                    <p className="text-[11px] text-stone-500 mt-0.5">
-                      Govt. of Bangladesh Agricultural Services Protocol • Toll Free 16123
+                    <p className="text-sm font-black text-amber-900 bg-amber-100 border border-amber-300 rounded-lg px-2 py-1 mt-1 inline-block">
+                      {lang === 'bn' ? 'এআই পরামর্শ, সরকারি ব্যবস্থাপত্র নয়' : 'AI advice, not an official prescription'}
                     </p>
                   </div>
                 </div>
 
-                {/* Rx Stamp & Barcode Badge */}
+                {/* Reference number and time */}
                 <div className="text-right flex sm:flex-col items-center sm:items-end gap-3 sm:gap-1">
-                  <div className="bg-emerald-50 border border-emerald-300 px-3 py-1 rounded-xl flex items-center space-x-1.5">
-                    <ShieldCheck className="w-4 h-4 text-emerald-700" />
-                    <span className="text-[11px] font-black text-emerald-900 font-mono tracking-wider">
-                      {rxId}
-                    </span>
-                  </div>
+                  <span className="text-[11px] font-mono text-stone-600">{lang === 'bn' ? 'নম্বর' : 'No.'} {rxId}</span>
                   <div className="text-[11px] font-medium text-stone-500">
                     <span>{currentDate} • {lang === 'bn' ? toBn(currentTime) : currentTime}</span>
                   </div>
@@ -759,7 +750,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
               </div>
             </div>
 
-            {/* Institutional Verification Footer & QR Seal */}
+            {/* Footer */}
             <div className="relative z-10 pt-4 border-t-2 border-dashed border-stone-300 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex items-center space-x-3.5">
                 {/* Reference number box (plain text, not a scannable code) */}
@@ -785,17 +776,12 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
                 </div>
               </div>
 
-              {/* Digital Authorized Signature Stamp */}
+              {/* Whether an expert has checked it. No signature or stamp: nobody signed it. */}
               <div className="text-center sm:text-right border-t sm:border-t-0 sm:border-l border-stone-200 pt-3 sm:pt-0 sm:pl-5">
-                <div className="inline-block p-1.5 rounded-xl border border-emerald-700/30 bg-emerald-50/50 mb-1">
-                  <div className="font-serif italic text-xs font-bold text-emerald-950 px-2">
-                    KrishiVip AI Advisory
-                  </div>
-                </div>
                 <p className={`text-[11px] font-black text-emerald-900 ${caps('uppercase tracking-wider')}`}>
                   {data.expertVerified 
                     ? (lang === 'bn' ? 'বিশেষজ্ঞ কর্তৃক যাচাইকৃত' : 'Expert Verified') 
-                    : (lang === 'bn' ? 'এআই সিদ্ধান্ত সহায়তা • রিভিউ পেন্ডিং' : 'AI Decision Support • Review Pending')}
+                    : (lang === 'bn' ? 'কোনো বিশেষজ্ঞ যাচাই করেননি' : 'Not checked by an expert')}
                 </p>
               </div>
             </div>

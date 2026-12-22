@@ -263,10 +263,30 @@ describe('seasonForecast: confidence', () => {
           { category: 'fertilizer', amount: 1000 },
           { category: 'labor', amount: 1000 },
         ],
-        marketPrice: { perMon: 2000, source: 'bulletin' },
+        marketPrice: { perMon: 2000, source: 'local' },
       })
     );
     expect(f.confidence).toBe('high');
+  });
+
+  it('is never high on a Dhaka market price, and widens the low end', () => {
+    const input = (source: 'local' | 'bulletin') =>
+      base({
+        season: { crop: 'onion', sowingDate: '2026-11-10' },
+        benchmark: onion,
+        expenses: [
+          { category: 'seeds', amount: 1000 },
+          { category: 'fertilizer', amount: 1000 },
+          { category: 'labor', amount: 1000 },
+        ],
+        marketPrice: { perMon: 2000, source },
+      });
+    const dhaka = seasonForecast(input('bulletin'));
+    const local = seasonForecast(input('local'));
+    expect(dhaka.confidence).toBe('medium');
+    expect(dhaka.expectedNet!.low).toBeLessThan(local.expectedNet!.low);
+    expect(dhaka.expectedNet!.high).toBe(local.expectedNet!.high);
+    expect(forecastSpeech(dhaka, 'পেঁয়াজ', 'bn')).toContain('ঢাকার বাজারদর');
   });
 });
 

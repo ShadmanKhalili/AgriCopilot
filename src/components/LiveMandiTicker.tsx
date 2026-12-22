@@ -4,6 +4,7 @@ import { toBn } from '../utils/banglaNum';
 import { Language } from '../utils/translations';
 import { audioFeedback } from '../utils/audioFeedback';
 import { fetchOfficialBulletin, OfficialBulletin, BulletinPrice } from '../services/marketPrices';
+import { bulletinWhenLabel } from '../utils/marketPriceView';
 
 /** Icons only, no prices. Ids are the ones the bulletin endpoint returns. */
 const COMMODITY_EMOJI: Record<string, string> = {
@@ -125,7 +126,12 @@ export default function LiveMandiTicker({ lang, onNavigateToMarket }: LiveMandiT
   }, [selected]);
 
   const bn = lang === 'bn';
-  const dateText = bulletin ? formatDate(bulletin.fetchedAt, lang) : '';
+  // The bulletin's own date when it prints one; otherwise say plainly when it was fetched.
+  const dateText = !bulletin
+    ? ''
+    : bulletin.bulletinDate
+      ? formatDate(`${bulletin.bulletinDate}T12:00:00+06:00`, lang)
+      : `${bn ? 'আনা হয়েছে' : 'fetched'} ${formatDate(bulletin.fetchedAt, lang)}`;
   const prices = bulletin?.prices ?? [];
 
   const renderItem = (p: BulletinPrice, key: string, hidden = false) => (
@@ -267,9 +273,9 @@ export default function LiveMandiTicker({ lang, onNavigateToMarket }: LiveMandiT
 
             <dl className="text-xs space-y-1.5 text-stone-300">
               <div className="flex justify-between gap-3">
-                <dt className="text-stone-400">{bn ? 'তারিখ' : 'Date fetched'}</dt>
+                <dt className="text-stone-400">{bn ? 'তারিখ' : 'Date'}</dt>
                 <dd>
-                  {dateText}
+                  {bulletin ? bulletinWhenLabel(bulletin, lang) : ''}
                   {bulletin.stale ? ` ${bn ? '(পুরোনো)' : '(older copy)'}` : ''}
                 </dd>
               </div>

@@ -710,3 +710,11 @@ describe('uncharged tools-off retry', () => {
     expect(vi.mocked(quota.incrementAdminCounter).mock.calls[0].slice(1, 3)).toEqual(['liveUsage/u1_20000101', 'retries']);
   });
 });
+
+describe('Live prompts never ask for a dose or a brand (audit S2)', () => {
+  it.each([['video', 'quick'], ['video', 'deep'], ['voice', 'quick'], ['voice', 'deep']] as const)('%s %s', (kind, mode) => {
+    const text = buildLiveSystemInstruction({ kind, mode, locationContext: 'Khulna', diagnosisContext: 'rice', farmContext: '' });
+    expect(text).not.toMatch(/exact dilution|exact water ratio|dilution ratio|popular BD brand|ডাইথেন|কন্টাফ|এমিস্টার|সানট্যাপ|মিলি/i);
+    expect(text).toContain('Never give a pesticide or fertiliser dose, mixing rate or brand name');
+  });
+});

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Camera, Loader2, Award, FileCheck, DollarSign, Sparkles, HelpCircle, Calendar } from 'lucide-react';
+import { Camera, Loader2, Award, FileCheck, Sparkles, HelpCircle, Calendar } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { gradeProduce } from '../services/ai';
 import { collection, addDoc } from 'firebase/firestore';
@@ -21,19 +21,14 @@ import { useUiMode } from '../context/useUiMode';
 import Disclosure from './ui/Disclosure';
 import ListenButton from './ui/ListenButton';
 import BulletinPriceLine from './profit/BulletinPriceLine';
-import toBn from '../utils/banglaNum';
 import { fetchOfficialBulletin, type OfficialBulletin } from '../services/marketPrices';
-import { cropKeyForProduce, priceEstimateRange, formatEstimate, estimateLine } from '../utils/gradePrice';
+import { cropKeyForProduce, offerPriceLine } from '../utils/gradePrice';
 
 const PRODUCE_TYPES = ['tomato', 'brinjal', 'dryFish', 'shrimp', 'salt', 'betelNut', 'mango', 'banana', 'coconut', 'chili'];
 
 interface GradeResult {
   grade: string;
   justification: string;
-  /** AI guess, middle of the range. Never a market rate. */
-  estimatedPriceBdt: number;
-  estimatedPriceLowBdt?: number;
-  estimatedPriceHighBdt?: number;
   shelfLife: string;
   bestMarket: string;
 }
@@ -69,28 +64,26 @@ export default function SmartGrade({ lang }: Props) {
     return () => ctrl.abort();
   }, [result, govCrop]);
 
-  const estimate = result ? priceEstimateRange(result) : null;
-  const estText = estimate ? formatEstimate(estimate, lang) : '';
+  const offerPrice = offerPriceLine(bulletin, govCrop, lang);
   const NOT_OFFICIAL_EN = 'This is not an official BSTI/DAM certificate.';
   const NOT_OFFICIAL_BN = 'এটি সরকারি (BSTI/DAM) সনদ নয়।';
 
   const offerText = () => {
     if (!result) return '';
     const name = t.produce[produce as keyof typeof t.produce];
-    const price = estimateLine(estimate, lang);
     return bn
       ? `[Agri-Copilot ফসল প্রস্তাব]
 ফসল: ${name}
 প্রাক-বাছাই গ্রেড: ${result.grade}
 পরিমাণ: ${buyerQuantityKg} কেজি
-দাম: ${price}। বাজারে যাচাই করুন।
+দাম: ${offerPrice}
 বাজারের ধরন (এআই-এর পরামর্শ): ${result.bestMarket}
 *এটি এআই-এর ছবি দেখে প্রাক-বাছাই। ${NOT_OFFICIAL_BN}*`
       : `[Agri-Copilot Offer]
 Produce: ${name}
 Indicative Grade: ${result.grade}
 Quantity: ${buyerQuantityKg} Kg
-Price: ${price}. Check at your market.
+Price: ${offerPrice}
 Market type (AI suggestion): ${result.bestMarket}
 *AI pre-grading from a photo. ${NOT_OFFICIAL_EN}*`;
   };
@@ -146,11 +139,9 @@ Market type (AI suggestion): ${result.bestMarket}
             produce,
             grade: gradeResult.grade,
             justification: gradeResult.justification,
-            estimatedPriceBdt: gradeResult.estimatedPriceBdt,
-            estimatedPriceLowBdt: typeof gradeResult.estimatedPriceLowBdt === 'number' ? gradeResult.estimatedPriceLowBdt : null,
-            estimatedPriceHighBdt: typeof gradeResult.estimatedPriceHighBdt === 'number' ? gradeResult.estimatedPriceHighBdt : null,
-            priceIsAiEstimate: true,
-            priceDisclaimer: 'AI estimate with no market data behind it; check at your market',
+            // The rules still require this number. 0 means "no price given": the photo check never prices.
+            estimatedPriceBdt: 0,
+            priceIsAiEstimate: false,
             assessmentType: 'indicative_visual_assessment',
             isStatutoryCertificate: false,
             authorityDisclaimer: 'Indicative visual assessment for farmgate bargaining; not statutory BSTI/DAM certification',
@@ -167,8 +158,7 @@ Market type (AI suggestion): ${result.bestMarket}
             summary: gradeResult.justification.substring(0, 300),
             keyFacts: [
               `ফসল: ${produce}`,
-              `মান গ্রেড: ${gradeResult.grade} (প্রাক-বাছাই)`,
-              `দামের এআই-অনুমান (বাজারে যাচাই করুন): ${estimateLine(priceEstimateRange(gradeResult), 'bn')}`
+              `মান গ্রেড: ${gradeResult.grade} (প্রাক-বাছাই)`
             ],
             crop: produce,
             insight: `গ্রেড ${gradeResult.grade} ফসল উৎপাদনে সক্ষম (বাজার দরকষাকষির সহায়ক প্রাক-বাছাই)`
@@ -428,21 +418,7 @@ Market type (AI suggestion): ${result.bestMarket}
                           <p className="text-xl sm:text-2xl md:text-3xl font-black text-gray-900 tracking-tighter">{t.produce[produce as keyof typeof t.produce]}</p>
                         </div>
                         <div className="space-y-2">
-                          {estimate ? (
-                            <div className="bg-amber-50 px-3 py-2 rounded-xl border border-amber-200">
-                              <div className="flex items-center space-x-2">
-                                <DollarSign className="w-4 h-4 text-amber-700" />
-                                <span className="text-base font-black text-gray-900">
-                                  {estText} <span className="text-sm text-gray-500">/ {t.perKg}</span>
-                                </span>
-                              </div>
-                              <p className="text-sm font-bold text-amber-800 mt-0.5">
-                                {bn ? 'এআই-এর অনুমান, বাজারে যাচাই করুন' : 'AI estimate. Check at your market.'}
-                              </p>
-                            </div>
-                          ) : (
-                            <p className="text-sm text-gray-600">{bn ? 'এআই দামের অনুমান দিতে পারেনি। বাজারে দাম জেনে নিন।' : 'The AI gave no price estimate. Ask at your market.'}</p>
-                          )}
+                          <p className="text-base font-bold text-gray-900">{bn ? 'আপনার বাজারে দাম যাচাই করুন' : 'Check the price at your market'}</p>
                           {govCrop ? (
                             <BulletinPriceLine lang={lang} cropKey={govCrop} bulletin={bulletin} />
                           ) : (
@@ -513,8 +489,8 @@ Market type (AI suggestion): ${result.bestMarket}
                       <ListenButton
                         lang={lang}
                         text={bn
-                          ? `গ্রেড ${result.grade}। ${estimate ? `দামের এআই-অনুমান ${toBn(estText)} টাকা কেজি। বাজারে যাচাই করুন।` : ''} ${NOT_OFFICIAL_BN}`
-                          : `Grade ${result.grade}. ${estimate ? `AI price estimate ${estText} per kg. Check at your market.` : ''} ${NOT_OFFICIAL_EN}`}
+                          ? `গ্রেড ${result.grade}। আপনার বাজারে দাম যাচাই করুন। ${NOT_OFFICIAL_BN}`
+                          : `Grade ${result.grade}. Check the price at your market. ${NOT_OFFICIAL_EN}`}
                       />
                     </div>
 
@@ -526,8 +502,8 @@ Market type (AI suggestion): ${result.bestMarket}
                         </div>
                         <p className={`${f11} text-gray-400`}>
                           {lang === 'bn'
-                            ? 'এআই-এর ছবি দেখে প্রাক-বাছাই। দাম অনুমান মাত্র, বাজারে যাচাই করুন। সরকারি (BSTI/DAM) সনদ নয়।'
-                            : 'AI pre-grading from a photo. Price is an estimate; check at your market. Not an official BSTI/DAM certificate.'}
+                            ? 'এআই-এর ছবি দেখে প্রাক-বাছাই। এতে দাম ধরা হয়নি, বাজারে যাচাই করুন। সরকারি (BSTI/DAM) সনদ নয়।'
+                            : 'AI pre-grading from a photo. It gives no price; check at your market. Not an official BSTI/DAM certificate.'}
                         </p>
                       </div>
                       <motion.button
@@ -584,7 +560,7 @@ Market type (AI suggestion): ${result.bestMarket}
                       {lang === 'bn' ? 'পাইকারি ক্রেতাকে বিবরণ পাঠান' : 'Send Offer to Buyer'}
                     </h3>
                     <p className={`${f11} text-stone-500`}>
-                      {lang === 'bn' ? 'প্রাক-বাছাই গ্রেড ও দামের অনুমান শেয়ার করুন' : 'Share indicative grade & price estimate'}
+                      {lang === 'bn' ? 'প্রাক-বাছাই গ্রেড শেয়ার করুন' : 'Share the indicative grade'}
                     </p>
                   </div>
                 </div>
@@ -607,8 +583,8 @@ Market type (AI suggestion): ${result.bestMarket}
                   <span className="font-bold text-blue-600 dark:text-blue-400">{bn ? 'গ্রেড ' : 'Grade '}{result.grade}</span>
                 </div>
                 <div className="flex justify-between font-medium text-stone-700 dark:text-stone-300">
-                  <span>{lang === 'bn' ? 'দাম (এআই-এর অনুমান):' : 'Price (AI estimate):'}</span>
-                  <span className="font-bold text-emerald-600 dark:text-emerald-400">{estimate ? `${estText}/${bn ? 'কেজি' : 'kg'}` : '-'}</span>
+                  <span>{lang === 'bn' ? 'দাম:' : 'Price:'}</span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">{offerPrice}</span>
                 </div>
               </div>
 

@@ -46,6 +46,12 @@ const ITEM_ORDER: CostItemKey[] = ['seeds', 'fertilizer', 'pesticide', 'irrigati
 export const COST_BAND = 0.1;
 /** Band around the expected yield. */
 export const YIELD_BAND = 0.15;
+/**
+ * How far below the Dhaka bulletin price the farm price may be. The bulletin is
+ * a city market price, so the low end of the estimate is worked out with this
+ * much taken off. A cautious assumption, PENDING AGRONOMIST REVIEW.
+ */
+export const BULLETIN_FARM_GATE_BAND = 0.25;
 /** A cost item is flagged when spent is at least this multiple of its typical full-season amount. */
 export const OVER_RATIO = 1.2;
 /** ...and at least this many taka over it (so a tiny plot is not flagged over a few taka). */
@@ -286,7 +292,8 @@ export const seasonForecast = (input: SeasonForecastInput): SeasonForecast => {
     const needsPrice = unsoldHigh > 0;
     if (!needsPrice || pricePerMon) {
       const price = pricePerMon?.value ?? 0;
-      const revLow = totals.revenue + unsoldLow * price;
+      const lowPrice = pricePerMon?.source === 'bulletin' ? price * (1 - BULLETIN_FARM_GATE_BAND) : price;
+      const revLow = totals.revenue + unsoldLow * lowPrice;
       const revHigh = totals.revenue + unsoldHigh * price;
       exact = expectedCostSource === 'actual' && expectedYieldSource === 'harvest' && !needsPrice;
       const low = revLow - expectedCost.high;
@@ -301,7 +308,9 @@ export const seasonForecast = (input: SeasonForecastInput): SeasonForecast => {
   let confidence: Confidence = 'medium';
   if (exact) confidence = 'high';
   else if (!expectedNet || (!isDay(season.sowingDate) && expenses.length === 0)) confidence = 'low';
-  else if (new Set(expenses.map((e) => e.category)).size >= HIGH_CONFIDENCE_ITEMS && realPrice) confidence = 'high';
+  else if (new Set(expenses.map((e) => e.category)).size >= HIGH_CONFIDENCE_ITEMS && realPrice && pricePerMon?.source !== 'bulletin')
+    // A Dhaka market price is not the farm price, so it never makes the estimate "high".
+    confidence = 'high';
 
   return {
     costSoFar: spent,

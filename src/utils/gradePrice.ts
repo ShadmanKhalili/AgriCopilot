@@ -1,11 +1,13 @@
 /**
  * Price wording for the produce grading screen.
  *
- * The price the AI returns is a rough guess with no data behind it. These
- * helpers keep it as a range, and link a graded product to the government
- * price bulletin only where the bulletin really carries that product.
+ * The photo check has no market data, so it gives no price. The only price
+ * shown is the government bulletin's, and only for products it really carries.
  * Free of React and network code so it can be unit-tested.
  */
+import type { OfficialBulletin } from '../services/marketPrices';
+import toBn from './banglaNum';
+import { bulletinWhenLabel, cropPriceFromBulletin } from './marketPriceView';
 
 /**
  * Grading product key -> crop key understood by `cropPriceFromBulletin`.
@@ -21,48 +23,15 @@ const PRODUCE_TO_CROP: Record<string, string> = {
 export const cropKeyForProduce = (produce: string | null | undefined): string | null =>
   (produce && PRODUCE_TO_CROP[produce]) || null;
 
-export interface PriceEstimate {
-  low: number;
-  high: number;
-  /** True when low and high differ. */
-  isRange: boolean;
-}
-
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
-
-/**
- * The AI's price as a low-high range. Uses the range fields when they are
- * usable, otherwise the single figure. Returns null when there is no usable
- * number, so the screen shows no price rather than "0".
- */
-export const priceEstimateRange = (r: {
-  estimatedPriceBdt?: unknown;
-  estimatedPriceLowBdt?: unknown;
-  estimatedPriceHighBdt?: unknown;
-}): PriceEstimate | null => {
-  if (finite(r.estimatedPriceLowBdt) && finite(r.estimatedPriceHighBdt) && r.estimatedPriceHighBdt > 0) {
-    const low = Math.round(Math.min(r.estimatedPriceLowBdt, r.estimatedPriceHighBdt));
-    const high = Math.round(Math.max(r.estimatedPriceLowBdt, r.estimatedPriceHighBdt));
-    return { low, high, isRange: low !== high };
+/** The price part of the offer text a farmer shares with a buyer. Never an AI figure. */
+export const offerPriceLine = (bulletin: OfficialBulletin | null, cropKey: string | null, lang: 'bn' | 'en'): string => {
+  const state = cropKey ? cropPriceFromBulletin(bulletin, cropKey) : null;
+  if (!state || state.kind !== 'official' || state.stale) {
+    return lang === 'bn' ? 'আলোচনা করে ঠিক হবে' : 'to be agreed';
   }
-  if (finite(r.estimatedPriceBdt) && r.estimatedPriceBdt > 0) {
-    const v = Math.round(r.estimatedPriceBdt);
-    return { low: v, high: v, isRange: false };
-  }
-  return null;
-};
-
-const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-const num = (n: number, lang: 'bn' | 'en') =>
-  lang === 'bn' ? String(n).replace(/[0-9]/g, (d) => BN_DIGITS[Number(d)]) : String(n);
-
-/** "৳৪০–৬০" or "৳40" (no unit). */
-export const formatEstimate = (e: PriceEstimate, lang: 'bn' | 'en'): string =>
-  e.isRange ? `৳${num(e.low, lang)}–${num(e.high, lang)}` : `৳${num(e.low, lang)}`;
-
-/** "৳40–60 per kg (AI estimate)" for messages and the certificate. */
-export const estimateLine = (e: PriceEstimate | null, lang: 'bn' | 'en'): string => {
-  if (!e) return lang === 'bn' ? 'দাম: অনুমান নেই' : 'Price: no estimate';
-  const p = formatEstimate(e, lang);
-  return lang === 'bn' ? `${p}/কেজি (এআই-এর অনুমান)` : `${p}/kg (AI estimate)`;
+  const { low, high } = state.price;
+  const when = bulletinWhenLabel(state, lang);
+  return lang === 'bn'
+    ? `আলোচনা করে ঠিক হবে (সরকারি তালিকায় ঢাকার বাজারে ৳${toBn(low)}–${toBn(high)}/কেজি, ${when})`
+    : `to be agreed (government list, Dhaka markets: ৳${low}–${high}/kg, ${when})`;
 };

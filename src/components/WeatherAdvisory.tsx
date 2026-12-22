@@ -21,6 +21,7 @@ import { useUiMode } from '../context/useUiMode';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { useLocationName } from '../hooks/useLocationName';
 import { todaySignals, todayWeatherFromFeed, weekSignalsFromFeed, type TodayWeather } from '../utils/todaySignals';
+import { addDaysToDateString } from '../utils/farmTaskDates';
 import { isSafeSprayWindowHour } from '../../netlify/functions/_shared/spray-window';
 import Disclosure from './ui/Disclosure';
 import Card from './ui/Card';
@@ -44,11 +45,27 @@ const CONDITION_BN: Record<string, string> = {
   Snowy: 'তুষারপাত',
   Showers: 'বৃষ্টির ঝাপটা',
   Thunderstorm: 'বজ্রসহ বৃষ্টি',
-  Unknown: 'অজানা',
+  Unknown: 'তথ্য নেই',
+};
+
+/** The sky from the weather code. No code means no reading: never "Sunny" by default. */
+const conditionFromCode = (code: unknown): string => {
+  if (typeof code !== 'number' || !Number.isFinite(code)) return 'Unknown';
+  if (code >= 95) return 'Thunderstorm';
+  if (code >= 80 && code <= 82) return 'Showers';
+  if (code >= 71 && code <= 77) return 'Snowy';
+  if (code >= 51 && code <= 67) return 'Rainy';
+  if (code >= 45 && code <= 48) return 'Foggy';
+  if (code >= 1 && code <= 3) return 'Partly Cloudy';
+  return code === 0 ? 'Sunny' : 'Unknown';
 };
 
 /** What the window holds when no safe time was found. The server sends a similar English sentence. */
 const NO_SAFE_WINDOW = 'No safe window in the next 24 hours';
+
+const WEEKDAY_BN: Record<string, string> = {
+  Sun: 'রবিবার', Mon: 'সোমবার', Tue: 'মঙ্গলবার', Wed: 'বুধবার', Thu: 'বৃহস্পতিবার', Fri: 'শুক্রবার', Sat: 'শনিবার',
+};
 
 /** The safe-window text in the farmer's language (the server's day names and "no window" sentence are English). */
 const localizeSprayWindow = (raw: string | undefined, bn: boolean): string | undefined => {
@@ -62,6 +79,7 @@ const localizeSprayWindow = (raw: string | undefined, bn: boolean): string | und
   return raw
     .replace(/^Today,/, 'আজ,')
     .replace(/^Tomorrow,/, 'আগামীকাল,')
+    .replace(/^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day,/, (m) => `${WEEKDAY_BN[m.slice(0, 3)]},`)
     .replace(/(\d{1,2}):(\d{2})\s*(AM|PM)/gi, (_m, h, mm, ap) => {
       const hour12 = Number(h);
       const hour24 = (hour12 % 12) + (ap.toUpperCase() === 'PM' ? 12 : 0);
@@ -272,14 +290,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
       }
 
       if (activeModel === 'weathernext3' && wnData && wnData.current) {
-        const code = wnData.current?.weather_code || 0;
-        let condition = 'Sunny';
-        if (code >= 1 && code <= 3) condition = 'Partly Cloudy';
-        else if (code >= 45 && code <= 48) condition = 'Foggy';
-        else if (code >= 51 && code <= 67) condition = 'Rainy';
-        else if (code >= 71 && code <= 77) condition = 'Snowy';
-        else if (code >= 80 && code <= 82) condition = 'Showers';
-        else if (code >= 95 && code <= 99) condition = 'Thunderstorm';
+        const condition = conditionFromCode(wnData.current?.weather_code);
 
         // Extract Hourly timeline
         const hourlyItems: HourlyForecastItem[] = [];
@@ -438,23 +449,21 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
               const endWindow = new Date(times[i + 2]);
               const formatTime = (d: Date) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
               
-              const startDay = new Date(times[i]).getDate();
-              const refDay = new Date(referenceTime).getDate();
-              const dayStr = startDay === refDay ? (lang === 'bn' ? "আজ" : "Today") : (lang === 'bn' ? "আগামীকাল" : "Tomorrow");
+              // The feed's times are Dhaka-local, so compare its calendar dates, not the phone's.
+              const startKey = String(times[i]).slice(0, 10);
+              const refKey = String(referenceTime).slice(0, 10);
+              const dayStr = startKey === refKey
+                ? 'Today'
+                : startKey === addDaysToDateString(refKey, 1)
+                  ? 'Tomorrow'
+                  : new Date(`${startKey}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
               safeSprayingWindow = `${dayStr}, ${formatTime(startWindow)} - ${formatTime(endWindow)}`;
               break;
             }
           }
         }
 
-        const code = weatherData.current?.weather_code || 0;
-        let condition = 'Sunny';
-        if (code >= 1 && code <= 3) condition = 'Partly Cloudy';
-        else if (code >= 45 && code <= 48) condition = 'Foggy';
-        else if (code >= 51 && code <= 67) condition = 'Rainy';
-        else if (code >= 71 && code <= 77) condition = 'Snowy';
-        else if (code >= 80 && code <= 82) condition = 'Showers';
-        else if (code >= 95 && code <= 99) condition = 'Thunderstorm';
+        const condition = conditionFromCode(weatherData.current?.weather_code);
 
         const currentSoilMoisture = weatherData.hourly?.soil_moisture_0_to_7cm ? weatherData.hourly.soil_moisture_0_to_7cm[currentIndex] : undefined;
 
@@ -1114,8 +1123,10 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                     >
                       {weather.condition === 'Sunny' ? (
                         <Sun className="w-12 h-12 sm:w-14 sm:h-14 text-amber-500 drop-shadow-sm" />
-                      ) : (
+                      ) : ['Rainy', 'Showers', 'Thunderstorm'].includes(weather.condition) ? (
                         <CloudRain className="w-12 h-12 sm:w-14 sm:h-14 text-sky-500 drop-shadow-sm" />
+                      ) : (
+                        <Cloud className="w-12 h-12 sm:w-14 sm:h-14 text-stone-400 drop-shadow-sm" />
                       )}
                     </motion.div>
                     <div>
@@ -1126,7 +1137,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                         <span className="text-lg sm:text-xl font-bold text-blue-600 dark:text-blue-400 ml-1">°C</span>
                       </div>
                       <p className="text-xs sm:text-sm font-bold text-stone-600 dark:text-stone-400 uppercase tracking-wide mt-0.5">
-                        {bn ? (CONDITION_BN[weather.condition] ?? weather.condition) : weather.condition}
+                        {bn ? (CONDITION_BN[weather.condition] ?? weather.condition) : weather.condition === 'Unknown' ? 'No data' : weather.condition}
                       </p>
                     </div>
                   </div>
