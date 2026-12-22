@@ -23,6 +23,7 @@ import {
   __resetGlobalCapMemoryForTests,
   chargeGlobalAiCall,
   dhakaDayKey,
+  DEFAULT_GLOBAL_DAILY_CALL_CAP,
   globalDailyCallCap,
 } from './usage-quota.ts';
 
@@ -79,6 +80,26 @@ describe('globalDailyCallCap', () => {
     }
     process.env.AI_GLOBAL_DAILY_CALL_CAP = '5000';
     expect(globalDailyCallCap()).toBe(5000);
+  });
+});
+
+describe('on the live site', () => {
+  beforeEach(() => {
+    process.env.SITE_ID = 'site-1';
+  });
+  afterEach(() => {
+    delete process.env.SITE_ID;
+  });
+  it('uses the default cap when none was set, or when it is a typo', () => {
+    expect(globalDailyCallCap()).toBe(DEFAULT_GLOBAL_DAILY_CALL_CAP);
+    process.env.AI_GLOBAL_DAILY_CALL_CAP = '5,000 calls';
+    expect(globalDailyCallCap()).toBe(DEFAULT_GLOBAL_DAILY_CALL_CAP);
+  });
+  it('has no cap only when that was chosen', () => {
+    for (const off of ['off', 'OFF', '0']) {
+      process.env.AI_GLOBAL_DAILY_CALL_CAP = off;
+      expect(globalDailyCallCap()).toBeNull();
+    }
   });
 });
 

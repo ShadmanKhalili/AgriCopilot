@@ -27,6 +27,8 @@ Nothing changes for farmers until the variables below are set.
 | `APP_CHECK_MODE` | `monitor` first |
 
 ### 4. Roll out in two steps
+If `APP_CHECK_MODE` is not set, the live site runs in monitor mode (failures are logged, nobody is refused). Set `off` to stop the check.
+
 1. **Monitor** (`APP_CHECK_MODE=monitor`): the server verifies every token and logs failures as `[app-check] monitor: <reason>` in the Netlify function log for `ai-proxy`, but allows the request. Watch for a few days. Reasons: `missing_token` (old cached app version, blocked reCAPTCHA, ad blocker), `bad_audience` / `bad_issuer` (wrong `APP_CHECK_PROJECT_NUMBER`), `not_configured` (variable missing), `expired`, `bad_signature`.
    If almost every request fails, fix the cause before moving on.
 2. **Enforce** (`APP_CHECK_MODE=enforce`): a missing or invalid token is refused with `401 {"error":"app_check"}` and the app shows "reload the page". Old app versions open in a browser tab will fail until reloaded. To roll back, set the mode back to `monitor` or `off` (no redeploy needed for server variables beyond Netlify's normal env change).
@@ -39,11 +41,11 @@ In the App Check console you can also **Enforce** App Check for Firestore and Au
 
 ## B. Global daily call cap
 
-Set `AI_GLOBAL_DAILY_CALL_CAP` to the most AI calls the whole app may serve in one Dhaka day (text, audio and live sessions all count). Pick it from the daily budget you are willing to pay for, divided by the average cost of a call. Examples: `5000`.
+Set `AI_GLOBAL_DAILY_CALL_CAP` to the most AI calls the whole app may serve in one Dhaka day (text, audio and live sessions all count). Pick it from the daily budget you are willing to pay for, divided by the average cost of a call. Examples: `5000`. If it is not set, the live site uses 3000. Set `off` for no cap.
 
 - Requires `FIREBASE_SERVICE_ACCOUNT` (see `PHASE6_SETUP.md`). The count lives in Firestore at `aiUsageGlobal/<YYYY-MM-DD>` (fields `calls`, `textCalls`, `audioCalls`, `liveCalls`); no browser can write there (the Firestore rules deny every collection they do not mention).
 - When the cap is reached the AI proxy answers `503 {"error":"daily_capacity"}` and the app tells the farmer, in Bangla or English, that the app's AI limit for today is used up. It resets at midnight Bangladesh time.
 - A call refused by the cap does not use the farmer's own daily allowance.
 - If the counter cannot be reached (Firestore outage, no service account), the cap is skipped for that call and a warning is logged; the per-account allowance still applies.
 - The count includes calls refused over the cap, so the counter can read a little above the cap on a busy day.
-- To raise or lift the cap during the day, change or clear the variable (a new Netlify deploy or env update applies it); the day's count is kept.
+- To raise or lift the cap during the day, change the variable, or set it to `off`, (a new Netlify deploy or env update applies it); the day's count is kept.

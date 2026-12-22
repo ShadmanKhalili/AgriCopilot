@@ -22,6 +22,7 @@
  * collection that lives under a document, so `runQuery` is used instead.
  */
 
+import { isDeployed } from './deployed.ts';
 import { adminFetch, firestoreDocumentName, serviceAccountConfigured } from './service-account.ts';
 
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'studio-1309545077-89018';
@@ -235,19 +236,26 @@ export const recordAiUsage = async (
 // default-deny covers the collection) and incremented atomically with a
 // `documents:commit` field transform, so parallel instances never lose a count.
 //
-// Off unless AI_GLOBAL_DAILY_CALL_CAP is set to a positive number.
+// AI_GLOBAL_DAILY_CALL_CAP sets the cap; 'off' (or 0) removes it. When it was
+// never set, the live site uses DEFAULT_GLOBAL_DAILY_CALL_CAP and local dev has none.
 
 /** The error code the AI endpoints answer (HTTP 503) when the cap is reached. */
 export const DAILY_CAPACITY_ERROR = 'daily_capacity';
 
 const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
 
-/** The cap on charged AI calls per Dhaka day, or null when none is set. */
+/** The live site's cap when nobody set one: a forgotten setting must not mean unlimited spending. */
+export const DEFAULT_GLOBAL_DAILY_CALL_CAP = 3000;
+
+/** The cap on charged AI calls per Dhaka day, or null when there is none. */
 export const globalDailyCallCap = (): number | null => {
   const raw = (process.env.AI_GLOBAL_DAILY_CALL_CAP || '').trim();
-  if (!raw) return null;
+  const fallback = isDeployed() ? DEFAULT_GLOBAL_DAILY_CALL_CAP : null;
+  if (!raw) return fallback;
+  if (/^(off|0)$/i.test(raw)) return null;
   const value = Math.trunc(Number(raw));
-  return Number.isFinite(value) && value > 0 ? value : null;
+  // A typo is not a decision to remove the cap.
+  return Number.isFinite(value) && value > 0 ? value : fallback;
 };
 
 /** The current Asia/Dhaka calendar day as `YYYY-MM-DD` (Bangladesh has no DST). */
@@ -299,7 +307,7 @@ export const chargeGlobalAiCall = async (
   const step = String(Math.max(1, Math.trunc(weight) || 1));
   try {
     if (!serviceAccountConfigured()) {
-      console.warn('[usage-quota] AI_GLOBAL_DAILY_CALL_CAP is set but no service account is configured; cap not enforced.');
+      console.warn('[usage-quota] there is a daily AI cap but no service account is configured; cap not enforced.');
       return { ok: true, enabled: false };
     }
     const increment = { integerValue: step };

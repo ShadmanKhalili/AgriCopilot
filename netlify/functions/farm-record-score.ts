@@ -14,6 +14,7 @@
  * The same handler serves the Express route in server.ts (local dev).
  */
 
+import { verifyAppCheck } from './_shared/app-check.ts';
 import { authenticate } from './_shared/auth.ts';
 import {
   RECORD_SCORE_MIN_INTERVAL_MIN,
@@ -60,6 +61,8 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
 
   const { user } = await authenticate(request);
   if (!user) return jsonResponse(401, { error: 'signed_out' });
+  const appCheck = await verifyAppCheck(request);
+  if (!appCheck.ok) return jsonResponse(401, { error: 'app_check' });
   if (user.isGuest) return jsonResponse(403, { error: 'guest_account' });
 
   const uid = user.uid;

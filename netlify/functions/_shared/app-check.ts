@@ -13,9 +13,9 @@
  *
  *   https://firebaseappcheck.googleapis.com/v1/jwks
  *
- * Configuration (all optional, OFF by default):
+ * Configuration (all optional; unset means 'monitor' on the live site and 'off' elsewhere):
  *
- *   APP_CHECK_MODE            'off' (default) | 'monitor' | 'enforce'
+ *   APP_CHECK_MODE            'off' | 'monitor' | 'enforce'
  *   APP_CHECK_PROJECT_NUMBER  the Firebase project NUMBER (not the id)
  *
  * - off:     nothing is checked; no network call is made.
@@ -30,6 +30,7 @@
 
 import { createPublicKey, verify as cryptoVerify } from 'node:crypto';
 import type { JsonWebKey as NodeJsonWebKey } from 'node:crypto';
+import { isDeployed } from './deployed.ts';
 
 export const APP_CHECK_HEADER_NAME = 'x-firebase-appcheck';
 export const APP_CHECK_JWKS_URL = 'https://firebaseappcheck.googleapis.com/v1/jwks';
@@ -47,12 +48,18 @@ export type AppCheckMode = 'off' | 'monitor' | 'enforce';
 
 export type AppCheckResult = { ok: true } | { ok: false; reason: string };
 
-/** The configured mode; anything unrecognised means 'off'. */
+/**
+ * The configured mode. Unset or unrecognised means 'monitor' on the live site,
+ * so failures show in the logs instead of the check being silently absent. It
+ * is not 'enforce': without the project number and the site key that would
+ * refuse every farmer. Locally it means 'off'.
+ */
 export const appCheckMode = (): AppCheckMode => {
   const raw = String(process.env.APP_CHECK_MODE || '')
     .trim()
     .toLowerCase();
-  return raw === 'monitor' || raw === 'enforce' ? raw : 'off';
+  if (raw === 'monitor' || raw === 'enforce' || raw === 'off') return raw;
+  return isDeployed() ? 'monitor' : 'off';
 };
 
 // ── JWKS cache ───────────────────────────────────────────────────────────

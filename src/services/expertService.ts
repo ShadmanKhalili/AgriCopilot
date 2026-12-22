@@ -25,6 +25,8 @@ import {
   limit,
 } from 'firebase/firestore';
 import { db } from '../firestore';
+import { auth, isGuestUser } from '../firebase';
+import { GUEST_CONSULTATION_LIMIT, GUEST_LIMIT_CODE, nextGuestConsultationId } from '../utils/guestConsultations';
 import { sanitizeString } from '../utils/security';
 import type { FarmerProfileData } from '../utils/farmerProfiler';
 import {
@@ -55,6 +57,11 @@ const MESSAGE_PAGE_LIMIT = 200;
 export const describeError = (error: any, lang: string): string => {
   const code = String(error?.code || '');
   const bn = lang === 'bn';
+  if (code === GUEST_LIMIT_CODE) {
+    return bn
+      ? 'অতিথি হিসেবে ২টির বেশি অনুরোধ পাঠানো যায় না। আরও পাঠাতে অ্যাকাউন্টে ঢুকুন।'
+      : 'A guest can send at most 2 requests. Sign in to send more.';
+  }
   if (code.includes('permission-denied')) {
     return bn
       ? 'সার্ভারে অনুমতি পাওয়া যায়নি। ফায়ারস্টোর নিয়ম (rules) আপডেট করা হয়েছে কি না দেখুন।'
@@ -407,6 +414,16 @@ export interface CreateConsultationInput {
   seed?: ExpertRequestSeed;
 }
 
+/** Where the request is stored: any new id, or one of two fixed ids for a guest (the rules enforce it). */
+const newConsultationRef = async (farmerId: string) => {
+  const col = collection(db, 'consultations');
+  if (!isGuestUser(auth.currentUser)) return doc(col);
+  const mine = await getDocs(query(col, where('farmerId', '==', farmerId), limit(GUEST_CONSULTATION_LIMIT)));
+  const id = nextGuestConsultationId(farmerId, mine.docs.map((d) => d.id));
+  if (!id) throw Object.assign(new Error('Guest request limit reached'), { code: GUEST_LIMIT_CODE });
+  return doc(col, id);
+};
+
 export const createConsultation = async (input: CreateConsultationInput): Promise<string> => {
   const nowMs = Date.now();
   const now = new Date(nowMs).toISOString();
@@ -440,7 +457,8 @@ export const createConsultation = async (input: CreateConsultationInput): Promis
     updatedAt: now,
   };
 
-  const ref = await addDoc(collection(db, 'consultations'), payload);
+  const ref = await newConsultationRef(input.farmerId);
+  await setDoc(ref, payload);
   // Case details are a protected subdocument: the phone number, diagnosis
   // snapshot and farmer's description never sit on the listable parent doc.
   await setDoc(doc(db, 'consultations', ref.id, 'case', 'current'), {

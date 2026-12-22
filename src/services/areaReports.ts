@@ -14,6 +14,7 @@
  * and must never block or break the farmer's own task.
  */
 
+import { getAppCheckHeader } from '../appCheck';
 import { auth } from '../firebase';
 import {
   AREA_SUMMARY_VERSION,
@@ -46,7 +47,7 @@ export const sendAreaReport = async (input: AreaReportInput): Promise<AreaReport
     const token = await user.getIdToken();
     const response = await fetch('/api/area-report', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(await getAppCheckHeader()) },
       body: JSON.stringify(input),
       signal: AbortSignal.timeout(15000),
     });

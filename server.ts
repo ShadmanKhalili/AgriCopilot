@@ -453,41 +453,11 @@ async function startServer() {
 
   // Anonymous area reports (warnings and local prices). Same handler as the
   // Netlify function: build a Request from the Express one and call it.
-  app.post("/api/area-report", async (req, res) => {
-    try {
-      const response = await areaReportHandler(
-        new Request("http://localhost/api/area-report", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(req.headers.authorization ? { Authorization: String(req.headers.authorization) } : {}),
-          },
-          body: JSON.stringify(req.body ?? null),
-        })
-      );
-      res.status(response.status).type("application/json").send(await response.text());
-    } catch {
-      res.status(500).json({ error: "area_report_failed" });
-    }
-  });
+  app.post("/api/area-report", (req, res) => callFetchHandler(areaReportHandler, req, res));
 
   // Farm record score (Phase 7). Calculated on the server so the farmer cannot
   // type the number; same handler as the Netlify function.
-  app.post("/api/farm-record-score", async (req, res) => {
-    try {
-      const response = await farmRecordScoreHandler(
-        new Request("http://localhost/api/farm-record-score", {
-          method: "POST",
-          headers: {
-            ...(req.headers.authorization ? { Authorization: String(req.headers.authorization) } : {}),
-          },
-        })
-      );
-      res.status(response.status).type("application/json").send(await response.text());
-    } catch {
-      res.status(500).json({ error: "farm_record_score_failed" });
-    }
-  });
+  app.post("/api/farm-record-score", (req, res) => callFetchHandler(farmRecordScoreHandler, req, res));
 
   // Phase 9 assistant (talk and read). Same handler as the Netlify function.
   app.post("/api/assistant", aiLimiter, (req, res) => callFetchHandler(assistantHandler, req, res));
@@ -733,10 +703,9 @@ async function startServer() {
   // Proxy for IP Geolocation fallback (strictly aligned with Bangladesh regional focus)
   app.get("/api/ip-location", async (req, res) => {
     try {
-      const forwarded = req.headers['x-forwarded-for'];
-      const rawClientIp = typeof forwarded === 'string'
-        ? forwarded.split(',')[0].trim()
-        : (req.socket.remoteAddress || '');
+      // req.ip honours 'trust proxy' (one hop). The first x-forwarded-for entry
+      // is whatever the caller typed, so it is not used.
+      const rawClientIp = req.ip || '';
 
       // Strict IPv4/IPv6 literal only: the value goes into a URL path, so
       // anything else (paths, queries, hostnames) is refused.

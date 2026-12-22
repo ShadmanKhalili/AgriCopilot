@@ -38,6 +38,16 @@ describe('ip-location function', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://get.geojs.io/v1/ip/geo/103.4.5.6.json');
   });
 
+  it('stops one address after 60 calls a minute and sends no CORS header', async () => {
+    fetchMock.mockResolvedValue(geo('23.7', '90.4'));
+    const from = { 'x-nf-client-connection-ip': '103.9.9.9' };
+    const first: any = await call(from);
+    expect(first.headers).not.toHaveProperty('Access-Control-Allow-Origin');
+    for (let i = 1; i < 60; i += 1) await call(from);
+    expect((await call(from)).statusCode).toBe(429);
+    expect(fetchMock).toHaveBeenCalledTimes(60);
+  });
+
   it('accepts an IPv6 literal', async () => {
     fetchMock.mockResolvedValue(geo('23.7', '90.4'));
     await call({ 'x-nf-client-connection-ip': '2001:db8::1' });
