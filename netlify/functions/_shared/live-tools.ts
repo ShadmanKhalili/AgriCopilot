@@ -330,7 +330,7 @@ export interface LiveToolHandlerDeps {
    * Count one call for this uid today and return the new count
    * (`countLiveToolCall`: an atomic increment on the server-only
    * `liveUsage/{uid}_{day}` doc, ≤ 1 s). null = the counter could not be
-   * reached: the call is allowed (fails open; the per-IP limit still applies).
+   * reached: a guest is refused, anyone else is allowed (the per-IP limit still applies).
    * Missing: no daily cap (tests, tools).
    */
   countToolCall?: (uid: string) => Promise<number | null>;
@@ -348,6 +348,10 @@ export const countLiveToolCall = (adminFetch: AdminFetchLike, uid: string, when:
 const DAILY_CAP_MESSAGE = {
   bn: 'আজ লাইভ সেশনে অনেকবার তথ্য দেখা হয়েছে। কাল আবার চেষ্টা করুন; লাইভ কথা বলা চালু থাকবে।',
   en: "Today's limit for live look-ups is used up. Please try again tomorrow; the live conversation still works.",
+};
+const COUNTER_DOWN_MESSAGE = {
+  bn: 'এখন তথ্য দেখা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।',
+  en: 'The look-up is busy. Please try again in a moment.',
 };
 const RATE_LIMIT_MESSAGE = {
   bn: 'এই সংযোগ থেকে অনেক অনুরোধ এসেছে। এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।',
@@ -404,6 +408,8 @@ export const handleLiveToolRequest = async (request: Request, deps: LiveToolHand
         count = null;
       }
       if (count === null) {
+        // Guest accounts are free to make, so an unknown count is not a pass for them.
+        if (user.isGuest) return jsonResponse(503, { error: COUNTER_DOWN_MESSAGE[req.lang], code: 'busy' });
         console.warn('[live-tool] daily call counter unavailable; call allowed.');
       } else if (count > liveToolDailyCap()) {
         return jsonResponse(429, { error: DAILY_CAP_MESSAGE[req.lang], code: 'daily_limit' });

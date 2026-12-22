@@ -1,6 +1,7 @@
 import { Handler } from '@netlify/functions';
 import { GoogleGenAI } from '@google/genai';
 import { extractBearerTokenFromHeader, verifyIdToken } from './_shared/auth.ts';
+import { countGuestAddress } from './_shared/shared-limit.ts';
 import { checkIpRateLimit, extractClientIpFromHeaders, liveTokensPerIpPerMinute } from './_shared/ip-limit.ts';
 import { issueLiveToken, liveTokenMessage, reserveLiveRetry, serverFarmContext } from './_shared/live-token.ts';
 import { adminFetch } from './_shared/service-account.ts';
@@ -121,6 +122,24 @@ export const handler: Handler = async (event) => {
             ? 'অ্যাপটি যাচাই করা যায়নি। পাতাটি আবার খুলে চেষ্টা করুন।'
             : 'The app could not be verified. Please reload the page and try again.',
       });
+    }
+
+    // Guest sessions from one address, counted across every server instance.
+    const guestAddress = await countGuestAddress(
+      user.isGuest,
+      extractClientIpFromHeaders(event.headers as Record<string, string | undefined> | undefined)
+    );
+    if (guestAddress === 'limited') {
+      return json(429, {
+        code: 'LIVE_RATE_LIMITED',
+        error:
+          lang === 'bn'
+            ? 'এই সংযোগ থেকে অতিথি হিসেবে অনেক অনুরোধ এসেছে। অ্যাকাউন্টে ঢুকুন, অথবা এক ঘণ্টা পরে আবার চেষ্টা করুন।'
+            : 'Too many guest AI requests from this connection. Please sign in, or try again in an hour.',
+      });
+    }
+    if (guestAddress === 'unavailable') {
+      return json(503, { code: 'LIVE_FAILED', error: liveTokenMessage('LIVE_FAILED', lang) });
     }
 
     // The app-wide daily AI cap (AI_GLOBAL_DAILY_CALL_CAP, or the live site's default).

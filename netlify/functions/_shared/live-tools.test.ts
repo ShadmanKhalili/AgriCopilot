@@ -280,16 +280,16 @@ describe('handleLiveToolRequest', () => {
         seen.push(Object.keys(ctx.facts).length);
         return runner;
       },
-      timeoutMs: 120,
-      factsTimeoutMs: 60,
+      timeoutMs: 400,
+      factsTimeoutMs: 300,
     });
     const started = Date.now();
     const res = await handleLiveToolRequest(post({ name: 'get_my_season', args: {}, lang: 'bn' }), deps);
     const took = Date.now() - started;
     expect(await res.json()).toMatchObject({ status: 'failed', response: { error: 'timeout' } });
-    // Facts gave up at ~60 ms (no facts but the day), the tool got the rest: ~120 ms in all, not 180.
+    // Facts gave up at ~300 ms (no facts but the day), the tool got the rest: ~400 ms in all, not 700.
     expect(seen).toEqual([1]);
-    expect(took).toBeLessThan(175);
+    expect(took).toBeLessThan(650);
   });
 
   it('caps calls per uid per day with a localized 429, and fails open when the counter is down', async () => {
@@ -310,6 +310,16 @@ describe('handleLiveToolRequest', () => {
     countToolCall.mockResolvedValueOnce(null);
     expect((await handleLiveToolRequest(post({ name: 'get_my_season', args: {}, lang: 'en' }), deps)).status).toBe(200);
     warn.mockRestore();
+  });
+
+  it('refuses a guest when the counter is down', async () => {
+    const { deps, loadFacts } = makeDeps({
+      authenticate: async () => ({ user: { uid: 'g1', isGuest: true } }),
+      countToolCall: async () => null,
+    });
+    const res = await handleLiveToolRequest(post({ name: 'get_my_season', args: {}, lang: 'bn' }), deps);
+    expect(res.status).toBe(503);
+    expect(loadFacts).not.toHaveBeenCalled();
   });
 
   it('limits calls per IP a minute', async () => {

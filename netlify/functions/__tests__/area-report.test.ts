@@ -5,6 +5,8 @@ const state = vi.hoisted(() => ({
   user: { uid: 'farmer-1', email: 'f@example.test', emailVerified: true, isGuest: false, createdAtMs: null } as any,
   hasDiagnosis: true,
   diagnosisThrows: false,
+  hasReceipt: true,
+  pushClaimed: true,
   store: { status: 'stored', farmers: 1, crossedThreshold: false } as any,
   storeThrows: false,
   pushes: [] as any[],
@@ -35,7 +37,12 @@ vi.mock('../_shared/area-diagnosis.ts', () => ({
   },
 }));
 
+vi.mock('../_shared/diagnosis-receipt.ts', () => ({
+  hasDiagnosisReceipt: async () => state.hasReceipt,
+}));
+
 vi.mock('../_shared/area-store.ts', () => ({
+  claimAreaPush: async () => state.pushClaimed,
   recordAreaReport: async (_deps: any, report: any, uid: string) => {
     state.storeCalls.push({ report, uid });
     if (state.storeThrows) throw new Error('area_store_commit_403');
@@ -81,6 +88,8 @@ beforeEach(() => {
   state.user = { uid: 'farmer-1', email: 'f@example.test', emailVerified: true, isGuest: false, createdAtMs: null };
   state.hasDiagnosis = true;
   state.diagnosisThrows = false;
+  state.hasReceipt = true;
+  state.pushClaimed = true;
   state.store = { status: 'stored', farmers: 1, crossedThreshold: false };
   state.storeThrows = false;
   state.pushes = [];
@@ -184,6 +193,14 @@ describe('area-report handler: diagnosis requirement', () => {
     expect(state.pushes).toHaveLength(0);
   });
 
+  it('answers 403 when the app saved a diagnosis that our AI never gave', async () => {
+    state.hasReceipt = false;
+    const response = await handler(post(problemBody()));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'no_recent_diagnosis' });
+    expect(state.storeCalls).toHaveLength(0);
+  });
+
   it('answers 502 when the diagnosis cannot be checked, without leaking the uid', async () => {
     state.diagnosisThrows = true;
     const response = await handler(post(problemBody()));
@@ -215,6 +232,13 @@ describe('area-report handler: storing and notifying', () => {
       url: '/#community-radar',
     });
     expect(state.pushes[0].message.bodyBn).toContain('আলু');
+  });
+
+  it('sends no second warning to an area on the same day', async () => {
+    state.store = { status: 'stored', farmers: 3, crossedThreshold: true };
+    state.pushClaimed = false;
+    expect((await handler(post(problemBody()))).status).toBe(200);
+    expect(state.pushes).toHaveLength(0);
   });
 
   it('does not notify before the threshold, for a repeat, or for a price report', async () => {

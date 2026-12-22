@@ -52,6 +52,8 @@ export interface ExpertAlertDeps {
   sendPushToUser: (uid: string, message: PushMessage) => Promise<number>;
   pushConfigured: () => boolean;
   clientIp: (request: Request) => string | null;
+  /** This uid's calls this hour, counted across every server instance; null when it cannot be read. */
+  countAlert?: (uid: string) => Promise<number | null>;
   now?: () => number;
 }
 
@@ -62,8 +64,8 @@ const jsonResponse = (status: number, payload: unknown): Response =>
   });
 
 // ---------------------------------------------------------------------------
-// Hourly counters (per warm instance, like ip-limit.ts: a floor, not a wall;
-// the one-alert-per-request mark is the real cap).
+// Hourly counters per warm instance, like ip-limit.ts: a cheap first floor.
+// `countAlert` is the count shared by every instance.
 
 const HOUR_MS = 60 * 60 * 1000;
 const counters = new Map<string, { startedAt: number; count: number }>();
@@ -93,8 +95,8 @@ export const __resetExpertAlertLimitsForTests = (): void => {
 // ---------------------------------------------------------------------------
 // Pure pieces.
 
-/** Firestore auto ids are 20 letters and digits; allow a little more, nothing else. */
-const REQUEST_ID = /^[A-Za-z0-9]{1,64}$/;
+/** Firestore auto ids are 20 letters and digits; a guest's request is `{uid}_g1` or `_g2` (guestConsultations.ts). */
+const REQUEST_ID = /^[A-Za-z0-9_-]{1,140}$/;
 
 /** `{ requestId }` from the raw body, or null. */
 export const parseAlertBody = (raw: string): string | null => {
@@ -292,6 +294,9 @@ export const handleExpertAlertRequest = async (request: Request, deps: ExpertAle
       !countHourly(ip ? `ip|${ip}` : '', ALERTS_PER_IP_PER_HOUR, nowMs)) {
     return jsonResponse(429, { error: 'rate_limited' });
   }
+
+  const shared = deps.countAlert ? await deps.countAlert(user.uid).catch(() => null) : null;
+  if (shared !== null && shared > ALERTS_PER_UID_PER_HOUR) return jsonResponse(429, { error: 'rate_limited' });
 
   // 3. The body.
   const declared = Number(request.headers.get('content-length'));
