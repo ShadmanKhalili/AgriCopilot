@@ -648,7 +648,7 @@ export default async (request: Request, _context: any): Promise<Response> => {
   }
 
   // ── 1b. Firebase App Check ───────────────────────────────────────────────
-  // Off unless APP_CHECK_MODE is set. In "monitor" a failure is only logged;
+  // APP_CHECK_MODE; when unset, monitor on the live site. In "monitor" a failure is only logged;
   // in "enforce" a request without a valid token from the real web app is
   // refused here, before any quota or Gemini work.
   const appCheck = await verifyAppCheck(request);
@@ -774,7 +774,7 @@ export default async (request: Request, _context: any): Promise<Response> => {
   // counting again after the write catches a burst. A call that fails upstream
   // stays counted, because the ledger can't be edited.
   //
-  // The app-wide daily cap (AI_GLOBAL_DAILY_CALL_CAP, off unless set) is charged
+  // The app-wide daily cap (AI_GLOBAL_DAILY_CALL_CAP, or the live site's default) is charged
   // first, so a call refused because the whole app is out of budget does not
   // also eat the caller's own allowance.
   const globalCharge = await chargeGlobalAiCall(isAudio ? "audio" : "text");

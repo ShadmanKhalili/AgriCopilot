@@ -14,6 +14,7 @@
  * The same handler serves the Express route in server.ts (local dev).
  */
 
+import { verifyAppCheck } from './_shared/app-check.ts';
 import { authenticate } from './_shared/auth.ts';
 import { cleanAreaReport } from './_shared/area-model.ts';
 import { recordAreaReport } from './_shared/area-store.ts';
@@ -47,6 +48,8 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
 
   const { user } = await authenticate(request);
   if (!user) return jsonResponse(401, { error: 'signed_out' });
+  const appCheck = await verifyAppCheck(request);
+  if (!appCheck.ok) return jsonResponse(401, { error: 'app_check' });
   // Accounts anyone can create in bulk must not be able to fake a "3 farmers" warning.
   if (user.isGuest) return jsonResponse(403, { error: 'guest_account' });
   // When Google tells us the account's age, a brand-new account has to wait.

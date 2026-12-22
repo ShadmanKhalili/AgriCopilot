@@ -689,7 +689,12 @@ service cloud.firestore {
                        resource.data.consentRevoked == false)));
       // Guests may open a consultation: the Experts screen lets a farmer start
       // as a guest and save the account later. Sizes are bounded in isValidConsultation.
+      // Rules cannot count documents, so a guest's request must use one of two
+      // fixed ids. A second write to an id is an update, so a guest account can
+      // never open more than two (src/utils/guestConsultations.ts).
       allow create: if isSignedIn() &&
+                    (!isGuestAuth() ||
+                     consultationId in [request.auth.uid + '_g1', request.auth.uid + '_g2']) &&
                     isValidConsultation(incoming()) &&
                     incoming().farmerId == request.auth.uid &&
                     incoming().farmerId != incoming().expertId &&
@@ -1211,7 +1216,8 @@ service cloud.firestore {
              c.keys().hasOnly(['cropKey', 'sowingDate', 'completedStages']) &&
              isStr(c.cropKey, 1, 40) &&
              c.sowingDate is string && c.sowingDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
-             c.completedStages is list && c.completedStages.size() <= 30;
+             c.completedStages is list && c.completedStages.size() <= 30 &&
+             c.completedStages.hasOnly([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
     }
 
     // users/{uid}/farm_profile/main. `mainCrop`, `place`, `location` and
@@ -1369,11 +1375,12 @@ service cloud.firestore {
         return data.keys().hasAll(['uid', 'createdAt', 'topic', 'message', 'status']) &&
                data.keys().hasOnly(['uid', 'createdAt', 'topic', 'message', 'status', 'refId']) &&
                data.uid == request.auth.uid &&
-               isTimestamp(data.createdAt) &&
+               data.createdAt == request.time &&
                data.topic in ['season', 'sale', 'expense', 'plot', 'score', 'other'] &&
                isStr(data.message, 1, 1000) &&
+               isFormulaSafe(data.message) &&
                data.status == 'open' &&
-               (!data.keys().hasAny(['refId']) || isStr(data.refId, 1, 100));
+               (!data.keys().hasAny(['refId']) || (isStr(data.refId, 1, 100) && isValidId(data.refId)));
       }
 
       function isValidCorrectionAdminUpdate(data) {

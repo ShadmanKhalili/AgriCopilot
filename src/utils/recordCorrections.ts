@@ -63,7 +63,8 @@ export const countOpen = (items: ReadonlyArray<{ status: string }>): number =>
  */
 export function validateCorrectionInput(input: CorrectionInput, openCount = 0): ValidationResult {
   if (!isCorrectionTopic(input.topic)) return { ok: false, error: 'topic' };
-  const message = (input.message ?? '').trim();
+  // The rules refuse text a spreadsheet would run as a formula (= + - @ first).
+  const message = (input.message ?? '').replace(/^[\s=+@-]+/, '').trim();
   if (!message) return { ok: false, error: 'message_empty' };
   if (message.length > MESSAGE_MAX) return { ok: false, error: 'message_long' };
   const refId = (input.refId ?? '').trim();
@@ -100,12 +101,15 @@ export function buildAdminUpdate(
 /** Reads a stored document defensively; null when it does not have the expected shape. */
 export function parseCorrection(id: string, data: Record<string, unknown> | undefined): Correction | null {
   if (!data) return null;
-  if (typeof data.uid !== 'string' || typeof data.createdAt !== 'string' || typeof data.message !== 'string') return null;
+  const stamp = data.createdAt as { toDate?: () => Date } | string | null | undefined;
+  // The server sets the time (a Firestore Timestamp); older requests hold ISO text.
+  const createdAt = typeof stamp === 'string' ? stamp : typeof stamp?.toDate === 'function' ? stamp.toDate().toISOString() : null;
+  if (typeof data.uid !== 'string' || createdAt === null || typeof data.message !== 'string') return null;
   if (!isCorrectionTopic(data.topic) || !isCorrectionStatus(data.status)) return null;
   const out: Correction = {
     id,
     uid: data.uid,
-    createdAt: data.createdAt,
+    createdAt,
     topic: data.topic,
     message: data.message,
     status: data.status,

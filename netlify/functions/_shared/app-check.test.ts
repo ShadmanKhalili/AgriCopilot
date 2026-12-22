@@ -170,6 +170,18 @@ describe('verifyAppCheck by mode', () => {
     expect(await verifyAppCheck(requestWith())).toEqual({ ok: true });
   });
 
+  it('watches (never refuses) on the live site when the mode was not set', async () => {
+    process.env.SITE_ID = 'site-1';
+    try {
+      expect(appCheckMode()).toBe('monitor');
+      expect(await verifyAppCheck(requestWith())).toEqual({ ok: true });
+      process.env.APP_CHECK_MODE = 'off';
+      expect(appCheckMode()).toBe('off');
+    } finally {
+      delete process.env.SITE_ID;
+    }
+  });
+
   it('monitor: allows a valid token silently', async () => {
     process.env.APP_CHECK_MODE = 'monitor';
     expect(await verifyAppCheck(requestWith(sign(goodClaims())))).toEqual({ ok: true });

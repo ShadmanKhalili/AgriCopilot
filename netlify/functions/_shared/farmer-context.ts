@@ -443,7 +443,8 @@ const placeText = (place: FarmerPlaceFacts | null | undefined, lang: FarmerLang)
 };
 
 const money = (value: number): string => String(value);
-const quoted = (value: string): string => `"${value.replace(/"/g, "'")}"`;
+/** Farmer text in quotes. The <<< and >>> data markers are removed, so it cannot close the data block early. */
+const quoted = (value: string): string => `"${value.replace(/"/g, "'").replace(/<{3,}|>{3,}/g, ' ')}"`;
 
 /** 'Potato (potato)' for a known crop id; a farmer-typed crop is quoted. */
 const knownCropName = (crop: unknown): string | null => {

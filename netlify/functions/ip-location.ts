@@ -1,12 +1,16 @@
 import { Handler } from "@netlify/functions";
 import { clientIpFromHeaders } from "./_shared/client-ip.ts";
+import { checkIpRateLimit } from "./_shared/ip-limit.ts";
+
+/** The app asks once per visit; many farmers can share one mobile address. */
+const CALLS_PER_IP_PER_MINUTE = 60;
 
 // Bangladesh territory, same box the Express mirror in server.ts uses.
 const BD = { minLat: 20.0, maxLat: 27.0, minLng: 87.5, maxLng: 93.0 };
 
 const JSON_HEADERS = {
   "Content-Type": "application/json",
-  "Access-Control-Allow-Origin": "*",
+  "Cache-Control": "no-store",
 };
 
 const fail = (statusCode: number, error: string) => ({
@@ -25,6 +29,7 @@ const fail = (statusCode: number, error: string) => ({
 export const handler: Handler = async (event) => {
   const ip = clientIpFromHeaders(event?.headers as any);
   if (!ip) return fail(400, "Could not determine the client address");
+  if (!checkIpRateLimit(ip, CALLS_PER_IP_PER_MINUTE, "ip-location").allowed) return fail(429, "Too many requests");
 
   try {
     const response = await fetch(

@@ -107,7 +107,7 @@ export const handler: Handler = async (event) => {
       return json(500, { code: 'LIVE_FAILED', error: liveTokenMessage('LIVE_FAILED', lang) });
     }
 
-    // App Check (off unless APP_CHECK_MODE is set): the same gate as the AI proxy.
+    // App Check (APP_CHECK_MODE): the same gate as the AI proxy.
     const appCheck = await verifyAppCheck(
       new Request('https://live-token.local/', {
         headers: { [APP_CHECK_HEADER_NAME]: String(event.headers?.[APP_CHECK_HEADER_NAME] || '') },
@@ -123,7 +123,7 @@ export const handler: Handler = async (event) => {
       });
     }
 
-    // The app-wide daily AI cap (off unless AI_GLOBAL_DAILY_CALL_CAP is set).
+    // The app-wide daily AI cap (AI_GLOBAL_DAILY_CALL_CAP, or the live site's default).
     const capacity = await chargeGlobalAiCall('live');
     if (capacity.ok === false) {
       return json(503, {

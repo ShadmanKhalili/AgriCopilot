@@ -8,7 +8,7 @@
  * of the entry bundle.
  */
 
-import { collection, doc, getDocs, limit, orderBy, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, doc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { db } from '../firestore';
 import {
   buildAdminUpdate,
@@ -30,7 +30,7 @@ const col = () => collection(db, COL);
 export async function listMyCorrections(uid: string): Promise<Correction[]> {
   // The filter on `uid` lets the rules prove every row is the caller's own.
   const snap = await getDocs(query(col(), where('uid', '==', uid), limit(50)));
-  const rows = snap.docs.map((d) => parseCorrection(d.id, d.data())).filter((c): c is Correction => c !== null);
+  const rows = snap.docs.map((d) => parseCorrection(d.id, d.data({ serverTimestamps: 'estimate' }))).filter((c): c is Correction => c !== null);
   return sortNewestFirst(rows);
 }
 
@@ -47,7 +47,7 @@ export function createCorrection(
 ): { item: Correction; saved: Promise<void> } {
   const data = buildCorrectionDoc(uid, input, new Date().toISOString(), openCount);
   const ref = doc(col());
-  return { item: { ...data, id: ref.id }, saved: setDoc(ref, data) };
+  return { item: { ...data, id: ref.id }, saved: setDoc(ref, { ...data, createdAt: serverTimestamp() }) };
 }
 
 /** Admin: open requests (all of them, up to 200) plus the 50 most recent overall. */
@@ -58,7 +58,7 @@ export async function listCorrectionsForAdmin(): Promise<Correction[]> {
   ]);
   const byId = new Map<string, Correction>();
   for (const d of [...openSnap.docs, ...recentSnap.docs]) {
-    const c = parseCorrection(d.id, d.data());
+    const c = parseCorrection(d.id, d.data({ serverTimestamps: 'estimate' }));
     if (c) byId.set(c.id, c);
   }
   return sortForAdmin([...byId.values()]);

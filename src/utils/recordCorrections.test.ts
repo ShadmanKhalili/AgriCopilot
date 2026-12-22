@@ -140,3 +140,16 @@ describe('dhakaDay', () => {
     expect(dhakaDay('nonsense')).toBe('');
   });
 });
+
+describe('matches the tightened rules (audit B5)', () => {
+  it('drops a leading formula character', () => {
+    const r = validateCorrectionInput({ topic: 'other', message: ' =SUM(A1) - ভুল' });
+    expect(r.ok && r.value.message).toBe('SUM(A1) - ভুল');
+    expect(validateCorrectionInput({ topic: 'other', message: '=-@+' })).toEqual({ ok: false, error: 'message_empty' });
+  });
+  it('reads a server timestamp as well as older ISO text', () => {
+    const at = new Date('2026-12-22T04:00:00.000Z');
+    const c = parseCorrection('x', { uid: 'u', createdAt: { toDate: () => at }, topic: 'plot', message: 'm', status: 'open' });
+    expect(c?.createdAt).toBe('2026-12-22T04:00:00.000Z');
+  });
+});

@@ -16,6 +16,7 @@
  * here and the document is written a moment later.
  */
 
+import { getAppCheckHeader } from '../appCheck';
 import { auth } from '../firebase';
 import {
   cleanPlotInput,
@@ -446,7 +447,7 @@ export const refreshRecordScore = async (): Promise<RecordScoreResult> => {
     const token = await user.getIdToken();
     const response = await fetch('/api/farm-record-score', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(await getAppCheckHeader()) },
       body: '{}',
       signal: AbortSignal.timeout(20000),
     });
