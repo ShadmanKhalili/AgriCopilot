@@ -162,7 +162,7 @@ export default function FarmRecordSection({ lang, onPrint, onNavigate, active = 
   const spoken = useMemo(() => {
     if (!loaded) return '';
     if (bn) {
-      return `আমার খামারের হিসাব। আপনি ${toBn(plots.length)}টি জমি আর ${toBn(seasons.length)}টি মৌসুমের হিসাব রেখেছেন। জমি যোগ করুন, ফসলের অবস্থা লিখুন, আর যা বিক্রি করলেন তা লিখে রাখুন।`;
+      return `আমার খামারের খাতা। আপনি ${toBn(plots.length)}টি জমি আর ${toBn(seasons.length)}টি মৌসুমের হিসাব রেখেছেন। জমি যোগ করুন, ফসলের অবস্থা লিখুন, আর যা বিক্রি করলেন তা লিখে রাখুন।`;
     }
     return `My farm record. You have ${plots.length} plots and ${seasons.length} seasons. Add your land, note how each crop is doing, and record what you sell.`;
   }, [loaded, bn, plots.length, seasons.length]);
@@ -172,7 +172,7 @@ export default function FarmRecordSection({ lang, onPrint, onNavigate, active = 
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-xl font-black text-stone-900 dark:text-stone-50">
-            {bn ? 'আমার খামারের হিসাব' : 'My farm record'}
+            {bn ? 'আমার খামারের খাতা' : 'My farm record'}
           </h2>
           <p className="mt-1 text-base text-stone-600 dark:text-stone-400 leading-relaxed">
             {bn
@@ -260,7 +260,7 @@ export default function FarmRecordSection({ lang, onPrint, onNavigate, active = 
               className="w-full min-h-[64px] rounded-3xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-lg font-bold flex items-center justify-center gap-3 shadow-sm active:scale-[0.98] transition-transform"
             >
               <Printer className="w-6 h-6" aria-hidden="true" />
-              {bn ? 'আমার খামারের হিসাব ছাপুন' : 'Print my farm record'}
+              {bn ? 'আমার খামারের খাতা ছাপুন' : 'Print my farm record'}
             </button>
           )}
         </>

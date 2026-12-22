@@ -1736,7 +1736,7 @@ export default function AgriCopilot({
             ? `নিয়মিত ফসলের স্বাস্থ্য পরীক্ষা করছেন (তীব্রতা: ${severityBn})`
             : 'নিয়মিত ফসলের স্বাস্থ্য পরীক্ষা করছেন'
         }).then(() => {
-          toast.success(lang === 'bn' ? 'রোগ নির্ণয়ের তথ্য আপনার স্মার্ট কৃষক কার্ডে সংরক্ষিত হয়েছে!' : 'Logged to your Smart Krishi Dossier!');
+          toast.success(lang === 'bn' ? 'রোগ নির্ণয়ের তথ্য আপনার খামারের খাতায় সংরক্ষিত হয়েছে!' : 'Logged to your farm record!');
         }).catch(err => console.warn('Dossier event could not be recorded:', err));
       } catch (dossierError) {
         console.warn('Dossier event could not be recorded:', dossierError);

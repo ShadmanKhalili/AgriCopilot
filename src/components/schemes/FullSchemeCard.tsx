@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { UserCheck, HelpCircle, Bot } from 'lucide-react';
 import type { Language } from '../../utils/translations';
 import { fixSchemeLinks } from '../../utils/schemeLinks';
+import { ASSISTANT_NAME } from '../../constants/names';
 import LinkPreviewCard from './LinkPreviewCard';
 import type { GovScheme } from './types';
 
@@ -127,7 +128,7 @@ export default function FullSchemeCard({ scheme, idx, lang, isDefaultCatalog, on
                   >
                     <Bot className="w-5 h-5 group-hover/chat:animate-bounce" />
                     <span className="text-[11px] font-black uppercase tracking-widest">
-                      {lang === 'bn' ? 'এআই পরামর্শদাতার সাথে কথা বলুন' : 'CHAT WITH AI ADVISOR'}
+                      {lang === 'bn' ? `${ASSISTANT_NAME.bn}র সাথে কথা বলুন` : `Chat with ${ASSISTANT_NAME.en}`}
                     </span>
                   </motion.button>
                 )}

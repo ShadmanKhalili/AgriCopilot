@@ -53,7 +53,7 @@ export default function FarmRecordPrint({ lang, record, score, farmerName, distr
   return (
     <div className="hidden print:block bg-white text-black text-[10.5pt] leading-snug font-sans">
       <div className="border-b-2 border-black pb-2 mb-3">
-        <h1 className="text-[16pt] font-black">{t('আমার খামারের হিসাব', 'My farm record')}</h1>
+        <h1 className="text-[16pt] font-black">{t('আমার খামারের খাতা', 'My farm record')}</h1>
         {(farmerName || place) && (
           <p>
             {farmerName && (
@@ -205,7 +205,7 @@ export default function FarmRecordPrint({ lang, record, score, farmerName, distr
       )}
 
       <footer className="border-t-2 border-black pt-2 text-[10pt] font-bold">
-        <p>আপনার নিজের লেখা হিসাব থেকে তৈরি, অ্যাগ্রিকোপাইলটে। কেউ যাচাই করেনি।</p>
+        <p>আপনার নিজের লেখা হিসাব থেকে তৈরি, এই অ্যাপে। কেউ যাচাই করেনি।</p>
         <p>Built from the farmer's own records in AgriCopilot. Not checked by anyone.</p>
       </footer>
     </div>

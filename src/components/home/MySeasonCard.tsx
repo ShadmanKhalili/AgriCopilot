@@ -9,6 +9,8 @@ import { buildMySeasonView } from './mySeasonView';
 import { seasonTotals, type Sale, type SeasonTotals } from '../../../netlify/functions/_shared/farm-record-model';
 import type { Expense } from '../../utils/seasonMath';
 import SeasonForecastPanel from '../farmRecord/SeasonForecastPanel';
+import CropPicker from '../crop/CropPicker';
+import { useAppSettings } from '../../context/AppSettingsContext';
 
 interface Props {
   lang: Language;
@@ -33,6 +35,8 @@ export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
   const season = state.status === 'ready' ? state.season : null;
   const seasonId = season?.id ?? null;
   const [money, setMoney] = useState<Money>(null);
+  const { mainCrop, setMainCrop } = useAppSettings();
+  const [pickingCrop, setPickingCrop] = useState(false);
 
   // The costs and sales of the active season. They do not change when a stage is ticked.
   useEffect(() => {
@@ -129,6 +133,24 @@ export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
           <Leaf className="w-5 h-5" aria-hidden="true" />
           <span>{bn ? 'কী লাগাবেন দেখুন' : 'See what to plant'}</span>
         </button>
+        <button
+          type="button"
+          onClick={() => setPickingCrop((v) => !v)}
+          aria-expanded={pickingCrop}
+          className="mt-1 w-full min-h-[48px] text-base font-bold text-emerald-800 dark:text-emerald-300 underline underline-offset-4"
+        >
+          {bn ? 'ফসল বদলান' : 'Change my crop'}
+        </button>
+        {pickingCrop && (
+          <CropPicker
+            lang={lang}
+            value={mainCrop}
+            onChange={(id) => {
+              setMainCrop(id);
+              setPickingCrop(false);
+            }}
+          />
+        )}
       </Card>
     );
   }
