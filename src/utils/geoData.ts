@@ -4052,6 +4052,18 @@ export const geoData: District[] = [
   }
 ];
 
+/**
+ * True when a position is a district's one point from the list above, not a
+ * real farm. Every upazila here carries its district's point, so an area picked
+ * by name says nothing about one field. The margin covers saved positions,
+ * which are rounded to three decimals.
+ */
+export function isDistrictPoint(coords: { latitude: number; longitude: number }): boolean {
+  return geoData.some(
+    (d) => Math.abs(d.lat - coords.latitude) < 0.0006 && Math.abs(d.lng - coords.longitude) < 0.0006
+  );
+}
+
 export function findNearestLocation(lat: number, lng: number, lang: string = 'bn'): {
   district: District;
   upazila?: Upazila;

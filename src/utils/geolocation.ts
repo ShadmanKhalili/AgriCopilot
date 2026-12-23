@@ -195,6 +195,50 @@ export async function detectGpsLocation(timeout: number = 10000): Promise<{ lati
   return { latitude: found.latitude, longitude: found.longitude };
 }
 
+/** A satellite reading covers about 200 m, so a rougher fix could be another place. */
+export const FIELD_SPOT_MAX_ACCURACY_M = 100;
+
+/**
+ * Where the farmer is standing now, close enough for a satellite reading.
+ * Throws like detectGpsLocation; a fix that is too rough sets `tooRough`.
+ */
+export async function detectFieldSpot(timeout: number = 15000): Promise<{ latitude: number; longitude: number }> {
+  const found = await detectUserLocation({ allowFallback: false, timeout });
+  if (found.isFallback || found.isWithinBangladesh === false) {
+    throw Object.assign(new Error('GPS position is outside Bangladesh'), { code: 2, outsideBangladesh: true });
+  }
+  if (!(typeof found.accuracy === 'number' && found.accuracy <= FIELD_SPOT_MAX_ACCURACY_M)) {
+    throw Object.assign(new Error('GPS position is too rough for one field'), { code: 2, tooRough: true });
+  }
+  return { latitude: found.latitude, longitude: found.longitude };
+}
+
+/**
+ * What to tell the farmer when their spot could not be found. Choosing a
+ * district does not help here, so unlike gpsFailureMessage it never offers that.
+ */
+export function fieldSpotFailureMessage(error: unknown, lang: 'bn' | 'en'): string {
+  const e = error as any;
+  if (e?.outsideBangladesh) {
+    return lang === 'bn'
+      ? 'আপনার অবস্থান বাংলাদেশের বাইরে দেখাচ্ছে, তাই ছবি আনা যায়নি।'
+      : 'Your location appears to be outside Bangladesh, so no picture was fetched.';
+  }
+  if (e?.tooRough) {
+    return lang === 'bn'
+      ? 'আপনার জায়গা ঠিকভাবে বোঝা যায়নি। খোলা আকাশের নিচে দাঁড়িয়ে একটু পরে আবার চাপুন।'
+      : 'Your exact spot is not clear yet. Stand under open sky and try again in a moment.';
+  }
+  if (e?.code === 1) {
+    return lang === 'bn'
+      ? 'ফোনের সেটিংসে এই অ্যাপকে লোকেশনের অনুমতি দিন, তারপর আবার চাপুন।'
+      : 'Allow location for this app in your phone settings, then try again.';
+  }
+  return lang === 'bn'
+    ? 'আপনার জায়গা পাওয়া যায়নি। ফোনের লোকেশন চালু আছে কি না দেখুন, তারপর খোলা জায়গায় দাঁড়িয়ে আবার চাপুন।'
+    : 'We could not find where you are. Check that location is on, stand in the open and try again.';
+}
+
 /**
  * A short message for the farmer when GPS fails. It always points to choosing
  * the district by hand, and never tells them to use browser controls.
