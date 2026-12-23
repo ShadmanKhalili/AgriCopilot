@@ -77,31 +77,25 @@ export const seasonForDate = (date: Date = new Date()): BdSeason => {
 export interface FarmerPlace {
   district: string;
   districtBn: string;
-  /** Only set when the nearest upazila has its own coordinates in the dataset. */
+  /** Only set when the farmer picked it by name; a GPS position alone cannot tell. */
   upazila?: string;
   upazilaBn?: string;
   /** District-level risks, strongest first. Empty when the district has none mapped. */
   risks: StressType[];
 }
 
-/** The district (and upazila, when reliable) for a position inside Bangladesh. */
+/** The district (and the upazila, when it was picked by name) for a position inside Bangladesh. */
 export const describePlace = (coords: Coordinates | null | undefined): FarmerPlace | null => {
   if (!coords || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) return null;
   const nearest = findNearestLocation(coords.latitude, coords.longitude, 'en');
   if (!nearest.isWithinBangladesh) return null;
 
   const { district, upazila } = nearest;
-  // Many upazila entries copy their district's coordinates, so the "nearest"
-  // one is then only the first in the list. Trust it only when it has its own.
-  const upazilaIsDistinct =
-    !!upazila &&
-    (Math.abs(upazila.lat - district.lat) > 0.001 || Math.abs(upazila.lng - district.lng) > 0.001);
-
   return {
     district: district.name,
     districtBn: district.bn_name,
-    upazila: upazilaIsDistinct ? upazila!.name : undefined,
-    upazilaBn: upazilaIsDistinct ? upazila!.bn_name : undefined,
+    upazila: upazila?.name,
+    upazilaBn: upazila?.bn_name,
     risks: getDistrictClimateRisks(district.name),
   };
 };

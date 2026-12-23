@@ -4,7 +4,7 @@ import type { Language } from '../../utils/translations';
 import { detectUserLocation } from '../../utils/geolocation';
 import { sortByName } from '../../utils/sortByName';
 import ListenButton from '../ui/ListenButton';
-import type { District } from '../../utils/geoData';
+import { areaLocation, type Spot } from '../../utils/areaPoint';
 
 export const AREA_TEXT = {
   areaTitle: { bn: 'আপনার এলাকা কোথায়?', en: 'Where is your farm?' },
@@ -22,6 +22,10 @@ export const AREA_TEXT = {
   upazila: { bn: 'উপজেলা', en: 'Upazila' },
   chooseDistrict: { bn: 'জেলা বেছে নিন', en: 'Choose district' },
   chooseUpazila: { bn: 'উপজেলা বেছে নিন', en: 'Choose upazila' },
+  gpsKept: {
+    bn: 'আপনার জিপিএস অবস্থান অনুযায়ী আবহাওয়া দেখানো হবে।',
+    en: 'The weather will be for your GPS position.',
+  },
 };
 
 export interface AreaResult {
@@ -38,6 +42,8 @@ interface Props {
   footer?: React.ReactNode;
   /** The current area name, shown above the picker when set. */
   currentName?: string | null;
+  /** The area saved now, so an earlier GPS spot is not lost when the farmer only adds the upazila. */
+  saved?: { location: Spot | null; place: { district: string; upazila?: string } | null };
 }
 
 const primaryClass =
@@ -50,30 +56,32 @@ const selectClass =
  * button (never a guessed city when GPS fails), district and upazila lists
  * in Bangla order, and the Listen button.
  */
-export default function AreaPicker({ lang, onSave, saveLabel, footer, currentName }: Props) {
+export default function AreaPicker({ lang, onSave, saveLabel, footer, currentName, saved }: Props) {
   const tr = (entry: { bn: string; en: string }) => entry[lang];
-  const [districts, setDistricts] = useState<District[] | null>(null);
+  const [geo, setGeo] = useState<typeof import('../../utils/geoData') | null>(null);
+  const [geoFailed, setGeoFailed] = useState(false);
   const [districtId, setDistrictId] = useState('');
   const [upazilaId, setUpazilaId] = useState('');
   const [detecting, setDetecting] = useState(false);
   const [gpsFailed, setGpsFailed] = useState(false);
-  const [gpsCoords, setGpsCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [gpsCoords, setGpsCoords] = useState<Spot | null>(null);
 
   // The district list is large, so it is fetched only when the picker opens.
   useEffect(() => {
     let cancelled = false;
     import('../../utils/geoData')
       .then((m) => {
-        if (!cancelled) setDistricts(m.geoData);
+        if (!cancelled) setGeo(m);
       })
       .catch(() => {
-        if (!cancelled) setDistricts([]);
+        if (!cancelled) setGeoFailed(true);
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
+  const districts = geo?.geoData ?? (geoFailed ? [] : null);
   const sorted = React.useMemo(() => (districts ? sortByName(districts, lang) : null), [districts, lang]);
   const district = districts?.find((d) => d.id === districtId) || null;
   const upazilas = React.useMemo(() => (district ? sortByName(district.upazilas, lang) : []), [district, lang]);
@@ -99,12 +107,15 @@ export default function AreaPicker({ lang, onSave, saveLabel, footer, currentNam
     }
   };
 
+  // The farm's own GPS spot stays, also when the upazila is picked as well; an
+  // area picked only by name gives the upazila's (or district's) town.
+  const gpsSpot = gpsCoords ?? (geo && district && saved ? geo.savedFarmSpot(saved, district, upazila) : null);
+  const location = district ? areaLocation(district, upazila, gpsSpot) : null;
+
   const save = () => {
-    if (!district) return;
-    // GPS gives the farm's own position; a picked upazila gives its centre.
-    const fromGps = gpsCoords && !upazila ? gpsCoords : null;
+    if (!district || !location) return;
     onSave({
-      location: fromGps || { latitude: upazila?.lat || district.lat, longitude: upazila?.lng || district.lng },
+      location,
       place: {
         district: district.name,
         districtBn: district.bn_name,
@@ -183,6 +194,9 @@ export default function AreaPicker({ lang, onSave, saveLabel, footer, currentNam
             {name(district)}
           </span>
         </p>
+      )}
+      {gpsSpot && location === gpsSpot && (
+        <p className="text-base text-stone-700 dark:text-stone-300">{tr(AREA_TEXT.gpsKept)}</p>
       )}
 
       <div className="mt-auto pt-4 space-y-2">

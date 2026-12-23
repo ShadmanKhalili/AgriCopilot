@@ -34,5 +34,8 @@ The live site needs keys that only the owner can add in Netlify.
 
 To see what is on, open `/api/config-status` on the live site. It shows yes or no for some of these and never shows a key.
 
+## Data sources
+- Upazila positions: [Bangladesh - Subnational Administrative Boundaries](https://data.humdata.org/dataset/cod-ab-bgd), OCHA with the Bangladesh Bureau of Statistics, [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/). Changed: only the upazila towns are used, matched to the app's own place names. Six upazilas are not in it and still use their district's position.
+
 ## Change it
 Read [AGENTS.md](AGENTS.md) first. In short: work on a branch, open a pull request, and never show made-up data.
