@@ -97,6 +97,7 @@ export const handler: Handler = async (event) => {
     const client = new GoogleGenAI({
       apiKey,
       httpOptions: {
+        apiVersion: 'v1alpha',
         headers: {
           'User-Agent': 'aistudio-build',
         }

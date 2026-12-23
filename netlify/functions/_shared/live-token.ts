@@ -66,7 +66,7 @@ export const liveModels = (): string[] => {
     .filter((m) => /^gemini-[a-z0-9.\-]+$/i.test(m));
   return list.length
     ? Array.from(new Set(list))
-    : ['gemini-3.8-live', 'gemini-3.8-live-extended-thinking'];
+    : ['gemini-4-live'];
 };
 
 /** How long one live session may run, in minutes (1–60, default 15). */
@@ -392,8 +392,10 @@ export const buildLiveTokenParams = (
   if (options.lockCompression !== false) {
     config.contextWindowCompression = liveContextWindowCompression();
   }
-  // Only the extended-thinking model accepts a thinking level.
-  if (/thinking/i.test(model)) {
+  // Gemini 4 Live uses `mode === 'deep'` for Deeper Thinking (`LOW`/`MEDIUM`/`HIGH`)
+  // and `mode === 'quick'` for Fast Default (no `thinkingConfig`). Also keep
+  // `/thinking/i` matching for any legacy override in `AI_LIVE_MODELS`.
+  if (request.mode === 'deep' || /thinking/i.test(model)) {
     config.thinkingConfig = { thinkingLevel: request.kind === 'voice' ? 'LOW' : request.thinkingLevel };
   }
   return {

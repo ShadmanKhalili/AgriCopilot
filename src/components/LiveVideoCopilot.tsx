@@ -36,8 +36,8 @@ import { motion, AnimatePresence } from 'motion/react';
 // its runtime enums would pull ~280 KB into the first screen; the SDK itself
 // is loaded on demand by getLiveAiClient() when a session actually starts.
 //
-// `gemini-3.8-live-extended-thinking` accepts thinking levels low, medium and
-// high. It does NOT support MINIMAL, and there is no level above HIGH.
+// `gemini-4-live` accepts thinking levels LOW, MEDIUM and HIGH in Deeper
+// Thinking mode, or omits `thinkingConfig` for Fast Default mode.
 const Modality = { AUDIO: 'AUDIO' } as const;
 const ThinkingLevel = { LOW: 'LOW', MEDIUM: 'MEDIUM', HIGH: 'HIGH' } as const;
 type ThinkingLevelOption = keyof typeof ThinkingLevel;
@@ -277,7 +277,7 @@ export default function LiveVideoCopilot({
   const reconnectorRef = useRef<LiveReconnector<any> | null>(null);
   const isStartingSessionRef = useRef<boolean>(false);
   const isAiTurnInProgressRef = useRef<boolean>(false);
-  // True while Gemini 3.8 Live Extended Thinking is still reasoning in the
+  // True while Gemini 4 Live Deeper Thinking is still reasoning in the
   // background. `turnComplete` can arrive before the model is actually done,
   // so this keeps the acoustic lock held until the model says it is idle.
   const isModelBusyRef = useRef<boolean>(false);
@@ -733,7 +733,7 @@ export default function LiveVideoCopilot({
     animFrameRef.current = requestAnimationFrame(updateVisualizer);
   };
 
-  // Play incoming 24kHz audio chunk from Gemini 3.8 Live Extended
+  // Play incoming 24kHz audio chunk from Gemini 4 Live
   const playAudioChunk = (base64Audio: string) => {
     const audioCtx = outputAudioContextRef.current || audioContextRef.current;
     if (!audioCtx || audioCtx.state === 'closed') return;
@@ -869,7 +869,7 @@ export default function LiveVideoCopilot({
     return () => { releaseWakeLock(); };
   }, []);
 
-  // Start Gemini 3.8 Live Extended Multimodal Stream
+  // Start Gemini 4 Live Multimodal Stream
   const startLiveSession = async () => {
     if (isSessionActive || isConnecting || isStartingSessionRef.current) {
       console.warn("Live session already active or connecting. Ignoring duplicate start request.");
@@ -1032,8 +1032,8 @@ export default function LiveVideoCopilot({
                 : 'The live session limit for today has been reached. Photo diagnosis and chat still work; please try again later.')
             : isKeySuspended
             ? (lang === 'bn' 
-                ? "জেমিনি এআই কি সাময়িকভাবে স্থগিত বা পরিবর্তিত হয়েছে। .env ফাইলে সক্রিয় GEMINI_API_KEY প্রদান করুন বা ডেমো মোড ব্যবহার করুন।" 
-                : "Gemini API key is suspended or rotated. Please provide an active GEMINI_API_KEY in .env or test with sample presets.")
+                ? "জেমিনি এআই কি অনুমোদিত নয় বা স্থগিত হয়েছে। AI Studio Secrets প্যানেলে সক্রিয় GEMINI_API_KEY প্রদান করুন বা ডেমো মোড ব্যবহার করুন।" 
+                : "Gemini API key permission denied or suspended. Please configure an active GEMINI_API_KEY in the AI Studio Secrets panel or test with sample presets.")
             : (lang === 'bn' 
                 ? "লাইভ ভিডিও সেশন সার্ভারের সাথে সংযুক্ত হতে পারেনি। অনুগ্রহ করে আবার চেষ্টা করুন।" 
                 : "Could not establish secure Live video session. Please try again.")
@@ -1315,7 +1315,7 @@ export default function LiveVideoCopilot({
             }
           }
 
-          // 5. Async reasoning status. With Gemini 3.8 Live Extended Thinking the
+          // 5. Async reasoning status. With Gemini 4 Live Deeper Thinking the
           //    model keeps reasoning in the background, so `turnComplete` can
           //    arrive while it is still working. `interactionStatus` is not
           //    declared in the SDK's types, but the SDK copies serverContent
@@ -1374,7 +1374,7 @@ export default function LiveVideoCopilot({
 
         onerror: (err: any) => {
           if (sessionIdRef.current === currentSessionId && connGenRef.current === connGen) {
-            console.error("Gemini 3.8 Live Extended Error:", err);
+            console.error("Gemini 4 Live Error:", err);
             if (toolsFallback.handleDrop()) return;
             reconnector.handleError();
           }
@@ -1455,7 +1455,7 @@ export default function LiveVideoCopilot({
         getFreshClient: () => {
           // Resumes must ask for the same setting, but only THIS request is the
           // free retry (the server does not charge it, 2 a day).
-          sessionOptions = { ...liveSessionOptions, tools: false };
+          sessionOptions = { ...sessionOptions, tools: false };
           return getLiveAiClient(connectModel, { ...sessionOptions, retry: true });
         },
         connect: (client) => {
@@ -1491,14 +1491,14 @@ export default function LiveVideoCopilot({
         // (it moved the connection number on): that retry owns the session now.
         if (connGenRef.current !== waitingGen) return;
         if (isExtendedThinking) {
-          console.warn("Live Video Extended Thinking connection error, falling back to Gemini 3.8 Live Extended:", connectError);
+          console.warn("Live Video Deep Thinking connection error, falling back to Gemini 4 Live fast mode:", connectError);
           toast(lang === 'bn'
-            ? 'লাইভ এক্সটেন্ডেড মডেলে (Gemini 3.8 Live Extended) ভিডিও সংযোগ করা হচ্ছে...'
-            : 'Connecting via Gemini 3.8 Live Extended video mode...', { icon: '⚡' });
+            ? 'লাইভ ফাস্ট মোডে (Gemini 4 Live) ভিডিও সংযোগ করা হচ্ছে...'
+            : 'Connecting via Gemini 4 Live fast video mode...', { icon: '⚡' });
           const fallbackConfig = { ...liveConfig };
           delete fallbackConfig.thinkingConfig;
-          // The first token is locked to the extended model and single-use,
-          // so the fallback model needs a token of its own.
+          // Request a fresh fast-mode (`quick`) token without `thinkingConfig`.
+          sessionOptions = { ...sessionOptions, mode: 'quick' };
           const fallbackAi: any = await getLiveAiClient(LIVE_API_MODEL, sessionOptions);
           if (isStale()) return;
           toolsFallback.setToolsOn(liveClientHasTools(fallbackAi));
@@ -2354,8 +2354,8 @@ Return a JSON object with this exact structure:
     </button>
   );
 
-  // Reasoning depth — only meaningful on the Extended Thinking model,
-  // because plain gemini-3.8-live has no reasoning at all.
+  // Reasoning depth — only meaningful in Deep pathology mode,
+  // because Gemini 4 Live Fast mode omits thinkingConfig.
   const reasoningDepthPicker = (
     <>
       {isExtendedThinking && (

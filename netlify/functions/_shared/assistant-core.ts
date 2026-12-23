@@ -149,6 +149,8 @@ export interface ToolDeclaration {
   name: string;
   description: string;
   parameters?: Record<string, unknown>;
+  /** Supported on Live BidiGenerateContent declarations (required for Gemini 4 Live Deeper Thinking). */
+  behavior?: 'NON_BLOCKING' | 'BLOCKING';
 }
 
 export interface FunctionCallLite {

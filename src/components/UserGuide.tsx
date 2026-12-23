@@ -1,14 +1,15 @@
 import React from 'react';
 import { translations, Language } from '../utils/translations';
-import { BookOpen, Leaf, Award, ShieldAlert, TrendingUp, CheckCircle2, HelpCircle, Crown, Satellite, Cloud, Calculator, Waves, PhoneCall, ExternalLink } from 'lucide-react';
+import { BookOpen, Leaf, Award, ShieldAlert, TrendingUp, CheckCircle2, HelpCircle, Crown, Satellite, Cloud, Calculator, Waves, PhoneCall, ExternalLink, Target, ArrowRight } from 'lucide-react';
 import { motion } from 'motion/react';
 import Tooltip from './Tooltip';
 
 interface Props {
   lang: Language;
+  onNavigateTab?: (tab: any) => void;
 }
 
-export default function UserGuide({ lang }: Props) {
+export default function UserGuide({ lang, onNavigateTab }: Props) {
   const t = translations[lang];
 
   const containerVariants = {
@@ -44,6 +45,42 @@ export default function UserGuide({ lang }: Props) {
             <h2 className="text-xl md:text-3xl font-black text-gray-900 tracking-tight leading-tight">{t.guideTitle}</h2>
             <p className="text-gray-500 text-xs md:text-base font-medium">{t.guideIntro}</p>
           </div>
+        </div>
+      </motion.div>
+
+      {/* Featured Strategic Intelligence & Market Dossier Spotlight */}
+      <motion.div 
+        variants={itemVariants}
+        className="bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 p-6 md:p-8 rounded-[36px] text-white shadow-xl shadow-slate-950/15 border border-slate-700/60 relative overflow-hidden"
+      >
+        <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3 pointer-events-none"></div>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
+          <div className="space-y-2 max-w-2xl">
+            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-emerald-400">
+              <Target className="w-4 h-4" />
+              <span>{lang === 'bn' ? 'কৌশলগত গবেষণা ও মার্কেট ডসিয়ার' : 'Strategic Research & Market Dossier'}</span>
+            </div>
+            <h3 className="text-xl md:text-2xl font-bold tracking-tight text-white">
+              {lang === 'bn' 
+                ? 'টার্গেট অডিয়েন্স, সিস্টেমিক সংকট ও প্রতিযোগী প্ল্যাটফর্ম বিশ্লেষণ' 
+                : 'Target Audience, Systemic Pain Points & Competitive Matrix'}
+            </h3>
+            <p className="text-xs md:text-sm text-slate-300 leading-relaxed">
+              {lang === 'bn'
+                ? 'বাংলাদেশের ১৬.৫ মিলিয়ন কৃষকের ৫টি প্রধান পারসোনা, কীটনাশকের ফাঁদ ও দামের গোপনীয়তা, এবং প্ল্যান্টিক্স, দেহাত ও আইফারমারের সাথে এগ্রি-কোপাইলটের পূর্ণাঙ্গ তুলনামূলক ডসিয়ার।'
+                : 'Deep dive into Bangladesh’s 5 agricultural personas, the 5 structural bottlenecks, and how Agri-Copilot compares against Plantix, DeHaat, and iFarmer.'}
+            </p>
+          </div>
+
+          {onNavigateTab && (
+            <button
+              onClick={() => onNavigateTab('market-dossier')}
+              className="inline-flex items-center gap-2 px-6 py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-bold text-sm shadow-lg shadow-emerald-950/30 transition-all active:scale-95 shrink-0 self-start md:self-center"
+            >
+              <span>{lang === 'bn' ? 'মার্কেট ডসিয়ার খুলুন' : 'Open Market Dossier'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </motion.div>
 

@@ -20,8 +20,10 @@ vi.mock('firebase/firestore', () => ({
 vi.mock('@google/genai', () => ({
   GoogleGenAI: class {
     apiKey: string;
-    constructor(options: { apiKey: string }) {
+    httpOptions?: { apiVersion?: string };
+    constructor(options: { apiKey: string; httpOptions?: { apiVersion?: string } }) {
       this.apiKey = options.apiKey;
+      this.httpOptions = options.httpOptions;
     }
   },
 }));
@@ -75,9 +77,10 @@ describe('the live token request', () => {
     expect(JSON.parse(init.body)).toMatchObject({ model: 'm', tools: false });
   });
 
-  it('remembers whether the token behind a client carries tools', async () => {
+  it('remembers whether the token behind a client carries tools and sets v1alpha', async () => {
     fetchMock.mockResolvedValueOnce(respond({ token: 't1', tools: true }));
     const withTools = await getLiveAiClient('m', options);
+    expect((withTools as any).httpOptions).toEqual({ apiVersion: 'v1alpha' });
     expect(liveClientHasTools(withTools)).toBe(true);
 
     fetchMock.mockResolvedValueOnce(respond({ token: 't2', tools: false }));

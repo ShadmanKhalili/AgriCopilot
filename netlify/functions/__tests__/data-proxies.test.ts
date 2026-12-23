@@ -148,7 +148,24 @@ describe('historical-data', () => {
 });
 
 describe('loc-lookup', () => {
-  it('forwards only latitude, longitude and a two-letter language', async () => {
+  it('forwards only validated coordinates and language with a User-Agent and normalizes the response', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          name: 'বারিধারা ডিওএইচএস',
+          display_name: 'বারিধারা ডিওএইচএস, জোয়ার সাহারা, ঢাকা, বাংলাদেশ',
+          address: {
+            quarter: 'বারিধারা ডিওএইচএস',
+            suburb: 'জোয়ার সাহারা',
+            city: 'ঢাকা',
+            state: 'ঢাকা বিভাগ',
+            country: 'বাংলাদেশ',
+            country_code: 'bd',
+          },
+        }),
+        { status: 200 }
+      )
+    );
     const res = await get(
       locLookup,
       '/api/loc-lookup?latitude=23.8123&longitude=90.4&localityLanguage=bn&key=stolen&callback=x'
@@ -156,22 +173,39 @@ describe('loc-lookup', () => {
     expect(res.status).toBe(200);
     noCors(res);
     const url = upstreamUrl();
-    expect(url.origin + url.pathname).toBe('https://api.bigdatacloud.net/data/reverse-geocode-client');
-    expect([...url.searchParams.keys()].sort()).toEqual(['latitude', 'localityLanguage', 'longitude']);
-    expect(url.searchParams.get('localityLanguage')).toBe('bn');
+    expect(url.origin + url.pathname).toBe('https://nominatim.openstreetmap.org/reverse');
+    expect([...url.searchParams.keys()].sort()).toEqual([
+      'accept-language',
+      'format',
+      'lat',
+      'lon',
+      'zoom',
+    ]);
+    expect(url.searchParams.get('accept-language')).toBe('bn');
+    expect(url.searchParams.get('format')).toBe('jsonv2');
+    expect(fetchMock.mock.calls[0][1]?.headers?.['User-Agent']).toMatch(/KrishiSathiAI/);
+    expect(await res.json()).toEqual({
+      locality: 'জোয়ার সাহারা',
+      city: 'ঢাকা',
+      principalSubdivision: 'ঢাকা বিভাগ',
+      countryCode: 'BD',
+      countryName: 'বাংলাদেশ',
+      displayName: 'জোয়ার সাহারা, ঢাকা',
+    });
   });
 
   it('defaults a malformed language to en and rejects bad coordinates', async () => {
     await get(locLookup, '/api/loc-lookup?latitude=23&longitude=90&localityLanguage=bn%26x%3D1');
-    expect(upstreamUrl().searchParams.get('localityLanguage')).toBe('en');
+    expect(upstreamUrl().searchParams.get('accept-language')).toBe('en');
     expect((await get(locLookup, '/api/loc-lookup?latitude=99&longitude=90')).status).toBe(400);
   });
 
-  it('never returns the error message', async () => {
-    fetchMock.mockRejectedValueOnce(new Error('BigDataCloud API error: 500 internal'));
+  it('never returns the upstream error message or provider name', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('Nominatim OpenStreetMap error: 500 internal'));
     const res = await get(locLookup, '/api/loc-lookup?latitude=23&longitude=90');
     expect(res.status).toBe(502);
-    expect(await res.text()).not.toContain('BigDataCloud');
+    const body = await res.text();
+    expect(body).not.toMatch(/Nominatim|OpenStreetMap|500/);
   });
 });
 

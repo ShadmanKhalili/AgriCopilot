@@ -9,6 +9,7 @@ import { readAiNdjsonStream } from '../utils/ndjsonStream';
 import { bulletinPromptContext, fetchOfficialBulletin } from './marketPrices';
 import { buildCropKnowledge } from '../data/diseaseKb';
 import type { DiagnosisImage } from '../utils/diagnosisTypes';
+import type { ParcelSummary } from '../utils/satelliteNdviEngine';
 import { buildLocationContext } from '../utils/farmerContext';
 
 // The GenAI SDK is ~280 KB and is only needed for live WebSocket sessions.
@@ -276,7 +277,10 @@ export const liveClientHasTools = (client: unknown): boolean =>
 export const getLiveAiClient = async (model: string, options: LiveSessionOptions): Promise<GoogleGenAI> => {
   const { token, tools } = await requestLiveToken(model, options);
   const GenAI = await loadGoogleGenAI();
-  const client = new GenAI({ apiKey: token });
+  const client = new GenAI({
+    apiKey: token,
+    httpOptions: { apiVersion: 'v1alpha' },
+  });
   liveClientTools.set(client, tools);
   return client;
 };
@@ -346,19 +350,16 @@ const DIAGNOSIS_HONESTY_RULES = `
 const BACKUP_MODEL = 'gemini-3.5-flash-lite';
 const TTS_PRIMARY_MODEL = 'gemini-3.8-flash-lite-tts';
 const TTS_BACKUP_MODEL = 'gemini-3.8-flash-tts'; 
-// Live API models.
+// Live API model (`gemini-4-live`).
 //
-// `gemini-3.8-live` is the fast, low-latency model with no reasoning delay.
-// `gemini-3.8-live-extended-thinking` is the only Live model that accepts a
-// `thinking_level` (low | medium | high — it does NOT support MINIMAL).
-//
-// This used to be 'gemini-3.8-live-extended', which is not a real model id.
-// It broke two paths that connect with this constant: the "quick advice"
-// toggle (LiveVideoCopilot / LiveExpertCall pick the model by
-// `isExtendedThinking`) and the connect-error fallback that retries without
-// thinking. Both now work.
-export const LIVE_API_MODEL = 'gemini-3.8-live';
-export const LIVE_EXTENDED_THINKING_MODEL = 'gemini-3.8-live-extended-thinking';
+// `gemini-4-live` replaces both `gemini-3.8-live` and
+// `gemini-3.8-live-extended-thinking` on one unified endpoint:
+// - Quick mode (`mode: 'quick'`): omits `thinkingConfig` (Fast Default mode) for
+//   low-latency advice.
+// - Deep mode (`mode: 'deep'`): sets `thinkingConfig.thinkingLevel` (`LOW` | `MEDIUM`
+//   | `HIGH`) for Deeper Thinking clinical pathology reasoning.
+export const LIVE_API_MODEL = 'gemini-4-live';
+export const LIVE_EXTENDED_THINKING_MODEL = 'gemini-4-live';
 const CHAT_MODEL = 'gemini-3.5-flash-lite';
 
 /**
@@ -1414,3 +1415,389 @@ export const syncCuratedSchemes = async () => {
     }
   });
 };
+
+export type GroundedAgriTopic = 'mandi_prices' | 'pest_outbreak' | 'fertilizer_notices';
+
+export interface GroundedAgriSearchResult {
+  text: string;
+  groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
+  webSearchQueries?: string[];
+}
+
+export interface MultimodalEmbeddingInput {
+  image?: { data: string; mimeType: string };
+  text?: string;
+}
+
+/**
+ * Generates an agronomic prescription from satellite NDVI/NDMI parcel metrics
+ * using the standard proxied Gemini model. Throws if the AI proxy fails or
+ * returns empty text so the caller can show its local fallback explicitly.
+ */
+export const generateSatelliteAgronomicAdvice = async (
+  parcel: ParcelSummary,
+  cropStage: string,
+  lang: string,
+  signal?: AbortSignal
+): Promise<{ text: string; isFallback: boolean }> => {
+  const isBn = lang === 'bn';
+  const prompt = `You are a practical agronomist advising a smallholder farmer in Bangladesh.
+${outputRules(lang)}
+
+PARCEL CANOPY METRICS (estimated remote-sensing indices — advise the farmer to confirm in the field before buying inputs):
+- Coordinates: ${parcel.centerLat.toFixed(4)}, ${parcel.centerLng.toFixed(4)}
+- Crop Stage: ${cropStage.replace(/_/g, ' ')}
+- Mean NDVI (canopy vigor): ${parcel.meanNdvi} (${parcel.vigorLabelEn})
+- Mean NDMI (canopy moisture): ${parcel.meanNdmi} (${parcel.moistureLabelEn})
+- Estimated Chlorophyll Index: ${parcel.chlorophyllIndex} mg/m²
+
+Provide a concise, practical field note in ${isBn ? 'Bangla' : 'English'} using markdown bullets covering:
+1. Canopy health interpretation (explicitly noting these are satellite estimates to double-check in the field).
+2. Irrigation and drainage action.
+3. Nutrient/fertilizer guidance appropriate for the crop stage (no invented exact doses).
+4. Weather/pest watch and when to consult the local SAAO or call 16123.
+Do not recommend banned pesticides (Paraquat, Endosulfan, Monocrotophos, Dichlorvos, Phosphamidon, Carbofuran).`;
+
+  const response = await generateContent(
+    {
+      contents: [{ parts: [{ text: prompt }] }],
+      model: STANDARD_MODEL,
+    },
+    signal
+  );
+
+  const text = (response.text || '').trim();
+  if (!text) {
+    throw new Error('AI returned an empty satellite advisory.');
+  }
+  return { text, isFallback: false };
+};
+
+/**
+ * Runs a Google Search grounded agricultural query through the server AI proxy.
+ */
+export const executeGroundedAgriSearch = async (
+  topic: GroundedAgriTopic,
+  query: string,
+  lang: string,
+  signal?: AbortSignal
+): Promise<GroundedAgriSearchResult> => {
+  const isBn = lang === 'bn';
+  const topicInstruction: Record<GroundedAgriTopic, string> = {
+    mandi_prices:
+      'Focus on official Bangladesh agricultural market price bulletins (e.g., DAM market.dam.gov.bd) and clearly label any price range with its source and date. Never invent a current price.',
+    pest_outbreak:
+      'Focus on official Bangladesh crop pest, blight, or locust alerts from DAE, BRRI, BARI, or AIS. Never invent an active outbreak.',
+    fertilizer_notices:
+      'Focus on official Bangladesh Ministry of Agriculture (MoA), BCIC, or DAE fertilizer pricing, subsidy, or distribution notices. Never invent a circular or price.',
+  };
+
+  const prompt = `You are a Bangladesh agricultural research assistant using web search.
+${outputRules(lang)}
+
+TOPIC: ${topic}
+GUIDANCE: ${topicInstruction[topic]}
+USER QUERY: "${query.trim()}"
+
+RULES:
+- Summarize only verified facts from your search results in concise markdown bullet points.
+- If live search results are unavailable or do not answer the query, say so plainly and direct the farmer to the official portal instead of guessing.
+- Write in ${isBn ? 'Bangla' : 'English'}.`;
+
+  const response = await generateContent(
+    {
+      contents: [{ parts: [{ text: prompt }] }],
+      tools: [{ googleSearch: {} }],
+      model: SEARCH_MODEL,
+    },
+    signal
+  );
+
+  const text = (response.text || '').trim();
+  if (!text) {
+    throw new Error('Grounded search returned an empty response.');
+  }
+
+  const groundingMetadata = response.candidates?.[0]?.groundingMetadata;
+  const groundingChunks = Array.isArray(groundingMetadata?.groundingChunks)
+    ? groundingMetadata.groundingChunks
+    : undefined;
+  const webSearchQueries = Array.isArray(groundingMetadata?.webSearchQueries)
+    ? groundingMetadata.webSearchQueries
+    : undefined;
+
+  return { text, groundingChunks, webSearchQueries };
+};
+
+/**
+ * Honest official-source fallback when live grounded search is unavailable.
+ * Never fabricates prices, outbreaks, or government notices.
+ */
+export const getCuratedGroundedFallback = (
+  topic: GroundedAgriTopic,
+  query: string,
+  lang: string
+): GroundedAgriSearchResult => {
+  const isBn = lang === 'bn';
+  const cleanQuery = query.trim();
+
+  if (topic === 'mandi_prices') {
+    return {
+      text: isBn
+        ? `**লাইভ ওয়েব সার্চ এখন উপলব্ধ নয়** — "${cleanQuery}" এর জন্য সরাসরি সরকারি বাজারদর সূত্র দেখুন (এখানে কোনো আনুমানিক দর দেখানো হয়নি):
+- **কৃষি বিপণন অধিদপ্তর (DAM)**: ঢাকার ও জেলার দৈনিক পাইকারি ও খুচরা বাজারদর বুলেটিন।
+- **টিসিবি (TCB)**: নিত্যপ্রয়োজনীয় পণ্যের দৈনিক বাজারদর তালিকা।
+- স্থানীয় উপজেলা কৃষি অফিস বা **কৃষি কল সেন্টার (১৬১২৩)** এ যোগাযোগ করে আজকের দাম নিশ্চিত করুন।`
+        : `**Live web search is currently unavailable** — no prices are guessed here. Check official sources directly for "${cleanQuery}":
+- **Department of Agricultural Marketing (DAM)**: Daily wholesale and retail market price bulletins.
+- **Trading Corporation of Bangladesh (TCB)**: Daily essential commodity price sheets.
+- Confirm local farm-gate rates with your upazila agriculture office or the **Krishi Call Centre (16123)**.`,
+      groundingChunks: [
+        { web: { uri: 'https://market.dam.gov.bd', title: isBn ? 'কৃষি বিপণন অধিদপ্তর (DAM) বাজারদর' : 'DAM Official Market Prices' } },
+        { web: { uri: 'https://tcb.gov.bd', title: isBn ? 'ট্রেডিং কর্পোরেশন অব বাংলাদেশ (TCB)' : 'TCB Daily Price Portal' } },
+      ],
+      webSearchQueries: [],
+    };
+  }
+
+  if (topic === 'pest_outbreak') {
+    return {
+      text: isBn
+        ? `**লাইভ ওয়েব সার্চ এখন উপলব্ধ নয়** — "${cleanQuery}" সম্পর্কিত বর্তমান বালাই বা রোগের সতর্কতা নিশ্চিত করতে সরাসরি সরকারি সূত্র দেখুন:
+- **কৃষি সম্প্রসারণ অধিদপ্তর (DAE)**: মাঠ পর্যায়ের সতর্কবার্তা ও রোগ-পোকা দমন নির্দেশিকা।
+- **বাংলাদেশ কৃষি তথ্য সার্ভিস (AIS)**: মৌসুমি কৃষি বুলেটিন ও বালাই ব্যবস্থাপনা পরামর্শ।
+- জরুরি পরামর্শের জন্য আপনার স্থানীয় উপ-সহকারী কৃষি কর্মকর্তা (SAAO) অথবা **১৬১২৩** নম্বরে কল করুন।`
+        : `**Live web search is currently unavailable** — no active outbreak claims are fabricated here. Check official alerts directly for "${cleanQuery}":
+- **Department of Agricultural Extension (DAE)**: Official field advisories and plant protection guidance.
+- **Agriculture Information Service (AIS)**: Seasonal crop bulletins and pest management notices.
+- Contact your local Sub-Assistant Agriculture Officer (SAAO) or call **16123** for urgent field verification.`,
+      groundingChunks: [
+        { web: { uri: 'https://dae.gov.bd', title: isBn ? 'কৃষি সম্প্রসারণ অধিদপ্তর (DAE)' : 'Department of Agricultural Extension (DAE)' } },
+        { web: { uri: 'https://ais.gov.bd', title: isBn ? 'কৃষি তথ্য সার্ভিস (AIS)' : 'Agriculture Information Service (AIS)' } },
+      ],
+      webSearchQueries: [],
+    };
+  }
+
+  return {
+    text: isBn
+      ? `**লাইভ ওয়েব সার্চ এখন উপলব্ধ নয়** — "${cleanQuery}" সংক্রান্ত সার, ভর্তুকি বা সরকারি প্রজ্ঞাপন সরাসরি যাচাই করতে নিচের অফিসিয়াল ওয়েবসাইট দেখুন:
+- **কৃষি মন্ত্রণালয় (MoA)**: সরকারি প্রজ্ঞাপন, ভর্তুকি ও সার নীতিমালা।
+- **কৃষি সম্প্রসারণ অধিদপ্তর (DAE)**: উপজেলা পর্যায়ে সার বরাদ্দ ও বিতরণ নির্দেশনা।
+- নিশ্চিত তথ্যের জন্য স্থানীয় উপজেলা কৃষি অফিসে বা **১৬১২৩** নম্বরে যোগাযোগ করুন।`
+      : `**Live web search is currently unavailable** — no circulars or prices are fabricated here. Verify official notices directly for "${cleanQuery}":
+- **Ministry of Agriculture (MoA)**: Official circulars, subsidy updates, and fertilizer policy.
+- **Department of Agricultural Extension (DAE)**: Local allocation and distribution guidance.
+- Confirm details with your upazila agriculture office or call **16123**.`,
+    groundingChunks: [
+      { web: { uri: 'https://www.moa.gov.bd', title: isBn ? 'কৃষি মন্ত্রণালয় (MoA)' : 'Ministry of Agriculture (MoA)' } },
+      { web: { uri: 'https://dae.gov.bd', title: isBn ? 'কৃষি সম্প্রসারণ অধিদপ্তর (DAE)' : 'Department of Agricultural Extension (DAE)' } },
+    ],
+    webSearchQueries: [],
+  };
+};
+
+/**
+ * Multimodal embedding requests are not currently exposed by /api/ai-proxy.
+ * Reject explicitly so callers fall back honestly instead of synthesizing fake vectors.
+ */
+export const getMultimodalEmbedding = async (
+  _input: MultimodalEmbeddingInput,
+  _signal?: AbortSignal
+): Promise<number[]> => {
+  throw new Error('Multimodal embedding endpoint is not enabled on the AI proxy.');
+};
+
+
+export type GroundedAgriTopic = 'mandi_prices' | 'pest_outbreak' | 'fertilizer_notices';
+
+export interface GroundedAgriSearchResult {
+  text: string;
+  groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
+  webSearchQueries?: string[];
+}
+
+export interface MultimodalEmbeddingInput {
+  image?: { data: string; mimeType: string };
+  text?: string;
+}
+
+/**
+ * Generates an agronomic prescription from satellite NDVI/NDMI parcel metrics
+ * using the standard proxied Gemini model. Throws if the AI proxy fails or
+ * returns empty text so the caller can show its local fallback explicitly.
+ */
+export const generateSatelliteAgronomicAdvice = async (
+  parcel: ParcelSummary,
+  cropStage: string,
+  lang: string,
+  signal?: AbortSignal
+): Promise<{ text: string; isFallback: boolean }> => {
+  const isBn = lang === 'bn';
+  const prompt = `You are a practical agronomist advising a smallholder farmer in Bangladesh.
+${outputRules(lang)}
+
+PARCEL CANOPY METRICS (estimated remote-sensing indices — advise the farmer to confirm in the field before buying inputs):
+- Coordinates: ${parcel.centerLat.toFixed(4)}, ${parcel.centerLng.toFixed(4)}
+- Crop Stage: ${cropStage.replace(/_/g, ' ')}
+- Mean NDVI (canopy vigor): ${parcel.meanNdvi} (${parcel.vigorLabelEn})
+- Mean NDMI (canopy moisture): ${parcel.meanNdmi} (${parcel.moistureLabelEn})
+- Estimated Chlorophyll Index: ${parcel.chlorophyllIndex} mg/m²
+
+Provide a concise, practical field note in ${isBn ? 'Bangla' : 'English'} using markdown bullets covering:
+1. Canopy health interpretation (explicitly noting these are satellite estimates to double-check in the field).
+2. Irrigation and drainage action.
+3. Nutrient/fertilizer guidance appropriate for the crop stage (no invented exact doses).
+4. Weather/pest watch and when to consult the local SAAO or call 16123.
+Do not recommend banned pesticides (Paraquat, Endosulfan, Monocrotophos, Dichlorvos, Phosphamidon, Carbofuran).`;
+
+  const response = await generateContent(
+    {
+      contents: [{ parts: [{ text: prompt }] }],
+      model: STANDARD_MODEL,
+    },
+    signal
+  );
+
+  const text = (response.text || '').trim();
+  if (!text) {
+    throw new Error('AI returned an empty satellite advisory.');
+  }
+  return { text, isFallback: false };
+};
+
+/**
+ * Runs a Google Search grounded agricultural query through the server AI proxy.
+ */
+export const executeGroundedAgriSearch = async (
+  topic: GroundedAgriTopic,
+  query: string,
+  lang: string,
+  signal?: AbortSignal
+): Promise<GroundedAgriSearchResult> => {
+  const isBn = lang === 'bn';
+  const topicInstruction: Record<GroundedAgriTopic, string> = {
+    mandi_prices:
+      'Focus on official Bangladesh agricultural market price bulletins (e.g., DAM market.dam.gov.bd) and clearly label any price range with its source and date. Never invent a current price.',
+    pest_outbreak:
+      'Focus on official Bangladesh crop pest, blight, or locust alerts from DAE, BRRI, BARI, or AIS. Never invent an active outbreak.',
+    fertilizer_notices:
+      'Focus on official Bangladesh Ministry of Agriculture (MoA), BCIC, or DAE fertilizer pricing, subsidy, or distribution notices. Never invent a circular or price.',
+  };
+
+  const prompt = `You are a Bangladesh agricultural research assistant using web search.
+${outputRules(lang)}
+
+TOPIC: ${topic}
+GUIDANCE: ${topicInstruction[topic]}
+USER QUERY: "${query.trim()}"
+
+RULES:
+- Summarize only verified facts from your search results in concise markdown bullet points.
+- If live search results are unavailable or do not answer the query, say so plainly and direct the farmer to the official portal instead of guessing.
+- Write in ${isBn ? 'Bangla' : 'English'}.`;
+
+  const response = await generateContent(
+    {
+      contents: [{ parts: [{ text: prompt }] }],
+      tools: [{ googleSearch: {} }],
+      model: SEARCH_MODEL,
+    },
+    signal
+  );
+
+  const text = (response.text || '').trim();
+  if (!text) {
+    throw new Error('Grounded search returned an empty response.');
+  }
+
+  const groundingMetadata = response.candidates?.[0]?.groundingMetadata;
+  const groundingChunks = Array.isArray(groundingMetadata?.groundingChunks)
+    ? groundingMetadata.groundingChunks
+    : undefined;
+  const webSearchQueries = Array.isArray(groundingMetadata?.webSearchQueries)
+    ? groundingMetadata.webSearchQueries
+    : undefined;
+
+  return { text, groundingChunks, webSearchQueries };
+};
+
+/**
+ * Honest official-source fallback when live grounded search is unavailable.
+ * Never fabricates prices, outbreaks, or government notices.
+ */
+export const getCuratedGroundedFallback = (
+  topic: GroundedAgriTopic,
+  query: string,
+  lang: string
+): GroundedAgriSearchResult => {
+  const isBn = lang === 'bn';
+  const cleanQuery = query.trim();
+
+  if (topic === 'mandi_prices') {
+    return {
+      text: isBn
+        ? `**লাইভ ওয়েব সার্চ এখন উপলব্ধ নয়** — "${cleanQuery}" এর জন্য সরাসরি সরকারি বাজারদর সূত্র দেখুন (এখানে কোনো আনুমানিক দর দেখানো হয়নি):
+- **কৃষি বিপণন অধিদপ্তর (DAM)**: ঢাকার ও জেলার দৈনিক পাইকারি ও খুচরা বাজারদর বুলেটিন।
+- **টিসিবি (TCB)**: নিত্যপ্রয়োজনীয় পণ্যের দৈনিক বাজারদর তালিকা।
+- স্থানীয় উপজেলা কৃষি অফিস বা **কৃষি কল সেন্টার (১৬১২৩)** এ যোগাযোগ করে আজকের দাম নিশ্চিত করুন।`
+        : `**Live web search is currently unavailable** — no prices are guessed here. Check official sources directly for "${cleanQuery}":
+- **Department of Agricultural Marketing (DAM)**: Daily wholesale and retail market price bulletins.
+- **Trading Corporation of Bangladesh (TCB)**: Daily essential commodity price sheets.
+- Confirm local farm-gate rates with your upazila agriculture office or the **Krishi Call Centre (16123)**.`,
+      groundingChunks: [
+        { web: { uri: 'https://market.dam.gov.bd', title: isBn ? 'কৃষি বিপণন অধিদপ্তর (DAM) বাজারদর' : 'DAM Official Market Prices' } },
+        { web: { uri: 'https://tcb.gov.bd', title: isBn ? 'ট্রেডিং কর্পোরেশন অব বাংলাদেশ (TCB)' : 'TCB Daily Price Portal' } },
+      ],
+      webSearchQueries: [],
+    };
+  }
+
+  if (topic === 'pest_outbreak') {
+    return {
+      text: isBn
+        ? `**লাইভ ওয়েব সার্চ এখন উপলব্ধ নয়** — "${cleanQuery}" সম্পর্কিত বর্তমান বালাই বা রোগের সতর্কতা নিশ্চিত করতে সরাসরি সরকারি সূত্র দেখুন:
+- **কৃষি সম্প্রসারণ অধিদপ্তর (DAE)**: মাঠ পর্যায়ের সতর্কবার্তা ও রোগ-পোকা দমন নির্দেশিকা।
+- **বাংলাদেশ কৃষি তথ্য সার্ভিস (AIS)**: মৌসুমি কৃষি বুলেটিন ও বালাই ব্যবস্থাপনা পরামর্শ।
+- জরুরি পরামর্শের জন্য আপনার স্থানীয় উপ-সহকারী কৃষি কর্মকর্তা (SAAO) অথবা **১৬১২৩** নম্বরে কল করুন।`
+        : `**Live web search is currently unavailable** — no active outbreak claims are fabricated here. Check official alerts directly for "${cleanQuery}":
+- **Department of Agricultural Extension (DAE)**: Official field advisories and plant protection guidance.
+- **Agriculture Information Service (AIS)**: Seasonal crop bulletins and pest management notices.
+- Contact your local Sub-Assistant Agriculture Officer (SAAO) or call **16123** for urgent field verification.`,
+      groundingChunks: [
+        { web: { uri: 'https://dae.gov.bd', title: isBn ? 'কৃষি সম্প্রসারণ অধিদপ্তর (DAE)' : 'Department of Agricultural Extension (DAE)' } },
+        { web: { uri: 'https://ais.gov.bd', title: isBn ? 'কৃষি তথ্য সার্ভিস (AIS)' : 'Agriculture Information Service (AIS)' } },
+      ],
+      webSearchQueries: [],
+    };
+  }
+
+  return {
+    text: isBn
+      ? `**লাইভ ওয়েব সার্চ এখন উপলব্ধ নয়** — "${cleanQuery}" সংক্রান্ত সার, ভর্তুকি বা সরকারি প্রজ্ঞাপন সরাসরি যাচাই করতে নিচের অফিসিয়াল ওয়েবসাইট দেখুন:
+- **কৃষি মন্ত্রণালয় (MoA)**: সরকারি প্রজ্ঞাপন, ভর্তুকি ও সার নীতিমালা।
+- **কৃষি সম্প্রসারণ অধিদপ্তর (DAE)**: উপজেলা পর্যায়ে সার বরাদ্দ ও বিতরণ নির্দেশনা।
+- নিশ্চিত তথ্যের জন্য স্থানীয় উপজেলা কৃষি অফিসে বা **১৬১২৩** নম্বরে যোগাযোগ করুন।`
+      : `**Live web search is currently unavailable** — no circulars or prices are fabricated here. Verify official notices directly for "${cleanQuery}":
+- **Ministry of Agriculture (MoA)**: Official circulars, subsidy updates, and fertilizer policy.
+- **Department of Agricultural Extension (DAE)**: Local allocation and distribution guidance.
+- Confirm details with your upazila agriculture office or call **16123**.`,
+    groundingChunks: [
+      { web: { uri: 'https://www.moa.gov.bd', title: isBn ? 'কৃষি মন্ত্রণালয় (MoA)' : 'Ministry of Agriculture (MoA)' } },
+      { web: { uri: 'https://dae.gov.bd', title: isBn ? 'কৃষি সম্প্রসারণ অধিদপ্তর (DAE)' : 'Department of Agricultural Extension (DAE)' } },
+    ],
+    webSearchQueries: [],
+  };
+};
+
+/**
+ * Multimodal embedding requests are not currently exposed by /api/ai-proxy.
+ * Reject explicitly so callers fall back honestly instead of synthesizing fake vectors.
+ */
+export const getMultimodalEmbedding = async (
+  _input: MultimodalEmbeddingInput,
+  _signal?: AbortSignal
+): Promise<number[]> => {
+  throw new Error('Multimodal embedding endpoint is not enabled on the AI proxy.');
+};
+
