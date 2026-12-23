@@ -340,7 +340,14 @@ describe('sentinel', () => {
       }
     );
 
-    it('says the source was unavailable when sign-in fails', async () => {
+    it('says so when the satellite service refuses the keys', async () => {
+      postMock.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 401 } }));
+      const body = await (await post({ lat: 22.444, lng: 89.444 })).json();
+      expect(body).toMatchObject({ isEstimated: true, reason: 'sign_in_refused' });
+      expect(postMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('says the source was unavailable when sign-in cannot be reached', async () => {
       postMock.mockRejectedValue(new Error('401'));
       const body = await (await post({ lat: 22.333, lng: 89.333 })).json();
       expect(body).toMatchObject({ isEstimated: true, reason: 'unavailable' });

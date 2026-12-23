@@ -54,8 +54,11 @@ function getAgroClimaticVegetationIndex(lat: number, lng: number) {
   };
 }
 
-/** Why there is no satellite reading. Says nothing about keys or upstream errors. */
-type NoReading = 'not_set_up' | 'busy' | 'no_clear_image' | 'unavailable';
+/**
+ * Why there is no satellite reading. `sign_in_refused` means the keys are set
+ * but the satellite service does not accept them (wrong, deleted or expired).
+ */
+type NoReading = 'not_set_up' | 'sign_in_refused' | 'busy' | 'no_clear_image' | 'unavailable';
 
 /** A JSON 200 carrying the seasonal estimate, and why it is not a reading. */
 const modelResponse = (lat: number, lng: number, reason: NoReading): Response =>
@@ -70,6 +73,10 @@ const HALF_SIDE_DEG = 0.001;
  * meant ten degrees and squeezed the whole field into one resampled pixel.
  */
 const PIXELS_PER_SIDE = 20;
+
+/** The satellite service's answer to a failed call, for the log: a status or an error code. */
+const failure = (error: any): number | string => error?.response?.status ?? error?.code ?? 'error';
+const isRefusal = (status: number | string): boolean => status === 400 || status === 401 || status === 403;
 
 const LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -158,9 +165,9 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
       );
       accessToken = authResponse.data.access_token;
       processEndpoint = "https://sh.dataspace.copernicus.eu/api/v1/process";
-    } catch {
+    } catch (cdseError) {
       // Fallback to Classic Sentinel Hub OAuth
-      const authResponse = await axios.post(
+      const authResponse: any = await axios.post(
         "https://services.sentinel-hub.com/auth/realms/main/protocol/openid-connect/token",
         new URLSearchParams({
           grant_type: "client_credentials",
@@ -168,7 +175,14 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
           client_secret: clientSecret,
         }).toString(),
         { headers: { "Content-Type": "application/x-www-form-urlencoded" }, timeout: UPSTREAM_TIMEOUT_MS }
-      );
+      ).catch((classicError) => {
+        const [cdse, classic] = [failure(cdseError), failure(classicError)];
+        console.warn(`[Sentinel] sign-in failed: copernicus=${cdse} sentinel-hub=${classic}`);
+        return { refused: isRefusal(cdse) && isRefusal(classic), failed: true };
+      });
+      if (authResponse.failed) {
+        return modelResponse(latNum, lngNum, authResponse.refused ? 'sign_in_refused' : 'unavailable');
+      }
       accessToken = authResponse.data.access_token;
       processEndpoint = "https://services.sentinel-hub.com/api/v1/process";
     }
@@ -269,8 +283,8 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
     return new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } });
 
   } catch (error: any) {
-    console.warn("[Sentinel Function Fallback] Upstream Copernicus Sentinel API failed, delivering calibrated agro-climatic model:", error?.response?.status ?? error?.code ?? 'error');
-    
+    console.warn("[Sentinel Function Fallback] Upstream Copernicus Sentinel API failed, delivering calibrated agro-climatic model:", failure(error));
+
     // Always return 200 with calibrated model data so user features never fail
     return modelResponse(latNum, lngNum, 'unavailable');
   }

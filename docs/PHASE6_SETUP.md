@@ -66,7 +66,7 @@ The first time the reminder runs, if the index is missing, its log shows an erro
 
 1. Open `https://your-site-address/api/config-status` in a browser. Replace `your-site-address` with your real site address.
    - Look for `areaReportsConfigured` and `pushConfigured`. Both should say `true`.
-   - `satelliteConfigured` is separate. It says `true` when the two Sentinel Hub keys are set; without them the app says it has no satellite image.
+   - `satelliteConfigured` is separate. It says `true` when the two Sentinel Hub keys are set; without them the app says it has no satellite image. If it says `true` but there is still no image, the keys may be wrong or expired: make a new OAuth client at https://dataspace.copernicus.eu/ and replace both keys in Netlify.
    - If one says `false`, check the variables from steps 3 and 4, then redeploy.
    - If neither field appears at all, the site does not yet have the Phase 6 code. Tell your developer.
 2. Open the app, go to **Profile**, and turn on **phone notifications**. Allow notifications when your phone asks.
