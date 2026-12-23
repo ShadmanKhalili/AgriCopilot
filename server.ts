@@ -9,7 +9,7 @@ import compression from "compression";
 import { callEventHandler, callFetchHandler } from "./netlify/functions/_shared/express-adapter.ts";
 import aiProxyHandler from "./netlify/functions/ai-proxy.ts";
 import { handler as liveTokenHandler } from "./netlify/functions/gemini-live-token.ts";
-import { handler as marketPricesHandler } from "./netlify/functions/market-prices.ts";
+import marketPricesHandler from "./netlify/functions/market-prices.ts";
 import { handler as ipLocationHandler } from "./netlify/functions/ip-location.ts";
 import { handler as linkPreviewHandler } from "./netlify/functions/link-preview.ts";
 import { handler as weatherHandler } from "./netlify/functions/weathernext-3.ts";
@@ -263,7 +263,7 @@ async function startServer() {
   app.post("/api/ai-model-check", (req, res) => callFetchHandler(aiModelCheckHandler, req, res));
 
   // Live market prices from the Department of Agricultural Marketing.
-  app.get("/api/market-prices", (req, res) => callEventHandler(marketPricesHandler, req, res));
+  app.get("/api/market-prices", (req, res) => callFetchHandler(marketPricesHandler, req, res));
 
   // A short-lived token for a Live voice / video session.
   app.post("/api/gemini/live-token", aiLimiter, (req, res) => callEventHandler(liveTokenHandler, req, res));

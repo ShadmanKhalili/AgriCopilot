@@ -1137,7 +1137,7 @@ export const getPlantingRecommendations = async (
         Number.isFinite(satelliteData.ndvi) &&
         Number.isFinite(satelliteData.ndmi)
       ) {
-        satelliteContext = `SATELLITE DATA (30-day avg): NDVI (Vegetation Health): ${satelliteData.ndvi?.toFixed(2)}, NDMI (Moisture): ${satelliteData.ndmi?.toFixed(2)}.`;
+        satelliteContext = `SATELLITE DATA (clearest image of the last 30 days): NDVI (Vegetation Health): ${satelliteData.ndvi?.toFixed(2)}, NDMI (Moisture): ${satelliteData.ndmi?.toFixed(2)}.`;
       }
 
       const prompt = `You are an expert agricultural recommendation engine for Bangladesh.${outputRules(lang)}

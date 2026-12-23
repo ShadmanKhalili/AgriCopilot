@@ -5,6 +5,7 @@ import locLookup from '../loc-lookup.ts';
 import wbIndicators from '../wb-indicators.ts';
 import soilProperties from '../soil-properties.ts';
 import configStatus from '../config-status.ts';
+import axios from 'axios';
 import sentinel, { config as sentinelConfig } from '../sentinel.ts';
 
 /**
@@ -303,6 +304,47 @@ describe('sentinel', () => {
   it('rejects an oversized body and non-POST', async () => {
     expect((await post({ lat: 1, lng: 1, pad: 'x'.repeat(3000) })).status).toBe(413);
     expect((await sentinel(new Request('http://localhost/api/sentinel'))).status).toBe(405);
+  });
+
+  describe('with credentials', () => {
+    const stats = (ndvi: unknown, ndmi: unknown) => ({
+      data: { data: [{ outputs: { ndvi: { bands: { B0: { stats: { mean: ndvi } } } }, ndmi: { bands: { B0: { stats: { mean: ndmi } } } } } }] },
+    });
+    let postMock: ReturnType<typeof vi.fn>;
+    beforeEach(() => {
+      vi.stubEnv('SENTINEL_HUB_CLIENT_ID', 'test-client-id');
+      vi.stubEnv('SENTINEL_HUB_CLIENT_SECRET', 'test-client-secret');
+      postMock = vi.fn(async (url: string) => (url.includes('/token') ? { data: { access_token: 't' } } : stats(0.61, 0.2)));
+      vi.spyOn(axios, 'post').mockImplementation(postMock as any);
+    });
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('asks for real 10 m pixels over a full 30 days and returns the reading', async () => {
+      const res = await post({ lat: 22.111, lng: 89.111 });
+      expect(await res.json()).toEqual({ ndvi: 0.61, ndmi: 0.2, source: 'sentinel_2', isEstimated: false });
+      const { input, aggregation } = postMock.mock.calls.find(([url]) => url.includes('/statistics'))![1];
+      // resx/resy are in degrees for these bounds, so the size is a pixel count.
+      expect(aggregation).toMatchObject({ width: 20, height: 20 });
+      expect(aggregation.resx).toBeUndefined();
+      expect(input.data[0].dataFilter.mosaickingOrder).toBe('leastCC');
+      const { from, to } = aggregation.timeRange;
+      expect(Date.parse(to) - Date.parse(from)).toBe(30 * 24 * 60 * 60 * 1000);
+    });
+
+    it.each([['NaN', 'NaN'], [null, 0.2], [undefined, undefined], [7, 0.1]])(
+      'never calls %s / %s a satellite reading',
+      async (ndvi, ndmi) => {
+        postMock.mockImplementation(async (url: string) => (url.includes('/token') ? { data: { access_token: 't' } } : stats(ndvi, ndmi)));
+        const body = await (await post({ lat: 22.222, lng: 89.222 })).json();
+        expect(body).toMatchObject({ source: 'agro_climatic_model', isEstimated: true, reason: 'no_clear_image' });
+      }
+    );
+
+    it('says the source was unavailable when sign-in fails', async () => {
+      postMock.mockRejectedValue(new Error('401'));
+      const body = await (await post({ lat: 22.333, lng: 89.333 })).json();
+      expect(body).toMatchObject({ isEstimated: true, reason: 'unavailable' });
+    });
   });
 
   it('declares its own route and platform rate limit', () => {

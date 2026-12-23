@@ -1,6 +1,6 @@
 import type { Config } from '@netlify/functions';
 import { adminFetch, serviceAccountConfigured } from './_shared/service-account.ts';
-import { loadMarketBulletin } from './_shared/market-bulletin.ts';
+import { getStoredMarketBulletin, loadMarketBulletin, type BulletinPayload } from './_shared/market-bulletin.ts';
 import { runPriceSnapshot } from './_shared/price-history.ts';
 
 /**
@@ -10,17 +10,27 @@ import { runPriceSnapshot } from './_shared/price-history.ts';
  * `_shared/price-history.ts`; the fetch and parser are the same ones
  * `/api/market-prices` uses (`loadMarketBulletin`).
  *
- * Fetches straight from the source (not the in-memory cache): one request to
- * the government site a day. No AI. Never throws; a failed day is logged and
+ * Asks the source first; when it is down, the copy `price-refresh.ts` saved in
+ * the last three hours is that same day's bulletin. No AI. Never throws; a failed day is logged and
  * simply missing from the history.
  */
+const loadBulletin = async (): Promise<BulletinPayload> => {
+  try {
+    return await loadMarketBulletin();
+  } catch (error) {
+    const saved = await getStoredMarketBulletin();
+    if (saved && !saved.stale) return saved;
+    throw error;
+  }
+};
+
 export default async (): Promise<Response> => {
   try {
     if (!serviceAccountConfigured()) {
       console.warn('[price-snapshot] no service account; nothing stored');
       return new Response('service account not configured', { status: 200 });
     }
-    const result = await runPriceSnapshot({ loadBulletin: loadMarketBulletin, adminFetch, now: () => new Date() });
+    const result = await runPriceSnapshot({ loadBulletin, adminFetch, now: () => new Date() });
     console.log(
       `[price-snapshot] ${result.status} date=${result.date ?? '-'} (${result.dateSource ?? '-'}) items=${result.items} pruned=${result.pruned}`
     );

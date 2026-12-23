@@ -26,6 +26,7 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
 
   const areaReportsConfigured = Boolean(process.env.FIREBASE_SERVICE_ACCOUNT);
   const pushConfigured = Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
+  const satelliteConfigured = Boolean(process.env.SENTINEL_HUB_CLIENT_ID && process.env.SENTINEL_HUB_CLIENT_SECRET);
 
   return jsonResponse(
     200,
@@ -34,6 +35,7 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
       weatherNextConfigured,
       areaReportsConfigured,
       pushConfigured,
+      satelliteConfigured,
       activeProviders: {
         weatherNext: weatherNextConfigured ? 'Google Maps Platform Weather API (live)' : 'Open-Meteo agro-forecast ensemble',
         googleMaps: googleMapsConfigured ? 'Google Maps Platform (Authenticated)' : 'Standard Web Maps',
