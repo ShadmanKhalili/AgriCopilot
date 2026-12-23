@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { MapPin, Navigation, Search, Check, X, Loader2, Compass } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { geoData, District, Upazila } from '../utils/geoData';
+import { geoData, savedFarmSpot, District, Upazila } from '../utils/geoData';
+import { areaLocation } from '../utils/areaPoint';
 import { detectGpsLocation, gpsFailureMessage } from '../utils/geolocation';
 import { Language } from '../utils/translations';
+import { useAppSettings } from '../context/AppSettingsContext';
 import { useUiMode } from '../context/useUiMode';
 import AreaPicker from './area/AreaPicker';
 
@@ -32,6 +34,8 @@ export default function RegionModal({
   const [isDetecting, setIsDetecting] = useState(false);
   const [detectError, setDetectError] = useState<string | null>(null);
   const simple = useUiMode() === 'simple';
+  const { place } = useAppSettings();
+  const saved = { location: globalLocation, place };
 
   if (!isOpen) return null;
 
@@ -60,10 +64,8 @@ export default function RegionModal({
   };
 
   const handleSelectUpazila = (district: District, upazila: Upazila) => {
-    setGlobalLocation({
-      latitude: upazila.lat || district.lat,
-      longitude: upazila.lng || district.lng
-    });
+    // A farmer who used GPS and now only adds the upazila keeps the GPS spot.
+    setGlobalLocation(areaLocation(district, upazila, savedFarmSpot(saved, district, upazila)));
     onPlaceChosen?.({
       district: district.name,
       districtBn: district.bn_name,
@@ -89,6 +91,7 @@ export default function RegionModal({
           <AreaPicker
             lang={lang}
             currentName={currentLocationName}
+            saved={saved}
             saveLabel={lang === 'bn' ? 'এলাকা ঠিক করুন' : 'Save my area'}
             onSave={({ location, place }) => {
               setGlobalLocation(location);

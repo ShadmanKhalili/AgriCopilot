@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { detectFieldSpot, fieldSpotFailureMessage } from './geolocation';
-import { geoData, isDistrictPoint } from './geoData';
+import { geoData, isAreaPoint } from './geoData';
 
 const phoneAt = (latitude: number, longitude: number, accuracy: number) => {
   vi.stubGlobal('window', {});
@@ -43,18 +43,18 @@ describe('detectFieldSpot', () => {
   });
 });
 
-describe('isDistrictPoint', () => {
+describe('isAreaPoint', () => {
   it('knows every district and upazila point, also after rounding', () => {
     for (const d of geoData) {
       for (const p of [d, ...d.upazilas]) {
-        expect(isDistrictPoint({ latitude: p.lat, longitude: p.lng })).toBe(true);
-        expect(isDistrictPoint({ latitude: Number(p.lat.toFixed(3)), longitude: Number(p.lng.toFixed(3)) })).toBe(true);
+        expect(isAreaPoint({ latitude: p.lat, longitude: p.lng })).toBe(true);
+        expect(isAreaPoint({ latitude: Number(p.lat.toFixed(3)), longitude: Number(p.lng.toFixed(3)) })).toBe(true);
       }
     }
   });
 
   it('lets a real farm position through', () => {
     const d = geoData[0];
-    expect(isDistrictPoint({ latitude: d.lat + 0.003, longitude: d.lng })).toBe(false);
+    expect(isAreaPoint({ latitude: d.lat + 0.003, longitude: d.lng })).toBe(false);
   });
 });

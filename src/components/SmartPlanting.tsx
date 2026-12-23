@@ -10,7 +10,7 @@ import { useAuth } from './AuthProvider';
 import { addDoc, collection } from 'firebase/firestore';
 import { db } from '../firestore';
 import { handleFirestoreError, OperationType } from '../utils/firestoreErrorHandler';
-import { geoData, isDistrictPoint } from '../utils/geoData';
+import { geoData, isAreaPoint } from '../utils/geoData';
 import { detectGpsLocation, gpsFailureMessage } from '../utils/geolocation';
 import { fetchWithTimeout, readJsonWithTimeout } from '../utils/fetchWithTimeout';
 import toast from 'react-hot-toast';
@@ -126,9 +126,9 @@ export default function SmartPlanting({ lang, globalLocation, setGlobalLocation,
       }
 
       // Fetch Satellite Data, but not for an area picked from the list: its
-      // point is the district town, so the reading would not be about a farm.
+      // point is the upazila town, so the reading would not be about a farm.
       let satelliteData = null;
-      if (!isDistrictPoint(activeLocation)) {
+      if (!isAreaPoint(activeLocation)) {
         try {
           const satRes = await fetchWithTimeout('/api/sentinel', {
             method: 'POST',
