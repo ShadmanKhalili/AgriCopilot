@@ -73,7 +73,7 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
   const reconnectorRef = useRef<LiveReconnector<any> | null>(null);
   const isStartingCallRef = useRef<boolean>(false);
   const isAiTurnInProgressRef = useRef<boolean>(false);
-  // True while Gemini 4 Live Deeper Thinking is still reasoning in the
+  // True while Gemini 3.8 Live Extended Thinking is still reasoning in the
   // background. `turnComplete` can arrive before the model is actually done,
   // so this keeps the turn open until the model says it is idle.
   const isModelBusyRef = useRef<boolean>(false);
@@ -317,8 +317,8 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
                 : errorMsg)
             : isKeySuspended
             ? (lang === 'bn' 
-                ? "জেমিনি এআই কি অনুমোদিত নয় বা স্থগিত হয়েছে। AI Studio Secrets প্যানেলে সক্রিয় GEMINI_API_KEY প্রদান করুন।" 
-                : "Gemini API key permission denied or suspended. Please configure an active GEMINI_API_KEY in the AI Studio Secrets panel.")
+                ? "জেমিনি এআই কি সাময়িকভাবে স্থগিত বা পরিবর্তিত হয়েছে। .env ফাইলে সক্রিয় GEMINI_API_KEY প্রদান করুন।" 
+                : "Gemini API key is suspended or rotated. Please provide an active GEMINI_API_KEY in .env.")
             : (lang === 'bn' 
                 ? "ভয়েস কল সার্ভারের সাথে সংযুক্ত হতে পারেনি। অনুগ্রহ করে আবার চেষ্টা করুন।" 
                 : "Could not establish secure Live voice session. Please try again.")
@@ -562,7 +562,7 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
             setCallStatus('listening');
           }
 
-          // 4. Async reasoning status. With Gemini 4 Live Deeper Thinking the
+          // 4. Async reasoning status. With Gemini 3.8 Live Extended Thinking the
           //    model keeps reasoning in the background, so `turnComplete` can
           //    arrive while it is still working. `interactionStatus` is not
           //    declared in the SDK's types, but the SDK copies serverContent
@@ -699,7 +699,7 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
         getFreshClient: () => {
           // Resumes must ask for the same setting, but only THIS request is the
           // free retry (the server does not charge it, 2 a day).
-          sessionOptions = { ...sessionOptions, tools: false };
+          sessionOptions = { ...liveSessionOptions, tools: false };
           return getLiveAiClient(connectModel, { ...sessionOptions, retry: true });
         },
         connect: (client) => {
@@ -735,14 +735,14 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
         // (it moved the connection number on): that retry owns the session now.
         if (connGenRef.current !== waitingGen) return;
         if (isExtendedThinking) {
-          console.warn("Live Deep Thinking connection error, falling back to Gemini 4 Live fast mode:", connectError);
+          console.warn("Live Extended Thinking connection error, falling back to Gemini 3.8 Live Extended:", connectError);
           toast(lang === 'bn'
-            ? 'লাইভ ফাস্ট মোডে (Gemini 4 Live) কল সংযোগ করা হচ্ছে...'
-            : 'Connecting via Gemini 4 Live fast mode...', { icon: '⚡' });
+            ? 'লাইভ এক্সটেন্ডেড মডেলে (Gemini 3.8 Live Extended) কল সংযোগ করা হচ্ছে...'
+            : 'Connecting via Gemini 3.8 Live Extended mode...', { icon: '⚡' });
           const fallbackConfig = { ...liveConfig };
           delete fallbackConfig.thinkingConfig;
-          // Request a fresh fast-mode (`quick`) token without `thinkingConfig`.
-          sessionOptions = { ...sessionOptions, mode: 'quick' };
+          // The first token is locked to the extended model and single-use,
+          // so the fallback model needs a token of its own.
           const fallbackAi: any = await getLiveAiClient(LIVE_API_MODEL, sessionOptions);
           if (isStale()) return;
           toolsFallback.setToolsOn(liveClientHasTools(fallbackAi));
@@ -1173,8 +1173,8 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
                   {isExtendedThinking ? <BrainCircuit className="w-3.5 h-3.5 text-purple-400" /> : <Zap className="w-3.5 h-3.5 text-emerald-400" />}
                   <span>
                     {isExtendedThinking 
-                      ? (lang === 'bn' ? 'মডেল: Gemini 4 Live (ডিপ থিংকিং)' : 'Model: Gemini 4 Live (Deep Thinking)')
-                      : (lang === 'bn' ? 'মডেল: Gemini 4 Live (ফাস্ট অডিও)' : 'Model: Gemini 4 Live (Fast Audio)')
+                      ? (lang === 'bn' ? 'মডেল: Gemini 3.8 Live Extended Thinking' : 'Model: Gemini 3.8 Live Extended Thinking')
+                      : (lang === 'bn' ? 'মডেল: Gemini 3.8 Live (ফাস্ট অডিও)' : 'Model: Gemini 3.8 Live (Fast Audio)')
                     }
                   </span>
                 </div>
