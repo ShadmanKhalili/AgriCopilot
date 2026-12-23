@@ -10,7 +10,7 @@ import { useAuth } from './AuthProvider';
 import { addDoc, collection } from 'firebase/firestore';
 import { db } from '../firestore';
 import { handleFirestoreError, OperationType } from '../utils/firestoreErrorHandler';
-import { geoData } from '../utils/geoData';
+import { geoData, isDistrictPoint } from '../utils/geoData';
 import { detectGpsLocation, gpsFailureMessage } from '../utils/geolocation';
 import { fetchWithTimeout, readJsonWithTimeout } from '../utils/fetchWithTimeout';
 import toast from 'react-hot-toast';
@@ -125,18 +125,21 @@ export default function SmartPlanting({ lang, globalLocation, setGlobalLocation,
         console.warn("Failed to fetch weather data", e);
       }
 
-      // Fetch Satellite Data
+      // Fetch Satellite Data, but not for an area picked from the list: its
+      // point is the district town, so the reading would not be about a farm.
       let satelliteData = null;
-      try {
-        const satRes = await fetchWithTimeout('/api/sentinel', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ lat: activeLocation.latitude, lng: activeLocation.longitude }),
-          timeoutMs: 30000
-        });
-        satelliteData = await readJsonWithTimeout<any>(satRes, 30000);
-      } catch (e) {
-        console.warn("Failed to fetch satellite data", e);
+      if (!isDistrictPoint(activeLocation)) {
+        try {
+          const satRes = await fetchWithTimeout('/api/sentinel', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lat: activeLocation.latitude, lng: activeLocation.longitude }),
+            timeoutMs: 30000
+          });
+          satelliteData = await readJsonWithTimeout<any>(satRes, 30000);
+        } catch (e) {
+          console.warn("Failed to fetch satellite data", e);
+        }
       }
 
       const isPremiumAnalysis = usePremium || tier === 'premium';

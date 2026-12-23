@@ -1137,7 +1137,7 @@ export const getPlantingRecommendations = async (
         Number.isFinite(satelliteData.ndvi) &&
         Number.isFinite(satelliteData.ndmi)
       ) {
-        satelliteContext = `SATELLITE DATA (clearest image of the last 30 days): NDVI (Vegetation Health): ${satelliteData.ndvi?.toFixed(2)}, NDMI (Moisture): ${satelliteData.ndmi?.toFixed(2)}.`;
+        satelliteContext = `SATELLITE DATA (clear images of the last 30 days, about 200 m around the farmer's saved position, so it covers several plots and may not be their field): NDVI (greenness): ${satelliteData.ndvi.toFixed(2)}, NDMI (wetness): ${satelliteData.ndmi.toFixed(2)}. Treat it as weak background only. Never use it to say a crop is sick, or to advise irrigation or fertiliser.`;
       }
 
       const prompt = `You are an expert agricultural recommendation engine for Bangladesh.${outputRules(lang)}

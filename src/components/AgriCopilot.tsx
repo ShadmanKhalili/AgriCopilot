@@ -3493,7 +3493,7 @@ export default function AgriCopilot({
                                       <ArrowRight className="w-3 h-3 text-teal-300 opacity-0 group-hover:opacity-100 transition-opacity" />
                                     </div>
                                     <div className="text-[11px] text-teal-200 truncate mt-0.5 font-medium">
-                                      {lang === 'bn' ? 'জমির NDVI স্বাস্থ্য সূচক' : 'Field vegetation index'}
+                                      {lang === 'bn' ? 'ওপর থেকে জমি কতটা সবুজ' : 'How green your field looks'}
                                     </div>
                                   </div>
                                 </button>

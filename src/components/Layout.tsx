@@ -1350,14 +1350,7 @@ export default function Layout() {
                     </TabPanel>
                     <TabPanel id="crop-health" active={activeTab === 'crop-health'}>
                       <ErrorBoundary {...tabErrorBoundaryProps}>
-                      {!globalLocation && areaNeeded}
-                      {visitedTabs.has('crop-health') && globalLocation && (
-                        <SatelliteHealth 
-                          lang={lang} 
-                          globalLocation={globalLocation}
-                          setGlobalLocation={setGlobalLocation}
-                        />
-                      )}
+                      {visitedTabs.has('crop-health') && <SatelliteHealth lang={lang} />}
                       </ErrorBoundary>
                     </TabPanel>
                     <TabPanel id="smart-grade" active={activeTab === 'smart-grade'}>
