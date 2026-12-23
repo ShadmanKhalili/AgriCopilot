@@ -65,8 +65,8 @@ const post = (body: unknown, headers: Record<string, string> = { authorization: 
 const reading = { readingAt: new Date(NOW - 10 * 60_000).toISOString(), temp: 24, humidity: 60, windSpeed: 5, rainChanceToday: 5, rainChanceNext12h: 5 };
 
 describe('LIVE_TOOL_DECLARATIONS', () => {
-  it('is the assistant tool list marked NON_BLOCKING, as a separate copy', () => {
-    expect(LIVE_TOOL_DECLARATIONS).toEqual(TOOL_DECLARATIONS.map((d) => ({ ...d, behavior: 'NON_BLOCKING' })));
+  it('is exactly the assistant tool list, as a separate copy', () => {
+    expect(LIVE_TOOL_DECLARATIONS).toEqual(TOOL_DECLARATIONS);
     expect(LIVE_TOOL_DECLARATIONS).not.toBe(TOOL_DECLARATIONS);
     expect(LIVE_TOOL_NAMES).toEqual(TOOL_DECLARATIONS.map((d) => d.name));
   });

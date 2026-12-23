@@ -44,17 +44,10 @@ import { incrementAdminCounter, liveUsageDocPath, type AdminFetchLike } from './
 // ---------------------------------------------------------------------------
 
 /** A deep copy, so the token params can never share (or change) the assistant's objects. */
-const copyDeclarations = (list: ToolDeclaration[], nonBlocking = false): ToolDeclaration[] =>
-  JSON.parse(JSON.stringify(list)).map((decl: ToolDeclaration) =>
-    nonBlocking ? { ...decl, behavior: 'NON_BLOCKING' as const } : decl
-  );
+const copyDeclarations = (list: ToolDeclaration[]): ToolDeclaration[] => JSON.parse(JSON.stringify(list));
 
-/**
- * The tools a Live session gets: `/api/assistant`'s list in the same order,
- * marked `NON_BLOCKING` so Gemini 4 Live accepts them in both Fast Default and
- * Deeper Thinking modes without blocking conversation audio.
- */
-export const LIVE_TOOL_DECLARATIONS: ToolDeclaration[] = copyDeclarations(TOOL_DECLARATIONS, true);
+/** The tools a Live session gets: exactly `/api/assistant`'s list, in the same order. */
+export const LIVE_TOOL_DECLARATIONS: ToolDeclaration[] = copyDeclarations(TOOL_DECLARATIONS);
 
 export const LIVE_TOOL_NAMES: readonly string[] = LIVE_TOOL_DECLARATIONS.map((d) => d.name);
 

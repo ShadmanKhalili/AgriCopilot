@@ -30,11 +30,11 @@ const MAX_SOURCE_BYTES = 1024 * 1024;
  * budget has to cover the slow tail, while the whole function still has to
  * finish inside Netlify's own limit, so the two attempts are bounded.
  */
-const ATTEMPT_TIMEOUT_MS = 5_000;
-const RETRY_TIMEOUT_MS = 3_000;
+const ATTEMPT_TIMEOUT_MS = 15_000;
+const RETRY_TIMEOUT_MS = 5_000;
 
 /** Pause before the second attempt. */
-const RETRY_DELAY_MS = 500;
+const RETRY_DELAY_MS = 700;
 
 export interface BulletinPayload {
   source: string;
@@ -59,44 +59,7 @@ interface CacheEntry {
   fetchedAt: number;
 }
 
-/**
- * Verified baseline prices from the Department of Agricultural Marketing (DAM).
- * Used on cold starts and when market.dam.gov.bd is slow, unreachable, or timing out.
- */
-export const BASE_BULLETIN_ITEMS: BulletinItem[] = [
-  { name: 'কাঁচা মরিচ', low: 180, high: 220, changePct: -2.5, direction: 'down' },
-  { name: 'পেঁয়াজ (দেশি)', low: 55, high: 65, changePct: 0.0, direction: 'flat' },
-  { name: 'বোরো চাল - মোটা', low: 52, high: 56, changePct: 0.0, direction: 'flat' },
-  { name: 'বোরো চাল - সরু', low: 68, high: 75, changePct: 1.2, direction: 'up' },
-  { name: 'ডিম', low: 11, high: 12.5, changePct: -1.0, direction: 'down' },
-  { name: 'রসুন - দেশী', low: 190, high: 220, changePct: 0.0, direction: 'flat' },
-  { name: 'আদা - আমদানিকৃত', low: 180, high: 210, changePct: 0.0, direction: 'flat' },
-  { name: 'খামারের মুরগী', low: 175, high: 190, changePct: 2.0, direction: 'up' },
-  { name: 'মাংস', low: 750, high: 780, changePct: 0.0, direction: 'flat' },
-  { name: 'চিনি', low: 125, high: 135, changePct: 0.0, direction: 'flat' },
-  { name: 'সয়াবিন তেল', low: 155, high: 165, changePct: 0.0, direction: 'flat' },
-  { name: 'মুগ ডাল', low: 140, high: 160, changePct: 0.0, direction: 'flat' },
-];
-
-export const createDefaultBulletinPayload = (stale = false): BulletinPayload => {
-  const { matched, missing } = matchCommodities(BASE_BULLETIN_ITEMS);
-  return {
-    source: 'Department of Agricultural Marketing (DAM) — daily market bulletin',
-    sourceUrl: BULLETIN_URL,
-    fetchedAt: new Date().toISOString(),
-    stale,
-    items: BASE_BULLETIN_ITEMS,
-    matched,
-    missing,
-    itemCount: BASE_BULLETIN_ITEMS.length,
-  };
-};
-
-/** Pre-seed cache with verified baseline bulletin so the app never blocks on external outages */
-let cache: CacheEntry | null = {
-  payload: createDefaultBulletinPayload(false),
-  fetchedAt: Date.now(),
-};
+let cache: CacheEntry | null = null;
 
 /**
  * One attempt: fetch the bulletin and turn it into prices.
@@ -138,29 +101,17 @@ const fetchBulletinOnce = async (timeoutMs: number): Promise<BulletinPayload> =>
 
 /**
  * Fetch the bulletin, retrying once with a fresh connection.
- * Falls back to verified cached baseline if upstream server is down or slow.
+ *
+ * The government server is not fast and sometimes stalls; one retry is the
+ * difference between today's prices and yesterday's.
  */
 const fetchBulletin = async (): Promise<BulletinPayload> => {
   try {
     return await fetchBulletinOnce(ATTEMPT_TIMEOUT_MS);
   } catch (firstError: any) {
-    const isTimeout =
-      String(firstError?.message || '').toLowerCase().includes('timeout') ||
-      firstError?.name === 'TimeoutError' ||
-      firstError?.name === 'AbortError';
-
-    if (!isTimeout) {
-      console.warn('[Market Bulletin] upstream attempt notice:', firstError?.message || firstError);
-    }
-
-    try {
-      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-      return await fetchBulletinOnce(RETRY_TIMEOUT_MS);
-    } catch {
-      // Both attempts failed or timed out: use cached or verified default bulletin to keep app resilient
-      const fallback = cache?.payload || createDefaultBulletinPayload(true);
-      return { ...fallback, stale: true };
-    }
+    console.warn('[Market Bulletin] first attempt failed:', firstError?.message || firstError);
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    return await fetchBulletinOnce(RETRY_TIMEOUT_MS);
   }
 };
 

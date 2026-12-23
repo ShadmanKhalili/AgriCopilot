@@ -37,7 +37,7 @@ const makeClient = () => {
   return { client: { authTokens: { create } }, create };
 };
 
-const valid = { kind: 'video', mode: 'deep', lang: 'bn', model: 'gemini-4-live' };
+const valid = { kind: 'video', mode: 'deep', lang: 'bn', model: 'gemini-3.8-live-extended-thinking' };
 
 beforeEach(() => {
   __resetLiveTokenLocksForTests();
@@ -127,10 +127,10 @@ describe('buildLiveTokenParams', () => {
   };
 
   it('locks the model, instruction, modality, voice and tools', () => {
-    const params = buildLiveTokenParams(request({ thinkingLevel: 'HIGH' }), 'gemini-4-live', times);
+    const params = buildLiveTokenParams(request({ thinkingLevel: 'HIGH' }), 'gemini-3.8-live-extended-thinking', times);
     const c = params.config;
     expect(c.uses).toBe(1);
-    expect(c.liveConnectConstraints.model).toBe('gemini-4-live');
+    expect(c.liveConnectConstraints.model).toBe('gemini-3.8-live-extended-thinking');
     const cfg = c.liveConnectConstraints.config as any;
     expect(cfg.responseModalities).toEqual(['AUDIO']);
     expect(cfg.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName).toBe('Kore');
@@ -139,7 +139,7 @@ describe('buildLiveTokenParams', () => {
     // lockAdditionalFields is non-empty and includes tools; the SDK adds the
     // fields set in the constraints to the mask itself.
     expect(c.lockAdditionalFields).toContain('tools');
-    // Exactly the server's tool list (= /api/assistant's), marked NON_BLOCKING, locked.
+    // Exactly the server's tool list (= /api/assistant's), locked.
     expect(cfg.tools).toEqual([{ functionDeclarations: LIVE_TOOL_DECLARATIONS }]);
     expect(cfg.tools[0].functionDeclarations.map((d: any) => d.name)).toEqual(TOOL_DECLARATIONS.map((d) => d.name));
     expect(LIVE_TOOL_NAMES).toContain('get_today_farm_actions');
@@ -149,15 +149,15 @@ describe('buildLiveTokenParams', () => {
   });
 
   it('gives each token its own copy of the tool list', () => {
-    const a = buildLiveTokenParams(request(), 'gemini-4-live', times).config.liveConnectConstraints.config as any;
+    const a = buildLiveTokenParams(request(), 'gemini-3.8-live', times).config.liveConnectConstraints.config as any;
     a.tools[0].functionDeclarations[0].name = 'changed';
-    const b = buildLiveTokenParams(request(), 'gemini-4-live', times).config.liveConnectConstraints.config as any;
+    const b = buildLiveTokenParams(request(), 'gemini-3.8-live', times).config.liveConnectConstraints.config as any;
     expect(b.tools[0].functionDeclarations[0].name).toBe(LIVE_TOOL_NAMES[0]);
     expect(LIVE_TOOL_DECLARATIONS[0].name).toBe(LIVE_TOOL_NAMES[0]);
   });
 
   it('builds a token without tools (still locked to none) and without the tools block', () => {
-    const params = buildLiveTokenParams(request(), 'gemini-4-live', times, { tools: false });
+    const params = buildLiveTokenParams(request(), 'gemini-3.8-live', times, { tools: false });
     const cfg = params.config.liveConnectConstraints.config as any;
     expect(cfg.tools).toBeUndefined();
     expect(params.config.lockAdditionalFields).toContain('tools');
@@ -166,7 +166,7 @@ describe('buildLiveTokenParams', () => {
   });
 
   it('locks context window compression and leaves session resumption unlocked', () => {
-    const params = buildLiveTokenParams(request(), 'gemini-4-live', times);
+    const params = buildLiveTokenParams(request(), 'gemini-3.8-live', times);
     const cfg = params.config.liveConnectConstraints.config as any;
     expect(cfg.contextWindowCompression).toEqual({
       triggerTokens: '50000',
@@ -186,7 +186,7 @@ describe('buildLiveTokenParams', () => {
   });
 
   it('can build the token without the compression lock', () => {
-    const params = buildLiveTokenParams(request(), 'gemini-4-live', times, { lockCompression: false });
+    const params = buildLiveTokenParams(request(), 'gemini-3.8-live', times, { lockCompression: false });
     const cfg = params.config.liveConnectConstraints.config as any;
     expect(cfg.contextWindowCompression).toBeUndefined();
     expect(typeof cfg.systemInstruction).toBe('string');
@@ -194,7 +194,7 @@ describe('buildLiveTokenParams', () => {
   });
 
   it('builds the instruction from the server template, farm context and safety rules', () => {
-    const cfg = buildLiveTokenParams(request({ locationContext: 'Rangpur' }), 'gemini-4-live', times).config
+    const cfg = buildLiveTokenParams(request({ locationContext: 'Rangpur' }), 'gemini-3.8-live', times).config
       .liveConnectConstraints.config as any;
     const text: string = cfg.systemInstruction;
     expect(text).toContain('KrishiVip Multimodal AI Assistant');
@@ -207,18 +207,18 @@ describe('buildLiveTokenParams', () => {
   });
 
   it('uses the quick template for quick mode and the voice template for voice', () => {
-    const quick = buildLiveTokenParams(request({ mode: 'quick' }), 'gemini-4-live', times).config.liveConnectConstraints
+    const quick = buildLiveTokenParams(request({ mode: 'quick' }), 'gemini-3.8-live', times).config.liveConnectConstraints
       .config as any;
     expect(quick.systemInstruction).toContain('QUICK FIELD ADVICE');
-    const voice = buildLiveTokenParams(request({ kind: 'voice', diagnosisContext: 'yellow leaves' }), 'gemini-4-live', times)
+    const voice = buildLiveTokenParams(request({ kind: 'voice', diagnosisContext: 'yellow leaves' }), 'gemini-3.8-live', times)
       .config.liveConnectConstraints.config as any;
     expect(voice.systemInstruction).toContain('Voice');
     expect(voice.systemInstruction).toContain('yellow leaves');
   });
 
-  it('sets no thinking config in quick mode, and picks the English voice', () => {
-    const cfg = buildLiveTokenParams(request({ mode: 'quick', lang: 'en' }), 'gemini-4-live', times).config
-      .liveConnectConstraints.config as any;
+  it('sets no thinking config on a model that does not think, and picks the English voice', () => {
+    const cfg = buildLiveTokenParams(request({ lang: 'en' }), 'gemini-3.8-live', times).config.liveConnectConstraints
+      .config as any;
     expect(cfg.thinkingConfig).toBeUndefined();
     expect(cfg.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName).toBe('Zephyr');
   });
@@ -243,10 +243,10 @@ describe('issueLiveToken', () => {
   it('mints a token carrying the locked constraints', async () => {
     const { client, create } = makeClient();
     const r = await issueLiveToken(client, 'u1', 'tok', { ...valid, farmContext: 'Potato' }, false);
-    expect(r).toMatchObject({ ok: true, token: 'auth_tokens/abc', model: 'gemini-4-live' });
+    expect(r).toMatchObject({ ok: true, token: 'auth_tokens/abc', model: 'gemini-3.8-live-extended-thinking' });
     expect(create).toHaveBeenCalledTimes(1);
     const params = (create.mock.calls[0] as any[])[0];
-    expect(params.config.liveConnectConstraints.model).toBe('gemini-4-live');
+    expect(params.config.liveConnectConstraints.model).toBe('gemini-3.8-live-extended-thinking');
     expect(params.config.liveConnectConstraints.config.systemInstruction).toContain('Potato');
     expect(params.config.lockAdditionalFields).toContain('tools');
   });
@@ -326,8 +326,7 @@ describe('issueLiveToken', () => {
     expect(await issueLiveToken({ authTokens: { create: skip } }, 'u1', 'tok', valid, false)).toMatchObject({ tools: false });
     expect(skip.mock.calls.map(shape)).toEqual([{ tools: false, compression: true }]);
 
-    // The other model still gets tools when multiple models are configured.
-    process.env.AI_LIVE_MODELS = 'gemini-4-live,gemini-3.8-live';
+    // The other model still gets tools.
     const other = makeClient();
     expect(await issueLiveToken(other.client, 'u1', 'tok', { ...valid, model: 'gemini-3.8-live' }, false)).toMatchObject({ tools: true });
 
