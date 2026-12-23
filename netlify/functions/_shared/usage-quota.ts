@@ -48,7 +48,8 @@ const bearer = (idToken: string) => ({ Authorization: `Bearer ${idToken}` });
 export type AiUsageKind = 'text' | 'audio' | 'live';
 
 const limitFromEnv = (raw: string | undefined, fallback: number): number => {
-  const value = Number(raw);
+  // A setting saved as a blank is not set. `Number('')` is 0, which would mean one call a day.
+  const value = raw?.trim() ? Number(raw) : NaN;
   if (!Number.isFinite(value)) return fallback;
   return Math.min(MAX_EVENTS_PER_DAY, Math.max(1, Math.trunc(value)));
 };

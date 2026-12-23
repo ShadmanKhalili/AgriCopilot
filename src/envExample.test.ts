@@ -16,7 +16,9 @@ describe('.env.example', () => {
   const code = [...sources('src'), ...sources('netlify/functions'), 'server.ts', 'vite.config.ts']
     .map((path) => readFileSync(path, 'utf8'))
     .join('\n');
-  const listed = [...readFileSync('.env.example', 'utf8').matchAll(/^([A-Z][A-Z0-9_]+)=/gm)].map((m) => m[1]);
+  const example = readFileSync('.env.example', 'utf8');
+  /** Optional settings are listed as `# NAME=`. */
+  const listed = [...example.matchAll(/^(?:# )?([A-Z][A-Z0-9_]+)=/gm)].map((m) => m[1]);
 
   it('lists every setting the code reads', () => {
     const used = new Set([...code.matchAll(/(?:process|import\.meta)\.env\.([A-Z][A-Z0-9_]+)/g)].map((m) => m[1]));
@@ -25,5 +27,16 @@ describe('.env.example', () => {
   it('lists nothing the code no longer reads, and nothing twice', () => {
     expect(listed.filter((name) => !new RegExp(`\\b${name}\\b`).test(code))).toEqual([]);
     expect(new Set(listed).size).toBe(listed.length);
+  });
+  // AI Studio asks the owner for every name that is not commented out.
+  it('leaves only the main keys uncommented', () => {
+    expect([...example.matchAll(/^([A-Z][A-Z0-9_]+)=/gm)].map((m) => m[1])).toEqual([
+      'GEMINI_API_KEY',
+      'SENTINEL_HUB_CLIENT_ID',
+      'SENTINEL_HUB_CLIENT_SECRET',
+      'GOOGLE_MAPS_API_KEY',
+      'VITE_GOOGLE_MAPS_API_KEY',
+      'VITE_ENABLE_ADS',
+    ]);
   });
 });
