@@ -31,7 +31,8 @@ const THINKING_LEVELS = new Set(['minimal', 'low', 'medium', 'high']);
  * (default 8192, between 256 and 16384).
  */
 export const maxOutputTokensFromEnv = (): number => {
-  const value = Number(process.env.AI_MAX_OUTPUT_TOKENS);
+  // Blank means not set: `Number('')` is 0, which would cut every answer to the minimum.
+  const value = Number(process.env.AI_MAX_OUTPUT_TOKENS?.trim() || NaN);
   if (!Number.isFinite(value)) return 8192;
   return Math.min(16384, Math.max(256, Math.trunc(value)));
 };

@@ -70,8 +70,9 @@ export const liveModels = (): string[] => {
 };
 
 /** How long one live session may run, in minutes (1–60, default 15). */
-const liveSessionMinutes = (): number => {
-  const value = Number(process.env.AI_LIVE_SESSION_MINUTES);
+export const liveSessionMinutes = (): number => {
+  // Blank means not set: `Number('')` is 0, which would end every session after a minute.
+  const value = Number(process.env.AI_LIVE_SESSION_MINUTES?.trim() || NaN);
   if (!Number.isFinite(value)) return 15;
   return Math.min(60, Math.max(1, Math.trunc(value)));
 };

@@ -6,6 +6,7 @@ Farmers act on what this app says. Follow these rules even when a task seems sma
 1. Get the latest `main` from GitHub first (`git pull`). Old copies have overwritten newer work before.
 2. Work on a new branch. **Never push to `main` directly.** Open a pull request and let the checks finish.
 3. The owner decides when a pull request is merged.
+4. `main` is locked on GitHub. If your tool can only push to `main`, stop and tell the owner. Do not work around the lock.
 
 ## Before you open a pull request
 Run all of these. The same checks run on GitHub, and a failed one means nothing can be released.
@@ -33,4 +34,5 @@ Run all of these. The same checks run on GitHub, and a failed one means nothing 
 - `src/`: the app. `netlify/functions/`: the server. Shared server code is in `netlify/functions/_shared/`.
 - `server.ts` is for local testing only and runs the same Netlify functions. Do not add separate route code there.
 - `firestore.rules`: who may read and write the database. Changes go live only after `firebase deploy --only firestore`.
+- `.env.example`: every setting the code reads. Keep optional ones commented out (`# NAME=`). Real values go in Netlify, never in this file.
 - `docs/`: setup guides, feature specs and the last audit.
