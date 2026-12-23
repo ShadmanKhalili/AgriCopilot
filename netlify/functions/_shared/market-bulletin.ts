@@ -8,6 +8,7 @@
  */
 
 import { safeFetch, readTextWithLimit } from './safe-url.ts';
+import { readStoredBulletin, saveStoredBulletin, type StoredBulletin } from './bulletin-store.ts';
 import { matchCommodities, parseBulletin, parseBulletinDate, type BulletinItem } from './market-prices.ts';
 
 /** The one source this reads. */
@@ -23,18 +24,36 @@ const STALE_MAX_MS = 24 * 60 * 60 * 1000;
 const MAX_SOURCE_BYTES = 1024 * 1024;
 
 /**
- * Budget for one attempt.
+ * How long one load may take in all, retry included.
  *
- * The government server is erratic: measured on 24 Oct 2026 it answered in
- * 3.3 s, 3.9 s, 4.5 s, 4.9 s, 5.1 s, 6.3 s — and then once took 13.9 s. The
- * budget has to cover the slow tail, while the whole function still has to
- * finish inside Netlify's own limit, so the two attempts are bounded.
+ * The government server is erratic: measured between Oct and Dec 2026 it
+ * answered in anything from 3.3 s to 13.9 s. These budgets are handed to
+ * `safeFetch` explicitly: its own default is 8 s, which silently cut this
+ * source off and left the live site without prices.
+ *
+ * REQUEST: a farmer is waiting and the app gives up at 20 s.
+ * SCHEDULED: nobody is waiting; Netlify stops a scheduled function at 30 s.
  */
-const ATTEMPT_TIMEOUT_MS = 15_000;
-const RETRY_TIMEOUT_MS = 5_000;
+export const REQUEST_BUDGET_MS = 17_000;
+export const SCHEDULED_BUDGET_MS = 25_000;
 
 /** Pause before the second attempt. */
 const RETRY_DELAY_MS = 700;
+
+/** A second attempt with less time than this left would only fail too. */
+const MIN_RETRY_MS = 4_000;
+
+/**
+ * A saved copy this young counts as current: the bulletin changes once a day
+ * and `price-refresh.ts` reads it every hour, so this allows two missed hours.
+ */
+const STORED_FRESH_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * The oldest saved copy still worth showing, always with its own date. The
+ * app keeps its copy on the phone for the same seven days.
+ */
+const STORED_MAX_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface BulletinPayload {
   source: string;
@@ -72,7 +91,7 @@ const fetchBulletinOnce = async (timeoutMs: number): Promise<BulletinPayload> =>
       Accept: 'text/html,application/xhtml+xml',
     },
     signal: AbortSignal.timeout(timeoutMs),
-  });
+  }, { timeoutMs, maxBytes: MAX_SOURCE_BYTES });
 
   if (!response.ok) {
     throw new Error(`Bulletin source returned HTTP ${response.status}`);
@@ -100,18 +119,19 @@ const fetchBulletinOnce = async (timeoutMs: number): Promise<BulletinPayload> =>
 };
 
 /**
- * Fetch the bulletin, retrying once with a fresh connection.
- *
- * The government server is not fast and sometimes stalls; one retry is the
- * difference between today's prices and yesterday's.
+ * Fetch the bulletin, retrying once with a fresh connection when the first
+ * attempt failed early enough to leave time for it.
  */
-const fetchBulletin = async (): Promise<BulletinPayload> => {
+const fetchBulletin = async (budgetMs: number): Promise<BulletinPayload> => {
+  const deadline = Date.now() + budgetMs;
   try {
-    return await fetchBulletinOnce(ATTEMPT_TIMEOUT_MS);
+    return await fetchBulletinOnce(budgetMs);
   } catch (firstError: any) {
+    const left = deadline - Date.now() - RETRY_DELAY_MS;
     console.warn('[Market Bulletin] first attempt failed:', firstError?.message || firstError);
+    if (left < MIN_RETRY_MS) throw firstError;
     await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-    return await fetchBulletinOnce(RETRY_TIMEOUT_MS);
+    return await fetchBulletinOnce(left);
   }
 };
 
@@ -127,15 +147,80 @@ let refreshing: Promise<void> | null = null;
  *
  * Several farmers opening the app at once must not turn into several
  * simultaneous requests to a government server that is already slow; they
- * all wait for the one fetch and share its answer.
+ * all wait for the one fetch and share its answer. A bulletin that arrives
+ * is remembered and saved for everybody else before it is returned.
  */
-export const loadMarketBulletin = async (): Promise<BulletinPayload> => {
+export const loadMarketBulletin = async (
+  { budgetMs = REQUEST_BUDGET_MS }: { budgetMs?: number } = {}
+): Promise<BulletinPayload> => {
   if (!inFlight) {
-    inFlight = fetchBulletin().finally(() => {
-      inFlight = null;
-    });
+    inFlight = fetchBulletin(budgetMs)
+      .then(async (payload) => {
+        rememberMarketBulletin(payload);
+        // Only a page with prices the app knows may replace the last good copy.
+        if (payload.matched.some((entry) => entry.found)) {
+          await saveStoredBulletin({
+            source: payload.source,
+            sourceUrl: payload.sourceUrl,
+            fetchedAt: payload.fetchedAt,
+            bulletinDate: payload.bulletinDate ?? null,
+            items: payload.items,
+          });
+        }
+        return payload;
+      })
+      .finally(() => {
+        inFlight = null;
+      });
   }
   return inFlight;
+};
+
+/** A saved copy as the payload the app reads, matched with today's rules. */
+const payloadFromStored = (stored: StoredBulletin, stale: boolean): BulletinPayload => ({
+  ...stored,
+  stale,
+  ...matchCommodities(stored.items),
+  itemCount: stored.items.length,
+});
+
+/** The saved bulletin when it is still worth showing, marked by its real age; else null. */
+export const getStoredMarketBulletin = async (): Promise<BulletinPayload | null> => {
+  const stored = await readStoredBulletin();
+  if (!stored) return null;
+  const age = Date.now() - Date.parse(stored.fetchedAt);
+  if (age >= STORED_MAX_MS) return null;
+  return payloadFromStored(stored, age >= STORED_FRESH_MS);
+};
+
+/**
+ * The bulletin for anybody who asks: this instance's memory, else the saved
+ * copy, else the source. An old copy is served at once, marked stale, while
+ * `keepAlive` is handed the refresh so the platform can finish it. Throws
+ * only when there is no real bulletin to show at all.
+ */
+export const getMarketBulletin = async (
+  keepAlive?: (refresh: Promise<void>) => void
+): Promise<{ payload: BulletinPayload; cached: boolean }> => {
+  const fresh = getFreshMarketBulletin();
+  if (fresh) return { payload: fresh, cached: true };
+
+  const stored = await getStoredMarketBulletin();
+  if (stored && !stored.stale) {
+    rememberMarketBulletin(stored);
+    return { payload: stored, cached: true };
+  }
+
+  // Whichever old copy was read from the source last.
+  const memory = getStaleMarketBulletin();
+  const old = stored && memory ? (stored.fetchedAt > memory.fetchedAt ? stored : memory) : stored ?? memory;
+  if (old) {
+    const refresh = refreshMarketBulletinInBackground();
+    keepAlive?.(refresh);
+    return { payload: old, cached: true };
+  }
+
+  return { payload: await loadMarketBulletin(), cached: false };
 };
 
 /**
@@ -166,18 +251,19 @@ export const getStaleMarketBulletin = (): BulletinPayload | null => {
  * The caller has already been served, so a failure here is not the farmer's
  * problem: the next request tries again.
  */
-export const refreshMarketBulletinInBackground = (): void => {
+export const refreshMarketBulletinInBackground = (): Promise<void> => {
   // One background refresh at a time: every request that finds a stale cache
   // calls this, and they must not pile up.
-  if (refreshing) return;
+  if (refreshing) return refreshing;
   refreshing = loadMarketBulletin()
-    .then(rememberMarketBulletin)
+    .then(() => undefined)
     .catch((error: any) => {
       console.warn('[Market Bulletin] background refresh failed:', error?.message || error);
     })
     .finally(() => {
       refreshing = null;
     });
+  return refreshing;
 };
 
 /** Remember a bulletin for the cache window. */

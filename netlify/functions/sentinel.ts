@@ -54,9 +54,38 @@ function getAgroClimaticVegetationIndex(lat: number, lng: number) {
   };
 }
 
-/** A JSON 200 carrying the calibrated model reading. */
-const modelResponse = (lat: number, lng: number): Response =>
-  jsonResponse(200, getAgroClimaticVegetationIndex(lat, lng));
+/**
+ * Why there is no satellite reading. `sign_in_refused` means the keys are set
+ * but the satellite service does not accept them (wrong, deleted or expired).
+ */
+type NoReading = 'not_set_up' | 'sign_in_refused' | 'busy' | 'no_clear_image' | 'unavailable';
+
+/** A JSON 200 carrying the seasonal estimate, and why it is not a reading. */
+const modelResponse = (lat: number, lng: number, reason: NoReading): Response =>
+  jsonResponse(200, { ...getAgroClimaticVegetationIndex(lat, lng), reason });
+
+/** Half the side of the square that is read, in degrees: about 100 m. */
+const HALF_SIDE_DEG = 0.001;
+
+/**
+ * Pixels per side: about 200 m at Sentinel-2's 10 m. Given as a count because
+ * `resx`/`resy` are in the units of the bounds, which are degrees here; "10"
+ * meant ten degrees and squeezed the whole field into one resampled pixel.
+ */
+const PIXELS_PER_SIDE = 20;
+
+/** The satellite service's answer to a failed call, for the log: a status or an error code. */
+const failure = (error: any): number | string => error?.response?.status ?? error?.code ?? 'error';
+const isRefusal = (status: number | string): boolean => status === 400 || status === 401 || status === 403;
+
+const LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** CDSE expects ISO 8601 without milliseconds. */
+const isoSeconds = (ms: number): string => new Date(ms).toISOString().split('.')[0] + 'Z';
+
+/** A mean that is a real index value. All-cloud areas come back as "NaN". */
+const indexMean = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) && value >= -1 && value <= 1 ? value : null;
 
 /**
  * POST /api/sentinel  { lat, lng }
@@ -101,7 +130,7 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
 
   // If credentials are unconfigured or placeholder, immediately serve calibrated agro-climatic model
   if (!clientId || !clientSecret || clientId.includes("placeholder") || clientId.length < 5) {
-    return modelResponse(latNum, lngNum);
+    return modelResponse(latNum, lngNum, 'not_set_up');
   }
 
   const cacheKey = `${latNum.toFixed(3)}_${lngNum.toFixed(3)}`;
@@ -116,7 +145,7 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
     'sentinel'
   );
   if (!ipLimit.allowed) {
-    return modelResponse(latNum, lngNum);
+    return modelResponse(latNum, lngNum, 'busy');
   }
 
   try {
@@ -136,9 +165,9 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
       );
       accessToken = authResponse.data.access_token;
       processEndpoint = "https://sh.dataspace.copernicus.eu/api/v1/process";
-    } catch {
+    } catch (cdseError) {
       // Fallback to Classic Sentinel Hub OAuth
-      const authResponse = await axios.post(
+      const authResponse: any = await axios.post(
         "https://services.sentinel-hub.com/auth/realms/main/protocol/openid-connect/token",
         new URLSearchParams({
           grant_type: "client_credentials",
@@ -146,22 +175,26 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
           client_secret: clientSecret,
         }).toString(),
         { headers: { "Content-Type": "application/x-www-form-urlencoded" }, timeout: UPSTREAM_TIMEOUT_MS }
-      );
+      ).catch((classicError) => {
+        const [cdse, classic] = [failure(cdseError), failure(classicError)];
+        console.warn(`[Sentinel] sign-in failed: copernicus=${cdse} sentinel-hub=${classic}`);
+        return { refused: isRefusal(cdse) && isRefusal(classic), failed: true };
+      });
+      if (authResponse.failed) {
+        return modelResponse(latNum, lngNum, authResponse.refused ? 'sign_in_refused' : 'unavailable');
+      }
       accessToken = authResponse.data.access_token;
       processEndpoint = "https://services.sentinel-hub.com/api/v1/process";
     }
 
     // 2. Fetch NDVI & NDMI via Statistical API
-    const offset = 0.001; // ~100m
-    const bbox = [lngNum - offset, latNum - offset, lngNum + offset, latNum + offset];
+    const bbox = [lngNum - HALF_SIDE_DEG, latNum - HALF_SIDE_DEG, lngNum + HALF_SIDE_DEG, latNum + HALF_SIDE_DEG];
 
-    const toDate = new Date();
-    const fromDate = new Date();
-    fromDate.setDate(toDate.getDate() - 30); // Look back 30 days
-    
-    // CDSE expects strict ISO 8601 without milliseconds
-    const toDateStr = toDate.toISOString().split('.')[0] + 'Z';
-    const fromDateStr = fromDate.toISOString().split('.')[0] + 'Z';
+    // Both ends from one clock reading: a range even a second short of 30 days
+    // holds no full 30-day interval, and the API then answers with no data.
+    const now = Date.now();
+    const toDateStr = isoSeconds(now);
+    const fromDateStr = isoSeconds(now - LOOKBACK_MS);
 
     const statsEndpoint = processEndpoint.replace('/process', '/statistics');
 
@@ -174,7 +207,10 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
             type: "sentinel-2-l2a",
             dataFilter: {
               timeRange: { from: fromDateStr, to: toDateStr },
-              maxCloudCoverage: 30
+              maxCloudCoverage: 30,
+              // The clearest pass of the month, not the newest: one cloud over
+              // the field in the newest image would otherwise mean no reading.
+              mosaickingOrder: "leastCC"
             }
           }]
         },
@@ -215,8 +251,8 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
               };
             }
           `,
-          resx: 10,
-          resy: 10
+          width: PIXELS_PER_SIDE,
+          height: PIXELS_PER_SIDE
         }
       },
       {
@@ -229,19 +265,13 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
       }
     );
 
-    // Extract the mean NDVI and NDMI
-    let ndviValue = 0;
-    let ndmiValue = 0;
-    try {
-      const statsNdvi = processResponse.data.data[0].outputs.ndvi.bands.B0.stats;
-      ndviValue = statsNdvi.mean;
-      
-      const statsNdmi = processResponse.data.data[0].outputs.ndmi.bands.B0.stats;
-      ndmiValue = statsNdmi.mean;
-    } catch {
-      return modelResponse(latNum, lngNum);
+    const outputs = processResponse.data?.data?.[0]?.outputs;
+    const ndviValue = indexMean(outputs?.ndvi?.bands?.B0?.stats?.mean);
+    const ndmiValue = indexMean(outputs?.ndmi?.bands?.B0?.stats?.mean);
+    if (ndviValue === null || ndmiValue === null) {
+      return modelResponse(latNum, lngNum, 'no_clear_image');
     }
-    
+
     const body = JSON.stringify({
       ndvi: ndviValue,
       ndmi: ndmiValue,
@@ -253,10 +283,10 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
     return new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } });
 
   } catch (error: any) {
-    console.warn("[Sentinel Function Fallback] Upstream Copernicus Sentinel API failed, delivering calibrated agro-climatic model:", error?.response?.status ?? error?.code ?? 'error');
-    
+    console.warn("[Sentinel Function Fallback] Upstream Copernicus Sentinel API failed, delivering calibrated agro-climatic model:", failure(error));
+
     // Always return 200 with calibrated model data so user features never fail
-    return modelResponse(latNum, lngNum);
+    return modelResponse(latNum, lngNum, 'unavailable');
   }
 };
 

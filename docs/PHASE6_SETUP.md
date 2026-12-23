@@ -27,10 +27,10 @@ This key lets the server write to the database. Treat it like a password.
 2. Click the gear icon, then **Project settings**.
 3. Open the **Service accounts** tab.
 4. Click **Generate new private key**, then confirm.
-5. A JSON file downloads. Open it in a text editor and copy all of it. You can paste its base64 form instead, if you prefer.
+5. A JSON file downloads. Open it in a text editor and copy all of it, from the first `{` to the last `}`. Paste it as it is: the base64 form is a third longer, and all function settings together must stay under about 4 KB.
 6. In Netlify, open your site and go to **Site configuration → Environment variables**.
 7. Click **Add a variable**. Name it `FIREBASE_SERVICE_ACCOUNT` and paste the copied text as the value.
-8. Set the scope to **Functions** only, then save.
+8. Mark it as a secret if Netlify offers that, set the scope to **Functions** if your plan offers scopes, then save.
 9. Keep the downloaded file private until it is saved in Netlify. Then delete it.
 
 Never put this key in the code, in GitHub, or in a chat message.
@@ -45,7 +45,7 @@ These two keys identify your site to phone notification services. You make them 
 
 The `npx` command downloads the small `web-push` tool for this one run only. It is not installed permanently on your computer. If you prefer, any VAPID key generator you trust will do. Choose one that runs on your own computer, because the private key must stay private.
 
-4. In Netlify, go to **Site configuration → Environment variables** and add these four variables. Leave the scope on **All** for each:
+4. In Netlify, go to **Site configuration → Environment variables** and add these four variables. Leave the scope on **All** for each. Mark only `VAPID_PRIVATE_KEY` as a secret: the public key is built into the app, and Netlify stops a build that contains a value marked secret.
    - `VAPID_PUBLIC_KEY`: the public key.
    - `VAPID_PRIVATE_KEY`: the private key.
    - `VAPID_SUBJECT`: a contact address, written as `mailto:your-email@example.com`.
@@ -66,6 +66,7 @@ The first time the reminder runs, if the index is missing, its log shows an erro
 
 1. Open `https://your-site-address/api/config-status` in a browser. Replace `your-site-address` with your real site address.
    - Look for `areaReportsConfigured` and `pushConfigured`. Both should say `true`.
+   - `satelliteConfigured` is separate. It says `true` when the two Sentinel Hub keys are set; without them the app says it has no satellite image. If it says `true` but there is still no image, the keys may be wrong or expired: make a new OAuth client at https://dataspace.copernicus.eu/ and replace both keys in Netlify.
    - If one says `false`, check the variables from steps 3 and 4, then redeploy.
    - If neither field appears at all, the site does not yet have the Phase 6 code. Tell your developer.
 2. Open the app, go to **Profile**, and turn on **phone notifications**. Allow notifications when your phone asks.

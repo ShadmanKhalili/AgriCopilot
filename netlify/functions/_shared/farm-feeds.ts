@@ -16,14 +16,7 @@ import { dayConditionsFromFeed, farmActions, todayActionInput, todayConditionsFr
 import { dhakaDay, type PriceFacts, type RuleFact, type WeatherFacts } from './farmer-context.ts';
 import type { TodayReading } from './assistant-core.ts';
 import { canonicalCrop, feedProvider, matchMarket } from './assistant-tools.ts';
-import {
-  getFreshMarketBulletin,
-  getStaleMarketBulletin,
-  loadMarketBulletin,
-  refreshMarketBulletinInBackground,
-  rememberMarketBulletin,
-  type BulletinPayload,
-} from './market-bulletin.ts';
+import { getMarketBulletin, type BulletinPayload } from './market-bulletin.ts';
 import { handler as weatherHandler } from '../weathernext-3.ts';
 
 /**
@@ -59,20 +52,10 @@ export const fetchWeatherFeed = (clientIp: string | null) => async (lat: number,
   return JSON.parse(result.body);
 };
 
-/** The bulletin as /api/market-prices serves it: fresh cache, else stale (refreshing), else a fetch. */
+/** The bulletin as /api/market-prices serves it: memory, else the saved copy, else the source. */
 export const getBulletin = async (): Promise<BulletinPayload> => {
-  const fresh = getFreshMarketBulletin();
-  if (fresh) return fresh;
-  const stale = getStaleMarketBulletin();
-  if (stale) {
-    refreshMarketBulletinInBackground();
-    return stale;
-  }
-  // The fetch keeps going if the caller stops waiting, so the next one finds it cached.
-  const loading = loadMarketBulletin().then((payload) => {
-    rememberMarketBulletin(payload);
-    return payload;
-  });
+  // A fetch keeps going if the caller stops waiting, so the next one finds it cached.
+  const loading = getMarketBulletin().then(({ payload }) => payload);
   loading.catch(() => {});
   return loading;
 };
