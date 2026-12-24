@@ -19,9 +19,12 @@
  *
  * SAFETY RULES BAKED IN
  * ---------------------
- * - Only DAE-registered modern compounds are named. The banned and
- *   restricted list (Paraquat, Endosulfan, Monocrotophos, Dichlorvos,
- *   Phosphamidon, Carbofuran) appears nowhere in this file.
+ * - The banned and restricted list (Paraquat, Endosulfan, Monocrotophos,
+ *   Dichlorvos, Phosphamidon, Carbofuran) appears nowhere in this file. The
+ *   compounds that are named have NOT been checked against the DAE register,
+ *   and no agronomist has signed this file off yet: never call it verified.
+ * - An insect killer is never given for a fungus or a bacterium
+ *   (diseaseKb.test.ts checks this).
  * - Every entry ends with "the waiting days are on the label" and "consult the local SAAO" instruction,
  *   because a photo diagnosis cannot establish a safe spray interval.
  * - "Look-alike" is on every entry. Telling the model what a disease
@@ -34,6 +37,8 @@ export interface KbDisease {
   disease: string;
   /** Bangla disease name. */
   diseaseBn: string;
+  /** Other Bangla spellings and names, for matching only. */
+  alsoBn?: string[];
   /** Causal organism. */
   pathogen: string;
   /** English symptoms as seen on the plant. */
@@ -68,18 +73,19 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
     diseases: [
       {
         disease: 'Bacterial leaf blight',
-        diseaseBn: 'ব্যাকটেরিয়া পাতা পোড়া',
+        diseaseBn: 'ব্যাকটেরিয়াজনিত পাতা পোড়া',
+        alsoBn: ['ব্যাকটেরিয়া পাতা পোড়া', 'ব্যাকটেরিয়াজনিত পোড়া'],
         pathogen: 'Xanthomonas oryzae pv. oryzae',
         symptomsEn:
           'Wavy yellow-white lesions starting at the leaf tip and running down the margin; lesions have a grey-green centre and the blade may later dry and roll.',
         symptomsBn:
-          'পাতার ডগা থেকে শুরু হয়ে ঢেউয়ে ঢেউয়ে হলুদ-সাদা দাগ পাতার আকার ধরে নামে; মাঝখানে ধূসর-সবুজ হয় এবং পরে পাতা শুকিয়ে গুটিয়ে যায়।',
+          'পাতার ডগা থেকে শুরু হয়ে কিনারা ধরে ঢেউখেলানো হলুদ-সাদা দাগ নিচের দিকে নামে; মাঝখানে ধূসর-সবুজ হয়, পরে পাতা শুকিয়ে গুটিয়ে যায়।',
         lookAlike:
           'Rice blast has spindle-shaped brown spots with grey centres and NO yellow halo; bacterial blight is always wavy with a yellow-white margin. Herbicide damage is uniformly distributed, not tip-first.',
         managementEn:
-          'Use certified seed, avoid excess nitrogen, drain the field, and apply a registered copper or Cartap-based foliar spray at early lesion stage.',
+          'Use certified seed, stop top-dressing nitrogen (urea) while it is spreading, and drain the field for a few days. Insect killers and fungus killers do not cure this bacterial disease; ask the agriculture officer before spraying anything.',
         managementBn:
-          'প্রত্যয়িত বীজ ব্যবহার করুন, অতিরিক্ত নাইট্রোজেন এড়িয়ে চলুন, জমি নিষ্কাশন করুন এবং প্রাথমিক ধাপে রেজিস্টার্ড কপার বা কার্টাপ স্প্রে করুন।',
+          'প্রত্যয়িত বীজ ব্যবহার করুন, রোগ ছড়ানোর সময় ইউরিয়া উপরি প্রয়োগ বন্ধ রাখুন এবং কয়েক দিনের জন্য জমির পানি বের করে দিন। এটি ব্যাকটেরিয়ার রোগ, পোকা বা ছত্রাক মারার ওষুধে সারে না; কিছু স্প্রে করার আগে কৃষি কর্মকর্তাকে জিজ্ঞেস করুন।',
         severity: 'High',
       },
       {
@@ -87,31 +93,32 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
         diseaseBn: 'ধানের ব্লাস্ট',
         pathogen: 'Magnaporthe oryzae',
         symptomsEn:
-          'Spindle-shaped lesions with grey-brown centres and darker margins; in the neck of the panicle it causes "collar rot", producing empty or partly filled grains.',
+          'Spindle-shaped lesions with grey-brown centres and darker margins; at the neck of the panicle it causes neck blast, giving empty or partly filled grains.',
         symptomsBn:
-          'চৌড়া আকৃতির দাগ, মাঝখানে ধূসর-বাদামি এবং কিনারা গাঢ়; আঁটির গোড়ায় আক্রমণ হলে "কলার রট" হয়, ফলে চাল ফাঁকা বা অর্ধেক ভরা হয়।',
+          'মাকু বা চোখের মতো দাগ, মাঝখানে ধূসর-বাদামি এবং কিনারা গাঢ়; শীষের গোড়ায় আক্রমণ হলে শীষ ভেঙে পড়ে এবং ধান চিটা বা আধা-ভরা হয়।',
         lookAlike:
           'Brown spot (Bipolaris) has round, sesame-seed sized brown spots evenly scattered over the whole leaf, not spindle-shaped ones from the tip.',
         managementEn:
-          'Split nitrogen into three doses, keep the field drained at tillering, avoid dense seeding, and spray a registered tricyclazole or azoxystrobin product.',
+          'Split nitrogen into three doses, do not let the field dry out, avoid dense planting, and spray a registered tricyclazole or azoxystrobin product.',
         managementBn:
-          'নাইট্রোজেন তিন ভাগে দিন, কলিপড়ের সময় জমি নিষ্কাশন রাখুন, ঘন বীজ বপন এড়িয়ে চলুন এবং ট্রাইসাইক্লোজল বা অ্যাজক্সিস্ট্রোবিন স্প্রে করুন।',
+          'ইউরিয়া তিন ভাগে দিন, জমি শুকাতে দেবেন না, ঘন করে রোপণ করবেন না এবং রেজিস্টার্ড ট্রাইসাইক্লোজল বা অ্যাজক্সিস্ট্রোবিন স্প্রে করুন।',
         severity: 'High',
       },
       {
         disease: 'Sheath blight',
-        diseaseBn: 'ধানের পাতা পোড়া',
+        diseaseBn: 'খোলপোড়া',
+        alsoBn: ['খোল পোড়া', 'শিথ ব্লাইট'],
         pathogen: 'Rhizoctonia solani',
         symptomsEn:
           'Oval, water-soaked greenish-grey lesions on the sheath near the water line that turn straw-brown with a white mycelial mat and brown "sheath blight" lesions on the leaf.',
         symptomsBn:
-          'পানির সমান্তরাল পাতা আবরণে সবুজাভ ও ভেজা গোলাকার দাগ, পরে হলুদ-বাদামি হয় এবং সাদা ছত্রাকের আঁশ ও পাতায় বাদামি দাগ দেখা যায়।',
+          'পানির কাছাকাছি পাতার খোলে সবুজাভ-ধূসর ভেজা ডিম্বাকার দাগ, পরে খড়ের মতো বাদামি হয়; সাদা ছত্রাকের আঁশ ও পাতায় বাদামি দাগ দেখা যায়।',
         lookAlike:
           'Sheath blight lesions are oval with irregular brown borders on the SHEATH; bacterial blight is always wavy and yellow-white on the leaf blade.',
         managementEn:
           'Reduce seeding density, avoid continuous flooding, and apply a registered validamycin or hexaconazole foliar spray at the booting stage.',
         managementBn:
-          'বীজ বপন ঘনত্ব কমান, ধারাবাহিক ভাসানো এড়িয়ে চলুন এবং বুটিং পর্যায়ে রেজিস্টার্ড ভ্যালিডামাইসিন বা হেক্সাকোনাজল স্প্রে করুন।',
+          'ঘন করে রোপণ করবেন না, জমিতে সব সময় পানি জমিয়ে রাখবেন না এবং থোড় আসার সময় রেজিস্টার্ড ভ্যালিডামাইসিন বা হেক্সাকোনাজল স্প্রে করুন।',
         severity: 'Medium',
       },
       {
@@ -119,15 +126,15 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
         diseaseBn: 'বাদামি দাগ রোগ',
         pathogen: 'Bipolaris oryzae',
         symptomsEn:
-          'Round to oval dark brown spots, sesame-seed sized, scattered over the leaf; can also darken the panicle (false smut) and weaken the grain.',
+          'Round to oval dark brown spots, sesame-seed sized, scattered over the leaf; grains can also carry dark spots and stay light.',
         symptomsBn:
-          'পাতায় ছোট বাদামি গোলাকার দাগ (তোলে-রেঙা) ছড়িয়ে থাকে; আঁটিতেও কালো দাগ হয় এবং ধানের ফলা দুর্বল হয়।',
+          'পাতায় তিলের দানার মতো ছোট গোল বাদামি দাগ ছড়িয়ে থাকে; ধানের গায়েও কালচে দাগ হয় এবং দানা হালকা হয়।',
         lookAlike:
           'Brown spot is round and evenly scattered; blast is spindle-shaped and starts from the tip. Brown spot on a potassium-deficient plant is easily confused with deficiency — check the whole field.',
         managementEn:
           'Apply a balanced potash fertiliser, drain standing water, and spray a registered propiconazole or Mancozeb product.',
         managementBn:
-          'সুষম পটাশ সার প্রয়োগ করুন, পানি নিষ্কাশন করুন এবং রেজিস্টার্ড প্রপিকোনাজল বা ম্যাঙ্কোজেব স্প্রে করুন।',
+          'সুষম পটাশ সার দিন, জমে থাকা পানি বের করে দিন এবং রেজিস্টার্ড প্রপিকোনাজল বা ম্যাঙ্কোজেব স্প্রে করুন।',
         severity: 'Medium',
       },
     ],
@@ -137,7 +144,8 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
     diseases: [
       {
         disease: 'Early blight',
-        diseaseBn: 'আগাম পাতা পোড়া',
+        diseaseBn: 'আগাম ধসা',
+        alsoBn: ['আগাম ধ্বসা', 'আর্লি ব্লাইট'],
         pathogen: 'Alternaria solani',
         symptomsEn:
           'Dark brown circular spots with concentric rings (target board pattern) on the older lower leaves first, surrounded by a yellow halo; stems and fruit near the soil can darken.',
@@ -148,55 +156,58 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
         managementEn:
           'Remove and bury infected lower leaves, mulch to stop soil splash, stake plants, and spray a registered Mancozeb or azoxystrobin product at the first lesion.',
         managementBn:
-          'আক্রান্ত নিচের পাতা ছিঁটে মাটিতে পুঁড়ে ফেলুন, মালচিং দিন, গাছে সুরক্ষা দিন এবং প্রথম দাগ দেখামাত্র রেজিস্টার্ড ম্যাঙ্কোজেব বা অ্যাজক্সিস্ট্রোবিন স্প্রে করুন।',
+          'আক্রান্ত নিচের পাতা ছিঁড়ে মাটিতে পুঁতে ফেলুন, গোড়ায় মালচ দিন, গাছে খুঁটি দিন এবং প্রথম দাগ দেখামাত্র রেজিস্টার্ড ম্যাঙ্কোজেব বা অ্যাজক্সিস্ট্রোবিন স্প্রে করুন।',
         severity: 'Medium',
       },
       {
         disease: 'Late blight',
-        diseaseBn: 'পাতা পোড়া (লেট ব্লাইট)',
+        diseaseBn: 'নাবি ধসা (মড়ক)',
+        alsoBn: ['নাবি ধসা', 'নাবি ধ্বসা', 'লেট ব্লাইট'],
         pathogen: 'Phytophthora infestans',
         symptomsEn:
           'Large, irregular, water-soaked greasy patches on leaves that turn brown-black, often with a pale green border and white downy growth underneath in humid mornings; fruit gets firm brown greasy lesions.',
         symptomsBn:
-          'পাতায় বড় অনিয়মিত ভেজা চিকচিকে দাগ, বাদামি-কালো হয়ে যায় এবং স্যাঁতসেঁতে সকালে নিচে সাদা ঝাঁসি পড়ে; ফলে শক্ত বাদামি দাগ হয়।',
+          'পাতায় বড় এলোমেলো ভেজা তেলতেলে দাগ, বাদামি-কালো হয়ে যায় এবং স্যাঁতসেঁতে সকালে নিচে সাদা তুলার মতো ছত্রাক দেখা যায়; ফলে শক্ত বাদামি দাগ হয়।',
         lookAlike:
           'Late blight spreads from the leaf edge and top down within days and is greasy; early blight is dry, round and target-ringed, and starts on the OLD leaves. Speed of spread decides it.',
         managementEn:
           'This is an emergency: remove infected plants and fruit, stop overhead irrigation, improve airflow, and spray a registered metalaxyl + Mancozeb mix immediately.',
         managementBn:
-          'এটি জরুরি: আক্রান্ত গাছ ও ফল সরিয়ে ফেলুন, উপরে জল দেওয়া বন্ধ করুন, বাতাস চলাচল বাড়ান এবং সঙ্গে সঙ্গে রেজিস্টার্ড মেটালাক্সিল + ম্যাঙ্কোজেব মিশ্রণ স্প্রে করুন।',
+          'এটি জরুরি: আক্রান্ত গাছ ও ফল সরিয়ে ফেলুন, উপর থেকে পানি দেওয়া বন্ধ করুন, বাতাস চলাচল বাড়ান এবং সঙ্গে সঙ্গে রেজিস্টার্ড মেটালাক্সিল + ম্যাঙ্কোজেব মিশ্রণ স্প্রে করুন।',
         severity: 'High',
       },
       {
         disease: 'Tomato leaf curl',
-        diseaseBn: 'পাতা পেঁয়ে আক্রান্ত',
+        diseaseBn: 'পাতা কোঁকড়ানো',
+        alsoBn: ['পাতা কুঁকড়ানো', 'লিফ কার্ল'],
         pathogen: 'Begomovirus (whitefly transmitted)',
         symptomsEn:
           'Leaves curl upwards, become small, leathery and yellow between the veins; the plant is stunted and yields very little.',
         symptomsBn:
-          'পাতা উপরের দিকে গুটিয়ে যায়, ছোট ও শক্ত হয়, শিরার মাঝে হলুদ হয়; গাছ বিকশত হয় না ও ফলন খুব কম হয়।',
+          'পাতা উপরের দিকে কুঁকড়ে যায়, ছোট ও শক্ত হয়, শিরার মাঝে হলুদ হয়; গাছ বাড়ে না ও ফলন খুব কম হয়।',
         lookAlike:
           'Physiological leaf roll (a variety problem) rolls the leaves but keeps them green and normal size and does not stunt the plant. Herbicide drift causes cupping with twisted stems.',
         managementEn:
-          'Control whitefly with a registered yellow sticky trap and neem-based spray, rogue out infected plants early, and use a resistant variety.',
+          'Keep whitefly down with yellow sticky traps and neem-based spray, pull out infected plants early, and use a resistant variety.',
         managementBn:
           'সাদা মাছি নিয়ন্ত্রণে হলুদ ফাঁদ ও নিম-ভিত্তিক স্প্রে ব্যবহার করুন, আক্রান্ত গাছ দ্রুত সরান এবং রোগ প্রতিরোধী জাত ব্যবহার করুন।',
         severity: 'High',
       },
       {
         disease: 'Bacterial wilt',
-        diseaseBn: 'ব্যাকটেরিয়া উইল্ট',
+        diseaseBn: 'ব্যাকটেরিয়াজনিত ঢলে পড়া',
+        alsoBn: ['ব্যাকটেরিয়াল উইল্ট', 'ব্যাকটেরিয়া জনিত ঢলে পড়া'],
         pathogen: 'Ralstonia solanacearum',
         symptomsEn:
           'Sudden wilting of the whole plant while the leaves are still green, with darkened greasy stems; cutting the stem and floating it in clear water shows milky bacterial ooze.',
         symptomsBn:
-          'পাতা সবুজ থাকাকালেই গাছ হঠাৎ শুকিয়ে যায়, ডগা কালচে ও চিকচিকে হয়; ডগা কেটে পরিষ্কার পানিতে ভাসালে দুধের মতো রস বের হয়।',
+          'পাতা সবুজ থাকতেই গাছ হঠাৎ ঢলে পড়ে; কাণ্ড কেটে পরিষ্কার পানিতে ধরলে দুধের মতো রস বের হয়।',
         lookAlike:
           'Fungal wilt (Fusarium/Verticillium) also wilts the plant, but the stem does NOT ooze and the cut stem does not produce the bacterial stream.',
         managementEn:
           'There is no cure: remove and destroy the plant, do not compost it, rotate away from solanaceous crops, and solarise the seed bed.',
         managementBn:
-          'এর কোনো চিকিৎসা নেই: গাছটি তুলে ধ্বংস করুন, কম্পোস্ট করবেন না, সবানি ফসল থেকে ফরোটেশন করুন এবং বীজতলা সূর্য দিয়ে জীবাণুমুক্ত করুন।',
+          'এর কোনো চিকিৎসা নেই: গাছটি তুলে ধ্বংস করুন, কম্পোস্ট করবেন না, একই জমিতে পরপর বেগুন, টমেটো, মরিচ বা আলু করবেন না এবং পলিথিন ঢেকে রোদের তাপে বীজতলা শোধন করুন।',
         severity: 'High',
       },
     ],
@@ -211,45 +222,45 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
         symptomsEn:
           'Circular grey-brown sunken spots on fruit that later turn black and shrivel; leaves carry pale spots with dark centres.',
         symptomsBn:
-          'ফলে গোলাকার ধূসর-বাদামি ডুবে যাওয়া দাগ, পরে কালো হয়ে ফল শুকিয়ে যায়; পাতে হালকা দাগের মাঝে গাঢ় দাগ থাকে।',
+          'ফলে গোল ধূসর-বাদামি বসে যাওয়া দাগ, পরে কালো হয়ে ফল শুকিয়ে যায়; পাতায় হালকা দাগের মাঝে গাঢ় দাগ থাকে।',
         lookAlike:
           'Little leaf symptoms appear on new growth, not on the fruit. Bacterial soft rot makes the fruit collapse into a wet, foul-smelling mass.',
         managementEn:
           'Remove infected fruit, seed treatment with a registered fungicide, avoid wetting the foliage, and spray a registered carbendazim or azoxystrobin.',
         managementBn:
-          'আক্রান্ত ফল সরান, পরীক্ষিত ছত্রাকনাশক দিয়ে বীজ শোধন করুন, পাতায় জল দেওয়া এড়িয়ে চলুন এবং কার্বেন্ডাজিম বা অ্যাজক্সিস্ট্রোবিন স্প্রে করুন।',
+          'আক্রান্ত ফল সরান, রেজিস্টার্ড ছত্রাকনাশক দিয়ে বীজ শোধন করুন, পাতায় পানি দেওয়া এড়িয়ে চলুন এবং কার্বেন্ডাজিম বা অ্যাজক্সিস্ট্রোবিন স্প্রে করুন।',
         severity: 'Medium',
       },
       {
         disease: 'Little leaf',
-        diseaseBn: 'পাতা ছোট হওয়া',
-        pathogen: 'Phytoplasma (whitefly / leafhopper transmitted)',
+        diseaseBn: 'ক্ষুদে পাতা রোগ',
+        pathogen: 'Phytoplasma (leafhopper transmitted)',
         symptomsEn:
           'Very small, narrow, yellowish leaves on a bushy plant; internodes stay short so the plant looks like a small rosette.',
         symptomsBn:
-          'গাছের পাতা খুব ছোট, সরু ও হলুদ হয়ে যায়; পাতার গোড়া কাছাকাছি হয়ে গাছ ঝোমখোর দেখায়।',
+          'গাছের পাতা খুব ছোট, সরু ও হলদে হয়ে যায়; ডালের গিঁট কাছাকাছি হয়ে গাছ ঝোপালো দেখায়।',
         lookAlike:
           'Herbicide damage and zinc deficiency also shrink leaves, but they do not produce the narrow, uniformly yellow, rosette-like plant this does.',
         managementEn:
-          'No cure once infected. Control the vector with sticky traps, rogue out infected plants, and plant resistant seedlings.',
+          'No cure once infected. Pull out infected plants early, keep leafhoppers down, and plant healthy seedlings.',
         managementBn:
-          'আক্রান্ত হলে নিরাময় নেই। ফাঁদ দিয়ে ভেক্টর নিয়ন্ত্রণ করুন, আক্রান্ত গাছ সরান এবং রোগ প্রতিরোধী চারা ব্যবহার করুন।',
+          'আক্রান্ত হলে নিরাময় নেই। আক্রান্ত গাছ দ্রুত তুলে ফেলুন, পাতাফড়িং দমন করুন এবং সুস্থ চারা লাগান।',
         severity: 'High',
       },
       {
         disease: 'Shoot and fruit borer',
-        diseaseBn: 'ফল ছিদ্রকারী পোকা',
+        diseaseBn: 'ডগা ও ফল ছিদ্রকারী পোকা',
         pathogen: 'Leucinodes orbonalis',
         symptomsEn:
-          'Larvae bore into shoots, making them wilt and break off, and into fruit, leaving round holes with frass and the flower stuck to the fruit tip.',
+          'Larvae bore into shoots, making the tips wilt, and into fruit, leaving round holes with frass.',
         symptomsBn:
-          'শুকরি গাছের ডগায় ছিদ্র করে ঢোকে ফলে ছিদ্র করে, ফলের গোড়ায় ফুল আটকে থাকে এবং গাছ ডগা শুকিয়ে ভেঙে যায়।',
+          'কীড়া কচি ডগায় ঢোকে, ডগা ঢলে পড়ে; ফলে ঢুকে গোল ছিদ্র করে এবং ছিদ্রে পোকার মল দেখা যায়।',
         lookAlike:
-          'Fruit fly damage gives small puncture wounds with rotting around them, not a clean bore hole with frass and the withered flower attached.',
+          'Fruit fly damage gives small puncture wounds with rotting around them, not a clean bore hole with frass.',
         managementEn:
           'Remove and destroy bored fruit, use pheromone traps, and spray a registered Cartap or Chlorantraniliprole product when the threshold is crossed.',
         managementBn:
-          'ছিদ্রযুক্ত ফল সরিয়ে ধ্বংস করুন, ফেরোমন ফাঁদ ব্যবহার করুন এবং আক্রমণের সীমা পেরিয়ে গেলে রেজিস্টার্ড কার্টাপ বা ক্লোরান্ট্রানিলিপ্রল স্প্রে করুন।',
+          'আক্রান্ত ডগা ও ছিদ্রযুক্ত ফল সরিয়ে ধ্বংস করুন, ফেরোমন ফাঁদ ব্যবহার করুন এবং আক্রমণ বেশি হলে রেজিস্টার্ড কার্টাপ বা ক্লোরান্ট্রানিলিপ্রল স্প্রে করুন।',
         severity: 'Medium',
       },
     ],
@@ -268,35 +279,37 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
         lookAlike:
           'Bacterial spot gives small raised corky spots on the fruit, not sunken ones. Sunscald makes a pale patch on the sun-facing side.',
         managementEn:
-          'Pick healthy seed, remove infected twigs and fruit, avoid overhead watering, and spray a registered carbendazim or Chlorantraniliprole.',
+          'Pick healthy seed, remove infected twigs and fruit, avoid overhead watering, and spray a registered carbendazim (a fungus killer). Insect killers do not work on it.',
         managementBn:
-          'পরিষ্কার বীজ ব্যবহার করুন, আক্রান্ত ডগা ও ফল সরান, উপরে জল দেওয়া এড়িয়ে চলুন এবং রেজিস্টার্ড কার্বেন্ডাজিম বা ক্লোরান্ট্রানিলিপ্রল স্প্রে করুন।',
+          'সুস্থ বীজ ব্যবহার করুন, আক্রান্ত ডগা ও ফল সরান, উপর থেকে পানি দেওয়া এড়িয়ে চলুন এবং রেজিস্টার্ড কার্বেন্ডাজিম (ছত্রাকনাশক) স্প্রে করুন। পোকা মারার ওষুধে এই রোগ সারে না।',
         severity: 'Medium',
       },
       {
         disease: 'Bacterial wilt',
-        diseaseBn: 'ব্যাকটেরিয়া উইল্ট',
+        diseaseBn: 'ব্যাকটেরিয়াজনিত ঢলে পড়া',
+        alsoBn: ['ব্যাকটেরিয়াল উইল্ট', 'ব্যাকটেরিয়া জনিত ঢলে পড়া'],
         pathogen: 'Ralstonia solanacearum',
         symptomsEn:
           'Sudden wilt of the whole plant with leaves still green; the cut stem shows milky ooze in clear water.',
         symptomsBn:
-          'পাতা সবুজ থাকতেই গাছ হঠাৎ শুকিয়ে যায়; ডগা কেটে পরিষ্কার পানিতে রাখলে দুধের মতো রস বের হয়।',
+          'পাতা সবুজ থাকতেই গাছ হঠাৎ ঢলে পড়ে; কাণ্ড কেটে পরিষ্কার পানিতে ধরলে দুধের মতো রস বের হয়।',
         lookAlike:
           'Phytoplasma wilt also wilts the plant but the stem does not ooze, and the leaves usually yellow before they droop.',
         managementEn:
           'No chemical cure. Remove the plant with its roots, do not plant susceptible crops there again, and rotate for at least three seasons.',
         managementBn:
-          'কোনো রাসায়নিক চিকিৎসা নেই। গাছটি শিকড়সহ তুলে ফেলুন, এখানে আবার ঝুঁকিপূর্ণ ফসল লাগাবেন না এবং অন্তত তিন বছর ফরোটেশন করুন।',
+          'কোনো রাসায়নিক চিকিৎসা নেই। গাছটি শিকড়সহ তুলে ফেলুন, এখানে আবার ঝুঁকিপূর্ণ ফসল লাগাবেন না এবং অন্তত তিন বছর সেখানে অন্য ফসল চাষ করুন।',
         severity: 'High',
       },
       {
         disease: 'Leaf curl (whitefly)',
-        diseaseBn: 'পাতা পেঁয়ে আক্রান্ত',
+        diseaseBn: 'পাতা কোঁকড়ানো',
+        alsoBn: ['পাতা কুঁকড়ানো', 'লিফ কার্ল'],
         pathogen: 'Begomovirus',
         symptomsEn:
           'Upward curling, smaller leaves, yellowing between the veins and a stunted bushy plant; sometimes a severe yield loss without any visible spots.',
         symptomsBn:
-          'পাতা উপরে গুটিয়ে যায়, ছোট হয়, শিরার মাঝে হলুদ হয় এবং গাছ খোসসাঁট হয়ে বিকশত হয় না।',
+          'পাতা উপরের দিকে কুঁকড়ে যায়, ছোট হয়, শিরার মাঝে হলুদ হয় এবং গাছ খাটো ও ঝোপালো হয়ে থাকে।',
         lookAlike:
           'Broad mite damage also curls new leaves but the leaves stay small and hard rather than yellow, and mites are visible with a hand lens.',
         managementEn:
@@ -312,7 +325,8 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
     diseases: [
       {
         disease: 'Early blight',
-        diseaseBn: 'আগাম পাতা পোড়া',
+        diseaseBn: 'আগাম ধসা',
+        alsoBn: ['আগাম ধ্বসা', 'আর্লি ব্লাইট'],
         pathogen: 'Alternaria solani',
         symptomsEn:
           'Dark brown spots with concentric rings on the older leaves, starting from the lowest leaves and moving up; the crop defoliates early.',
@@ -323,12 +337,13 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
         managementEn:
           'Remove volunteer plants, rotate for three years, avoid excess nitrogen, and spray a registered Mancozeb or chlorothalonil.',
         managementBn:
-          'অবশিষ্ট গাছ সরান, তিন বছর ফরোটেশন করুন, অতিরিক্ত নাইট্রোজেন এড়িয়ে চলুন এবং রেজিস্টার্ড ম্যাঙ্কোজেব বা ক্লোরোথালোনিল স্প্রে করুন।',
+          'অবশিষ্ট গাছ সরান, তিন বছর অন্য ফসল চাষ করুন, অতিরিক্ত নাইট্রোজেন এড়িয়ে চলুন এবং রেজিস্টার্ড ম্যাঙ্কোজেব বা ক্লোরোথালোনিল স্প্রে করুন।',
         severity: 'Medium',
       },
       {
         disease: 'Late blight',
-        diseaseBn: 'পাতা পোড়া (লেট ব্লাইট)',
+        diseaseBn: 'নাবি ধসা (মড়ক)',
+        alsoBn: ['নাবি ধসা', 'নাবি ধ্বসা', 'লেট ব্লাইট'],
         pathogen: 'Phytophthora infestans',
         symptomsEn:
           'Water-soaked dark patches on leaves and stems that expand rapidly in cool wet weather, with a white mouldy edge on the underside.',
@@ -339,23 +354,24 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
         managementEn:
           'Act immediately: destroy infected plants, stop overhead irrigation, and spray a registered cymoxanil + Mancozeb mix.',
         managementBn:
-          'সঙ্গে সঙ্গে ব্যবস্থা নিন: আক্রান্ত গাছ ধ্বংস করুন, উপরে জল দেওয়া বন্ধ করুন এবং রেজিস্টার্ড সাইমোক্সানিল + ম্যাঙ্কোজেব মিশ্রণ স্প্রে করুন।',
+          'সঙ্গে সঙ্গে ব্যবস্থা নিন: আক্রান্ত গাছ ধ্বংস করুন, উপর থেকে পানি দেওয়া বন্ধ করুন এবং রেজিস্টার্ড সাইমোক্সানিল + ম্যাঙ্কোজেব মিশ্রণ স্প্রে করুন।',
         severity: 'High',
       },
       {
         disease: 'Bacterial wilt',
-        diseaseBn: 'ব্যাকটেরিয়া উইল্ট',
+        diseaseBn: 'ব্যাকটেরিয়াজনিত ঢলে পড়া',
+        alsoBn: ['ব্যাকটেরিয়াল উইল্ট', 'ব্যাকটেরিয়া জনিত ঢলে পড়া'],
         pathogen: 'Ralstonia solanacearum',
         symptomsEn:
           'Sudden wilting of one or all stems with the leaves still green; cutting the stem and floating it shows a milky stream from the vascular ring.',
         symptomsBn:
-          'পাতা সবুজ থাকতেই এক বা সব ডগা হঠাৎ শুকিয়ে যায়; ডগা কেটে ভাসালে নালীর গোলায় দুধের মতো রস দেখা যায়।',
+          'পাতা সবুজ থাকতেই এক বা সব ডগা হঠাৎ ঢলে পড়ে; কাণ্ড কেটে পানিতে ধরলে দুধের মতো রস বের হয়।',
         lookAlike:
           'Black scurf affects the tuber skin and stems but does not cause sudden green wilting.',
         managementEn:
           'No cure. Remove the plants, do not save the seed tubers, plant certified disease-free seed, and rotate out of solanaceous crops.',
         managementBn:
-          'নিরাময় নেই। গাছ সরান, বীজ হিসেবে ফল রাখবেন না, প্রত্যয়িত রোগমুক্ত বীজ ব্যবহার করুন এবং সবানি ফসল থেকে ফরোটেশন করুন।',
+          'নিরাময় নেই। গাছ সরান, এই জমির আলু বীজ হিসেবে রাখবেন না, প্রত্যয়িত রোগমুক্ত বীজ ব্যবহার করুন এবং একই জমিতে পরপর আলু, টমেটো, বেগুন বা মরিচ করবেন না।',
         severity: 'High',
       },
     ],
@@ -376,7 +392,7 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
         managementEn:
           'Rotate out of onion, use clean seed, avoid heavy nitrogen, and spray a registered Mancozeb or chlorothalonil.',
         managementBn:
-          'পেঁয়াজ থেকে ফরোটেশন করুন, পরিষ্কার বীজ ব্যবহার করুন, ভারী নাইট্রোজেন এড়িয়ে চলুন এবং রেজিস্টার্ড ম্যাঙ্কোজেব বা ক্লোরোথালোনিল স্প্রে করুন।',
+          'একই জমিতে পরপর পেঁয়াজ করবেন না, পরিষ্কার বীজ ব্যবহার করুন, ভারী নাইট্রোজেন এড়িয়ে চলুন এবং রেজিস্টার্ড ম্যাঙ্কোজেব বা ক্লোরোথালোনিল স্প্রে করুন।',
         severity: 'Medium',
       },
       {
@@ -386,7 +402,7 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
         symptomsEn:
           'Pale yellow streaks on the leaf that later turn violet-grey and fuzzy on the underside; the leaf flattens and dies.',
         symptomsBn:
-          'পাতায় হলুদ ডোগা, পরে নিচের দিকে বেগুনি-ধূসর লোমবর্তা হয়; পাতা চ্যাপ্টা হয়ে মরে যায়।',
+          'পাতায় হলদে লম্বা দাগ, পরে তার উপর বেগুনি-ধূসর লোমের মতো ছত্রাক হয়; পাতা নেতিয়ে মরে যায়।',
         lookAlike:
           'Purple blotch lesions are dry and zonate; downy mildew always has the fuzzy violet growth on the underside in humid weather.',
         managementEn:
@@ -402,18 +418,18 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
     diseases: [
       {
         disease: 'Fusarium wilt',
-        diseaseBn: 'ফিউজারিয়াম উইল্ট',
+        diseaseBn: 'ফিউজারিয়াম ঢলে পড়া',
         pathogen: 'Fusarium oxysporum f. sp. niveum',
         symptomsEn:
           'Vine growth slows, leaves wilt during the heat of the day and recover at night, then the whole vine dies; brown streaks run up the stem.',
         symptomsBn:
-          'লতার বৃদ্ধি ধীর হয়, দুপুরে পাতা শুকিয়ে যায় এবং রাতে সুস্থ হয়ে পড়ে, পরে লতা মরে যায়; ডগায় বাদামি রেখা দেখা যায়।',
+          'লতা ধীরে বাড়ে, দুপুরের গরমে পাতা ঢলে পড়ে এবং রাতে আবার সতেজ হয়, পরে লতা মরে যায়; কাণ্ডে বাদামি রেখা দেখা যায়।',
         lookAlike:
           'Bacterial wilt shows a milky ooze from the cut stem; fusarium wilt does not.',
         managementEn:
           'Plant on well-drained soil, use a resistant variety, rotate for three years, and treat seed with a registered fungicide.',
         managementBn:
-          'ভালো নিষ্কাশনযোগ্য মাটিতে লাগান, রোগ প্রতিরোধী জাত ব্যবহার করুন, তিন বছর ফরোটেশন করুন এবং পরীক্ষিত ছত্রাকনাশক দিয়ে বীজ শোধন করুন।',
+          'ভালো নিষ্কাশনযোগ্য মাটিতে লাগান, রোগ প্রতিরোধী জাত ব্যবহার করুন, তিন বছর অন্য ফসল চাষ করুন এবং রেজিস্টার্ড ছত্রাকনাশক দিয়ে বীজ শোধন করুন।',
         severity: 'High',
       },
       {
@@ -429,7 +445,7 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
         managementEn:
           'Rotate, remove crop residues, use a resistant variety, and spray a registered carbendazim or azoxystrobin.',
         managementBn:
-          'ফরোটেশন করুন, আগের ফসলের অবশিষ্ট সরান, রোগ প্রতিরোধী জাত ব্যবহার করুন এবং রেজিস্টার্ড কার্বেন্ডাজিম বা অ্যাজক্সিস্ট্রোবিন স্প্রে করুন।',
+          'পালা করে অন্য ফসল চাষ করুন, আগের ফসলের অবশিষ্ট সরান, রোগ প্রতিরোধী জাত ব্যবহার করুন এবং রেজিস্টার্ড কার্বেন্ডাজিম বা অ্যাজক্সিস্ট্রোবিন স্প্রে করুন।',
         severity: 'Medium',
       },
     ],
@@ -455,18 +471,19 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
       },
       {
         disease: 'Bacterial wilt',
-        diseaseBn: 'ব্যাকটেরিয়া উইল্ট',
+        diseaseBn: 'ব্যাকটেরিয়াজনিত ঢলে পড়া',
+        alsoBn: ['ব্যাকটেরিয়াল উইল্ট', 'ব্যাকটেরিয়া জনিত ঢলে পড়া'],
         pathogen: 'Ralstonia solanacearum',
         symptomsEn:
           'The vine wilts suddenly and dies while the leaves are still green; a milky stream runs from the cut stem.',
         symptomsBn:
-          'লতা পাতা সবুজ থাকতেই হঠাৎ শুকিয়ে মরে যায়; কাটা ডগা থেকে দুধের মতো রস বের হয়।',
+          'পাতা সবুজ থাকতেই লতা হঠাৎ ঢলে পড়ে মরে যায়; কাটা ডগা থেকে দুধের মতো রস বের হয়।',
         lookAlike:
           'Fusarium wilt wilts more gradually and shows vascular browning instead of milky ooze.',
         managementEn:
           'No cure. Remove the vine, avoid saving seed, disinfect stakes and tools, and rotate for at least three years.',
         managementBn:
-          'নিরাময় নেই। লতা সরান, বীজ সংরক্ষণ করবেন না, খুঁটি ও যন্ত্র জীবাণুমুক্ত করুন এবং অন্তত তিন বছর ফরোটেশন করুন।',
+          'নিরাময় নেই। লতা সরান, বীজ সংরক্ষণ করবেন না, খুঁটি ও যন্ত্র জীবাণুমুক্ত করুন এবং অন্তত তিন বছর সেখানে অন্য ফসল চাষ করুন।',
         severity: 'High',
       },
     ],
@@ -476,28 +493,28 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
     diseases: [
       {
         disease: 'Turcicum leaf blight',
-        diseaseBn: 'পাতা পোড়া (টারসিকাম)',
+        diseaseBn: 'পাতা ঝলসানো (টারসিকাম)',
         pathogen: 'Exserohilum turcicum',
         symptomsEn:
           'Long cigar-shaped grey-green lesions running along the leaf, which dry and tear, giving a ragged appearance.',
         symptomsBn:
-          'পাতার দৈর্ঘ্যায় ধূসর-সবুজ সিগার আকৃতির দাগ, পরে শুকিয়ে ছিঁড়ে যায়।',
+          'পাতার লম্বালম্বি চুরুট আকৃতির ধূসর-সবুজ বড় দাগ, পরে শুকিয়ে ছিঁড়ে যায়।',
         lookAlike:
-          'Northern leaf blight gives long cigar-shaped lesions too, but it is more grey and the lesions do not have the dark border of turcicum.',
+          'Maydis leaf blight has much smaller, tan lesions held between the leaf veins; turcicum lesions are long, grey-green and cigar-shaped.',
         managementEn:
           'Rotate, use a resistant hybrid, and spray a registered azoxystrobin if it appears early.',
         managementBn:
-          'ফরোটেশন করুন, রোগ প্রতিরোধী হাইব্রিড ব্যবহার করুন এবং শুরুতে দেখা দিলে রেজিস্টার্ড অ্যাজক্সিস্ট্রোবিন স্প্রে করুন।',
+          'পালা করে অন্য ফসল চাষ করুন, রোগ প্রতিরোধী হাইব্রিড ব্যবহার করুন এবং শুরুতে দেখা দিলে রেজিস্টার্ড অ্যাজক্সিস্ট্রোবিন স্প্রে করুন।',
         severity: 'Medium',
       },
       {
         disease: 'Maydis leaf blight',
-        diseaseBn: 'পাতা পোড়া',
+        diseaseBn: 'পাতা ঝলসানো (মেডিস)',
         pathogen: 'Bipolaris maydis',
         symptomsEn:
-          'Cannon-shaped tan to brown lesions with dark borders on the leaves, and cigar-shaped lesions on the stalk and husk.',
+          'Small tan lesions with darker borders, held between the leaf veins so the sides look straight; many join and the leaf dries.',
         symptomsBn:
-          'পাতায় বাদামি দাগের সঙ্গে গাঢ় কিনারা এবং ডগা ও খোসায় সিগার আকৃতির দাগ।',
+          'পাতার শিরার মাঝে ছোট ছোট তামাটে দাগ, কিনারা গাঢ়; অনেক দাগ মিলে গেলে পাতা শুকিয়ে যায়।',
         lookAlike:
           'Rust shows small raised cinnamon-brown pustules that rub off, rather than flat lesions.',
         managementEn:
@@ -514,33 +531,34 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
       {
         disease: 'Wheat blast',
         diseaseBn: 'গমের ব্লাস্ট',
-        pathogen: 'Magnaporthe grisea',
+        pathogen: 'Magnaporthe oryzae (Triticum type)',
         symptomsEn:
-          'Spindle-shaped grey-brown lesions with grey centres on the leaves, and a black powdery mass on the spike that replaces the grain.',
+          'The spike turns white from a dark point upwards while the leaves are still green, with empty or shrivelled grain; leaves can carry eye-shaped spots with grey centres.',
         symptomsBn:
-          'পাতায় চৌড়া আকৃতির ধূসর-বাদামি দাগ এবং আঁটিতে কালো গুঁড়ো আকারে ছড়িয়ে যায়, ফলে বীজ থাকে না।',
+          'পাতা সবুজ থাকতেই শীষের একটি কালচে জায়গা থেকে উপরের অংশ সাদা হয়ে যায়, দানা চিটা বা কুঁচকানো হয়; পাতায় চোখের মতো দাগ হতে পারে, মাঝখানে ধূসর।',
         lookAlike:
-          'Leaf rust gives orange-brown pustules scattered over the leaf; blast lesions are spindle-shaped with a grey centre.',
+          'Loose smut turns the grain into black powder, blast does not. Leaf rust gives orange-brown powdery pustules that rub off. Fusarium head blight shows pink or orange mould on the spike.',
         managementEn:
-          'Avoid dense seeding, use resistant varieties, and spray a registered tricyclazole or azoxystrobin at the tillering-to-heading stage.',
+          'Use a blast-resistant variety and healthy seed, and ask the agriculture officer about a preventive registered fungicide around heading, before any rain. Spraying after the spike has turned white does not bring the grain back.',
         managementBn:
-          'ঘন বপন এড়িয়ে চলুন, রোগ প্রতিরোধী জাত ব্যবহার করুন এবং কলিপড় থেকে আঁটি বের হওয়ার সময় রেজিস্টার্ড ট্রাইসাইক্লোজল বা অ্যাজক্সিস্ট্রোবিন স্প্রে করুন।',
+          'ব্লাস্ট প্রতিরোধী জাত ও সুস্থ বীজ ব্যবহার করুন। শীষ বের হওয়ার সময়, বৃষ্টির আগে, আগাম ছত্রাকনাশক লাগবে কি না কৃষি কর্মকর্তাকে জিজ্ঞেস করুন। শীষ সাদা হয়ে গেলে স্প্রে করে দানা ফেরানো যায় না।',
         severity: 'High',
       },
       {
         disease: 'Rust',
-        diseaseBn: 'রাস্ট',
+        diseaseBn: 'মরিচা রোগ',
+        alsoBn: ['রাস্ট', 'পাতার মরিচা'],
         pathogen: 'Puccinia spp.',
         symptomsEn:
           'Orange, yellow or brown pustules in stripes or scattered over the leaf, which rub off leaving brown marks.',
         symptomsBn:
-          'পাতায় কমলা, হলুদ বা বাদামি ফোঁটা দাগ, হাতে লাগলে উঠে যায় এবং বাদামি দাগ থেকে যায়।',
+          'পাতায় কমলা, হলুদ বা বাদামি গুঁড়ো ভরা ফোসকা; হাতে ঘষলে গুঁড়ো উঠে আসে এবং বাদামি দাগ থেকে যায়।',
         lookAlike:
           'Blast and leaf scab do not produce raised pustules; rust pustules rub off onto the palm.',
         managementEn:
           'Sow early, use resistant varieties, and spray a registered propiconazole or tebuconazole when pustules appear.',
         managementBn:
-          'আগে বপন করুন, রোগ প্রতিরোধী জাত ব্যবহার করুন এবং ফোঁটা দাগ দেখামাত্র রেজিস্টার্ড প্রপিকোনাজল বা টেবুকোনাজল স্প্রে করুন।',
+          'সময়মতো আগাম বপন করুন, রোগ প্রতিরোধী জাত ব্যবহার করুন এবং ফোসকা দেখামাত্র রেজিস্টার্ড প্রপিকোনাজল বা টেবুকোনাজল স্প্রে করুন।',
         severity: 'Medium',
       },
     ],
@@ -550,23 +568,25 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
     diseases: [
       {
         disease: 'White rust',
-        diseaseBn: 'সাদা রাস্ট',
+        diseaseBn: 'সাদা মরিচা',
+        alsoBn: ['সাদা রাস্ট'],
         pathogen: 'Albugo candida',
         symptomsEn:
           'Chalky white raised pustules on the underside of leaves, which bulge on the upper side; the leaves distort and the plant stays stunted.',
         symptomsBn:
-          'পাতার নিচে চকের মতো সাদা ফোঁটা দাগ, উপরে ফোলা; পাতা বিকৃত হয়ে গাছ খোসসাঁট থাকে।',
+          'পাতার নিচে চকের মতো সাদা ফোসকা, উপরের দিকে ফোলা; পাতা বিকৃত হয় এবং গাছ খাটো থাকে।',
         lookAlike:
-          'Aphid whitefly wax looks similar but is on the surface and wipes off, while white rust pustules are embedded in the leaf.',
+          'White wax left by insects sits on the surface and wipes off, while white rust pustules are embedded in the leaf.',
         managementEn:
           'Rotate, use resistant seed, and spray a registered Mancozeb or metalaxyl mix.',
         managementBn:
-          'ফরোটেশন করুন, প্রতিরোধী বীজ ব্যবহার করুন এবং রেজিস্টার্ড ম্যাঙ্কোজেব বা মেটালাক্সিল মিশ্রণ স্প্রে করুন।',
+          'পালা করে অন্য ফসল চাষ করুন, প্রতিরোধী বীজ ব্যবহার করুন এবং রেজিস্টার্ড ম্যাঙ্কোজেব বা মেটালাক্সিল মিশ্রণ স্প্রে করুন।',
         severity: 'Medium',
       },
       {
         disease: 'Alternaria blight',
-        diseaseBn: 'অ্যানথ্রাকনোজ',
+        diseaseBn: 'অল্টারনারিয়া পাতা ঝলসানো',
+        alsoBn: ['অল্টারনারিয়া লিফ ব্লাইট', 'অল্টারনারিয়া ব্লাইট'],
         pathogen: 'Alternaria brassicae',
         symptomsEn:
           'Round brown spots with concentric rings on the older leaves, which tear and drop out, giving a shot-hole look.',
@@ -577,7 +597,7 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
         managementEn:
           'Rotate, remove residues, and spray a registered Mancozeb or chlorothalonil.',
         managementBn:
-          'ফরোটেশন করুন, আগের ফসলের অবশিষ্ট সরান এবং রেজিস্টার্ড ম্যাঙ্কোজেব বা ক্লোরোথালোনিল স্প্রে করুন।',
+          'পালা করে অন্য ফসল চাষ করুন, আগের ফসলের অবশিষ্ট সরান এবং রেজিস্টার্ড ম্যাঙ্কোজেব বা ক্লোরোথালোনিল স্প্রে করুন।',
         severity: 'Medium',
       },
     ],
@@ -587,34 +607,18 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
     diseases: [
       {
         disease: 'Fusarium wilt',
-        diseaseBn: 'ফিউজারিয়াম উইল্ট',
+        diseaseBn: 'ফিউজারিয়াম ঢলে পড়া',
         pathogen: 'Fusarium oxysporum',
         symptomsEn:
           'Individual plants wilt and die in patches while the rest of the field stays healthy; the stem shows dark vascular streaking near the base.',
         symptomsBn:
-          'জমির কিছু খান্ত জায়গায় গাছ আলাদা আলাদা শুকিয়ে মরে যায়; ডগার গোড়ায় নালীর গাঢ় রেখা দেখা যায়।',
+          'জমির এখানে-সেখানে কিছু গাছ ঢলে পড়ে মরে যায়, বাকি জমি ভালো থাকে; কাণ্ডের গোড়া চিরলে ভেতরে গাঢ় রেখা দেখা যায়।',
         lookAlike:
-          'Stem borer damage shows a hole and frass at the stem base; fusarium wilt has no hole.',
+          'Foot rot (collar rot) rots the stem base from outside, often with white mould; fusarium wilt leaves the outside sound with dark streaks inside.',
         managementEn:
           'Use resistant varieties, treat seed with a registered fungicide, and rotate with a non-host crop.',
         managementBn:
-          'রোগ প্রতিরোধী জাত ব্যবহার করুন, পরীক্ষিত ছত্রাকনাশক দিয়ে বীজ শোধন করুন এবং অধিবৃত্তি ফসলের সঙ্গে ফরোটেশন করুন।',
-        severity: 'High',
-      },
-      {
-        disease: 'Stem borer',
-        diseaseBn: 'ডগা ছিদ্রকারী পোকা',
-        pathogen: 'Scissoroptilus / Sesamia spp.',
-        symptomsEn:
-          'A pinhole at the stem base with frass, dead heart in the shoot, and the plant breaking at the base in the wind.',
-        symptomsBn:
-          'ডগার গোড়ায় সূক্ষ্ম ছিদ্র ও মলমল, মাঝারি ভাঙা সুকি, এবং বাতাসে গাছ গোড়া থেকে ভেঙে যাওয়া।',
-        lookAlike:
-          'Fusarium wilt kills the plant without a bore hole; stem borer always has a hole and frass at the base.',
-        managementEn:
-          'Destroy stubble, use pheromone traps, and spray a registered Chlorantraniliprole or Cartap when egg-laying starts.',
-        managementBn:
-          'গাড়ির খড় সরিয়ে ফেলুন, ফেরোমন ফাঁদ ব্যবহার করুন এবং ডিম পাড়া শুরু হলে রেজিস্টার্ড ক্লোরান্ট্রানিলিপ্রল বা কার্টাপ স্প্রে করুন।',
+          'রোগ প্রতিরোধী জাত ব্যবহার করুন, রেজিস্টার্ড ছত্রাকনাশক দিয়ে বীজ শোধন করুন এবং অন্য জাতের ফসলের সঙ্গে পালা করে চাষ করুন।',
         severity: 'High',
       },
     ],
@@ -624,18 +628,18 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
     diseases: [
       {
         disease: 'Stem rot',
-        diseaseBn: 'ডগা পচা রোগ',
+        diseaseBn: 'কাণ্ড পচা রোগ',
         pathogen: 'Macrophomina phaseolina',
         symptomsEn:
           'The base of the stem darkens and rots, the bark peels in shreds, and the plant topples over from the ground up.',
         symptomsBn:
-          'ডগার গোড়া কালচে হয়ে পচে যায়, বাক্স খসে খসে পড়ে এবং গাছ গোড়া থেকে ভেঙে পড়ে।',
+          'কাণ্ডের গোড়া কালচে হয়ে পচে যায়, ছাল আঁশ আঁশ হয়ে খসে পড়ে এবং গাছ গোড়া থেকে ভেঙে পড়ে।',
         lookAlike:
           'Stem borer damage shows a bore hole higher up the stem; stem rot starts at the soil line and the tissue inside is shredded and grey.',
         managementEn:
           'Sow late, avoid dense planting, treat seed with a registered fungicide, and rotate for three years.',
         managementBn:
-          'দেরিতে বপন করুন, ঘন বপন এড়িয়ে চলুন, পরীক্ষিত ছত্রাকনাশক দিয়ে বীজ শোধন করুন এবং তিন বছর ফরোটেশন করুন।',
+          'দেরিতে বপন করুন, ঘন বপন এড়িয়ে চলুন, রেজিস্টার্ড ছত্রাকনাশক দিয়ে বীজ শোধন করুন এবং তিন বছর অন্য ফসল চাষ করুন।',
         severity: 'High',
       },
     ],
@@ -650,29 +654,29 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
         symptomsEn:
           'Red internal tissue in the cane with white patches, and the tops dry out ("top rot"); a sour alcoholic smell when the cane is cut.',
         symptomsBn:
-          'আখের ভেতরে লাল রঙের টিস্যু ও সাদা ছোপ, আগা শুকিয়ে যায়; আখ কাটলে ভিন্ন গন্ধ আসে।',
+          'আখের ভেতরটা লাল, মাঝে মাঝে সাদা ছোপ, আগা শুকিয়ে যায়; আখ কাটলে টক, মদের মতো গন্ধ আসে।',
         lookAlike:
           'Pokkah boeng causes the top to twist and malform; red rot shows the red internal discolouration with white patches.',
         managementEn:
-          'Use disease-free setts, remove and destroy infected clumps, and spray a registered carbendazim or Mancozeb.',
+          'Use disease-free setts, treat setts with a registered carbendazim before planting, and remove and destroy infected clumps.',
         managementBn:
-          'রোগমুক্ত সেট ব্যবহার করুন, আক্রান্ত গুচ্ছ সরিয়ে ধ্বংস করুন এবং রেজিস্টার্ড কার্বেন্ডাজিম বা ম্যাঙ্কোজেব স্প্রে করুন।',
+          'রোগমুক্ত আখবীজ (সেট) ব্যবহার করুন, লাগানোর আগে রেজিস্টার্ড কার্বেন্ডাজিম দিয়ে সেট শোধন করুন এবং আক্রান্ত ঝাড় তুলে ধ্বংস করুন।',
         severity: 'High',
       },
       {
         disease: 'Smut',
-        diseaseBn: 'স্মাট',
-        pathogen: 'Sporisorium reilianum',
+        diseaseBn: 'স্মাট (কালো শীষ)',
+        pathogen: 'Sporisorium scitamineum',
         symptomsEn:
           'A black powdery whip-like growth from the top of the cane, which is destroyed as the smut matures.',
         symptomsBn:
-          'আখের ডগা থেকে কালো পাউডারের মতো শিউলি বের হয় এবং স্মাট পাকলে আখ নষ্ট হয়ে যায়।',
+          'আখের আগা থেকে চাবুকের মতো লম্বা কালো শীষ বের হয়, তাতে কালো গুঁড়ো থাকে; ঝাড় দুর্বল হয়ে যায়।',
         lookAlike:
           'Red rot discolours the inside of the cane; smut is a black external growth from the tip.',
         managementEn:
           'Treat setts with a registered fungicide, remove infected clumps before the whip emerges, and rotate.',
         managementBn:
-          'রেজিস্টার্ড ছত্রাকনাশক দিয়ে সেট শোধন করুন, শিউলি বের হওয়ার আগেই আক্রান্ত গুচ্ছ সরান এবং ফরোটেশন করুন।',
+          'রেজিস্টার্ড ছত্রাকনাশক দিয়ে সেট শোধন করুন, কালো শীষ ফাটার আগেই আক্রান্ত ঝাড় তুলে ফেলুন এবং পালা করে অন্য ফসল চাষ করুন।',
         severity: 'Medium',
       },
     ],
@@ -703,7 +707,7 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
     diseases: [
       {
         disease: 'Phytophthora foot rot',
-        diseaseBn: 'শিকড় পচা রোগ',
+        diseaseBn: 'গোড়া পচা রোগ',
         pathogen: 'Phytophthora palmivora',
         symptomsEn:
           'The vine base darkens and rots at the soil line, the leaves yellow and fall, and the vine wilts away from the ground up.',
@@ -714,12 +718,12 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
         managementEn:
           'Improve drainage, mound soil around the base, remove infected vines, and apply a registered metalaxyl + Mancozeb drench.',
         managementBn:
-          'নিষ্কাশন উন্নত করুন, গোড়ায় মাটি চাঁদ করুন, আক্রান্ত লতা সরান এবং রেজিস্টার্ড মেটালাক্সিল + ম্যাঙ্কোজেব দিয়ে ড্রেঞ্চ করুন।',
+          'পানি নিষ্কাশন ভালো করুন, গোড়ায় মাটি উঁচু করে দিন, আক্রান্ত লতা সরান এবং গোড়ার মাটিতে রেজিস্টার্ড মেটালাক্সিল + ম্যাঙ্কোজেব মেশানো পানি দিন।',
         severity: 'High',
       },
       {
         disease: 'Bacterial leaf spot',
-        diseaseBn: 'ব্যাকটেরিয়া পাতার দাগ',
+        diseaseBn: 'ব্যাকটেরিয়াজনিত পাতার দাগ',
         pathogen: 'Xanthomonas campestris pv. betlicola',
         symptomsEn:
           'Small dark brown angular spots on the leaf that enlarge and turn black; badly affected leaves crack and drop.',
@@ -730,15 +734,34 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
         managementEn:
           'Remove infected leaves, avoid overhead irrigation, and spray a registered copper oxychloride.',
         managementBn:
-          'আক্রান্ত পাতা সরান, উপরে জল দেওয়া এড়িয়ে চলুন এবং রেজিস্টার্ড কপার অক্সিক্লোরাইড স্প্রে করুন।',
+          'আক্রান্ত পাতা সরান, উপর থেকে পানি দেওয়া এড়িয়ে চলুন এবং রেজিস্টার্ড কপার অক্সিক্লোরাইড স্প্রে করুন।',
         severity: 'Medium',
       },
     ],
   },
 };
 
+const CHECK_RULE =
+  'Use this reference to CHECK your candidate list — not to pick a name off it. Only report a disease the IMAGE actually shows. If the image does not match any of the conditions above, say so plainly, list the symptoms you can actually see, and set your confidence low so the farmer is sent to an agronomist.';
+
+/** Names and symptoms only, one line each, in English to keep the prompt small. */
+const allCropsReference = (lang: 'bn' | 'en'): string => {
+  const lines = [
+    'FIELD REFERENCE — the farmer did not choose a crop. First work out the crop from the photo, then compare with that crop\'s lines. The list is SHORT: many insects, deficiencies and other diseases are not on it. If you cannot tell the crop, say so.',
+    '',
+  ];
+  for (const [crop, { diseases }] of Object.entries(CROP_KNOWLEDGE)) {
+    lines.push(`${crop}:`);
+    for (const d of diseases) lines.push(`• ${d.disease} (${d.diseaseBn}): ${d.symptomsEn}`);
+  }
+  lines.push('', CHECK_RULE, lang === 'bn' ? SAAO_BN : SAAO_EN);
+  return lines.join('\n');
+};
+
 /**
- * Build the prompt block for one crop.
+ * Build the prompt block for one crop, or, when the farmer has not chosen a
+ * crop, a short list of every crop's diseases: most photos arrive without a crop,
+ * and the AI must not be left without any reference.
  *
  * Kept deliberately compact: a trimmed reference works better than the full
  * catalogue, and the closing instruction is what stops the model from simply
@@ -746,11 +769,12 @@ export const CROP_KNOWLEDGE: Record<string, CropKnowledge> = {
  */
 export const buildCropKnowledge = (cropName: string, lang: 'bn' | 'en'): string => {
   const key = (cropName || '').trim();
+  if (!key) return allCropsReference(lang);
   const entry = CROP_KNOWLEDGE[key];
   if (!entry || !entry.diseases.length) return '';
 
   const lines: string[] = [];
-  lines.push(`FIELD REFERENCE — the diseases below are the ones that actually occur on ${key} in Bangladesh.`);
+  lines.push(`FIELD REFERENCE — some common diseases of ${key} in Bangladesh. The list is SHORT: many insects, deficiencies and other diseases are not on it.`);
   lines.push('');
 
   for (const d of entry.diseases) {
@@ -764,7 +788,7 @@ export const buildCropKnowledge = (cropName: string, lang: 'bn' | 'en'): string 
   }
 
   lines.push(
-    'Use this reference to CHECK your candidate list — not to pick a name off it. Only report a disease the IMAGE actually shows. If the image does not match any of the conditions above, say so plainly, list the symptoms you can actually see, and set your confidence low so the farmer is sent to an agronomist.'
+    CHECK_RULE
   );
   lines.push(
     lang === 'bn'
