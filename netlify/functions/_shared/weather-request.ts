@@ -3,7 +3,7 @@ import { parseCoordinate, parseTimezone } from './proxy-guard.ts';
 /**
  * Normalising a /api/weathernext-3 request.
  *
- * Every live lookup makes three paid Google Weather calls and the endpoint is
+ * Every live lookup makes two paid Google Weather calls and the endpoint is
  * open to signed-out visitors. The answer is cached per key, so the key must
  * be built only from values with a small, fixed set of possibilities.
  * Otherwise `?timezone=x1`, `?timezone=x2` ... are all cache misses, each one

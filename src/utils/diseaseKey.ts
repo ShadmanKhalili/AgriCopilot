@@ -114,7 +114,7 @@ function collectHits(text: string, entries: Entry[]): Hit[] {
   for (const entry of entries) {
     const spans = [
       findName(clean, lower, entry.disease.disease, false),
-      findName(clean, lower, entry.disease.diseaseBn, true),
+      ...[entry.disease.diseaseBn, ...(entry.disease.alsoBn ?? [])].map((name) => findName(clean, lower, name, true)),
     ].filter((s): s is [number, number] => s !== null);
     if (spans.length === 0) continue;
     const [start, end] = spans.reduce((a, b) => (b[0] < a[0] ? b : a));

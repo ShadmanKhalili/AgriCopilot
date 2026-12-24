@@ -69,7 +69,7 @@ describe('weathernext-3 handler', () => {
     process.env.VITE_GOOGLE_MAPS_API_KEY = 'browser-key';
     await call({ latitude: '23.8123', longitude: '90.4177', timezone: 'x1', forecast_days: 'zzz' });
     const googleCalls = axiosGet.mock.calls.filter((c) => String(c[0]).includes('weather.googleapis.com'));
-    expect(googleCalls.length).toBe(3);
+    expect(googleCalls.length).toBe(2);
     for (const [, options] of googleCalls) {
       expect(options.params.key).toBe('server-key');
       expect(options.params['location.latitude']).toBe(23.8);
@@ -106,7 +106,6 @@ describe('weathernext-3 handler', () => {
       axiosGet.mockImplementation(async (url: string) => {
         if (url.includes('currentConditions')) return { data: { currentTime: '2026-12-24T03:00:00Z', isDaytime: true, ...current } };
         if (url.includes('forecast/hours')) return { data: { forecastHours: Array.from({ length: 12 }, (_, i) => hour(i, hourExtra)) } };
-        if (url.includes('publicAlerts')) return { data: {} };
         throw new Error('open-meteo down');
       });
     };
@@ -119,9 +118,17 @@ describe('weathernext-3 handler', () => {
       expect(body.source).toBe('google_weather_api');
       expect(body.hourly.precipitation_probability.every((p: unknown) => p === null)).toBe(true);
       expect(body.current.relative_humidity_2m).toBeNull();
-      expect(body.agro_metrics.fungal_blight_risk).toBeNull();
       expect(body.agro_metrics.safe_spraying_window_detail).toBeNull();
       expect(body.farm_actions.today[0]).toMatchObject({ kind: 'spray', status: 'wait', reason: 'no_data' });
+    });
+
+    it('makes two Google calls, and damp air alone raises no disease warning', async () => {
+      google({ temperature: { degrees: 14 }, dewPoint: { degrees: 13.5 }, relativeHumidity: 97, wind: { speed: { value: 3 } } }, { relativeHumidity: 97 });
+      const res = await call({ latitude: '24.31', longitude: '89.31' });
+      const body = JSON.parse(res.body);
+      expect(body.source).toBe('google_weather_api');
+      expect(urlsCalled().filter((u) => u.includes('weather.googleapis.com'))).toHaveLength(2);
+      expect(JSON.stringify(body)).not.toMatch(/blight|fungal/i);
     });
 
     it('uses the other forecast when Google has no temperature, not a made-up 28 degrees', async () => {

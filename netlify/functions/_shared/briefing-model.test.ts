@@ -369,11 +369,11 @@ describe('briefingFacts', () => {
     });
 
     it("names the disease in both languages when the app's knowledge base knows the problem key", () => {
-      expect(warningOf([warn('potato', 3, 'potato late blight')])!.disease).toEqual({ bn: 'পাতা পোড়া (লেট ব্লাইট)', en: 'Late blight' });
+      expect(warningOf([warn('potato', 3, 'potato late blight')])!.disease).toEqual({ bn: 'নাবি ধসা (মড়ক)', en: 'Late blight' });
       expect(warningOf([warn('paddy', 3, 'paddy rice blast')], 'paddy')!.disease).toEqual({ bn: 'ধানের ব্লাস্ট', en: 'Rice blast' });
       // A crop id with a hyphen in it (betel-leaf) is found whichever way the slug splits.
       expect(warningOf([warn('betel_leaf', 3, 'betel leaf phytophthora foot rot')], 'betel_leaf')!.disease).toEqual({
-        bn: 'শিকড় পচা রোগ',
+        bn: 'গোড়া পচা রোগ',
         en: 'Phytophthora foot rot',
       });
     });
@@ -601,7 +601,7 @@ describe('ruleBriefing: headline', () => {
     it('2. an area warning about the farmer\'s crop beats a task', () => {
       const b = ruleOf({ rules: GO_ALL });
       expect(b.headline).toBe(
-        'শুভ সকাল, রহিম। আপনার কাছের ৩ জন কৃষক গত ১৪ দিনে আলু ফসলে পাতা পোড়া (লেট ব্লাইট) হয়েছে বলে জানিয়েছেন।'
+        'শুভ সকাল, রহিম। আপনার কাছের ৩ জন কৃষক গত ১৪ দিনে আলু ফসলে নাবি ধসা (মড়ক) হয়েছে বলে জানিয়েছেন।'
       );
       // The "not confirmed" note and the price follow in the last line.
       expect(b.lines[b.lines.length - 1]).toContain('এটি কৃষকদের নিজের জানানো তথ্য, নিশ্চিত নয়।');
@@ -677,7 +677,7 @@ describe('ruleBriefing: lines', () => {
     expect(b.lines[2]).toBe('আজ ১টি কাজ আছে, বকেয়া আছে ১টি। প্রথম কাজ: আলুতে সার দেওয়া।');
     expect(b.lines[3]).toBe('এ পর্যন্ত খরচ ৳১২,৪০০, বিক্রি ৳১৮,০০০। লেখা হিসাবে এখন পর্যন্ত লাভ ৳৫,৬০০।');
     expect(b.lines[4]).toBe(
-      'আপনার কাছের ৩ জন কৃষক গত ১৪ দিনে আলু ফসলে পাতা পোড়া (লেট ব্লাইট) হয়েছে বলে জানিয়েছেন। সরকারি বাজারদর (ঢাকা, ১ ডিসেম্বর): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।'
+      'আপনার কাছের ৩ জন কৃষক গত ১৪ দিনে আলু ফসলে নাবি ধসা (মড়ক) হয়েছে বলে জানিয়েছেন। সরকারি বাজারদর (ঢাকা, ১ ডিসেম্বর): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।'
     );
   });
 
@@ -1424,7 +1424,7 @@ describe('briefingPrompt and the response schema', () => {
   });
 
   it('names the disease in the area warning when the app knows it', () => {
-    expect(briefingPrompt(bfOf(), 'bn').user).toContain('<<<পাতা পোড়া (লেট ব্লাইট)>>>');
+    expect(briefingPrompt(bfOf(), 'bn').user).toContain('<<<নাবি ধসা (মড়ক)>>>');
     expect(briefingPrompt(bfOf({}, 'en'), 'en').user).toContain('<<<Late blight>>>');
   });
 

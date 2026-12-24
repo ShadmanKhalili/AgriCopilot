@@ -5,6 +5,7 @@ import type { Tab } from '../../nav/tabs';
 import { useAppSettings } from '../../context/AppSettingsContext';
 import { useAuth } from '../AuthProvider';
 import { fetchOfficialBulletin, type OfficialBulletin } from '../../services/marketPrices';
+import { priceSource } from '../../../netlify/functions/_shared/price-source';
 import { fetchPriceHistory } from '../../services/priceHistory';
 import type { PriceHistoryDoc } from '../../../netlify/functions/_shared/price-trend';
 import { dhakaDateString } from '../../utils/farmTaskDates';
@@ -77,7 +78,8 @@ export default function PriceStrip({ lang, onNavigate }: Props) {
     [bulletin, mainCrop, history]
   );
   if (!view) {
-    if (status === 'loading') return null;
+    // While the source is switched off the market screen explains it; Home stays short.
+    if (status === 'loading' || priceSource.paused) return null;
     // One honest line rather than a strip that silently is not there.
     const failed = status === 'error';
     return (

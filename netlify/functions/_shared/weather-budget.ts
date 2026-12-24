@@ -7,8 +7,12 @@
 import { adminFetch, serviceAccountConfigured } from './service-account.ts';
 import { dhakaDayKey, incrementAdminCounter, type AdminFetchLike } from './usage-quota.ts';
 
-/** Lookups a day (three paid calls each) when nobody set `WEATHER_PAID_LOOKUPS_PER_DAY`. */
-export const DEFAULT_PAID_LOOKUPS_PER_DAY = 3000;
+/**
+ * Lookups a day (two paid calls each) when nobody set `WEATHER_PAID_LOOKUPS_PER_DAY`.
+ * Google gives 10,000 calls a month free: 150 x 2 x 31 days = 9,300, so the app
+ * stays inside it.
+ */
+export const DEFAULT_PAID_LOOKUPS_PER_DAY = 150;
 
 export const paidLookupsPerDay = (): number => {
   const raw = Math.trunc(Number((process.env.WEATHER_PAID_LOOKUPS_PER_DAY || '').trim() || NaN));

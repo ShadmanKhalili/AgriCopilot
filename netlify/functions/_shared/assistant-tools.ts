@@ -46,6 +46,7 @@ import { costsOnlyAhead, seasonTotals } from './farm-record-model.ts';
 import { fromFirestoreDocument } from './service-account.ts';
 import { NOT_IN_BULLETIN, matchCommodities, type BulletinItem } from './market-prices.ts';
 import type { BulletinPayload } from './market-bulletin.ts';
+import { isPriceSourcePausedError } from './price-source.ts';
 import { MAIN_CROPS } from '../../../src/data/mainCrops.ts';
 import { CROP_KNOWLEDGE } from '../../../src/data/diseaseKb.ts';
 import { CROP_BENCHMARKS } from '../../../src/data/cropBenchmarks.ts';
@@ -562,7 +563,9 @@ const cleanHistoryDay = (id: string, data: any): PriceHistoryDoc | null => {
     if (!(Number.isFinite(low) && Number.isFinite(high) && low > 0 && high >= low)) continue;
     items[key] = { low, high, unit: typeof raw?.unit === 'string' ? raw.unit : 'kg' };
   }
-  const dateSource = data.dateSource === 'bulletin' ? ('bulletin' as const) : data.dateSource === 'fetch' ? ('fetch' as const) : undefined;
+  // A day the list did not date itself came from the frozen 2023 page (price-source.ts).
+  if (data.dateSource === 'fetch') return null;
+  const dateSource = data.dateSource === 'bulletin' ? ('bulletin' as const) : undefined;
   return { date: id, items, ...(dateSource ? { dateSource } : {}) };
 };
 
@@ -615,8 +618,8 @@ export const findDiseases = (name: string, crop: string) => {
     if (crop && canonicalCrop(cropKey) !== crop) continue;
     for (const d of entry.diseases) {
       const en = d.disease.toLowerCase();
-      const bn = d.diseaseBn.normalize('NFC');
-      if (en.includes(q) || q.includes(en) || bn.includes(name) || name.includes(bn)) out.push({ crop: cropKey, d });
+      const bn = [d.diseaseBn, ...(d.alsoBn ?? [])].map((n) => n.normalize('NFC'));
+      if (en.includes(q) || q.includes(en) || bn.some((n) => n.includes(name) || name.includes(n))) out.push({ crop: cropKey, d });
     }
   }
   return out.slice(0, 3);
@@ -935,7 +938,19 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
       const asked = argText(args.crop);
       if (!asked) return { source: 'govt_bulletin', found: false, note: 'No crop named. Ask which crop.' };
       const key = canonicalCrop(asked);
-      const bulletin = await deps.getBulletin(signal);
+      let bulletin: Awaited<ReturnType<typeof deps.getBulletin>>;
+      try {
+        bulletin = await deps.getBulletin(signal);
+      } catch (error) {
+        if (!isPriceSourcePausedError(error)) throw error;
+        return {
+          source: 'govt_bulletin',
+          found: false,
+          paused: true,
+          crop: asked,
+          note: 'The app has NO current government price for anything: the old list was out of date and was removed. Say so plainly. Never state, estimate or remember a price. Tell the farmer to ask at two or three nearby markets before selling; the agriculture marketing department posts daily price sheets at dam.gov.bd.',
+        };
+      }
       const match = matchMarket(bulletin.items ?? [], key, asked.normalize('NFC'));
       // The bulletin's own date, never the fetch day dressed up as one.
       const date = typeof bulletin.bulletinDate === 'string' && DAY_ID.test(bulletin.bulletinDate) ? bulletin.bulletinDate : null;
@@ -1082,6 +1097,11 @@ const todayQuick = (r: any, lang: AssistantLang): string | null => {
 const marketQuick = (r: any, lang: AssistantLang): string | null => {
   if (r?.source !== 'govt_bulletin') return null;
   const bn = lang === 'bn';
+  if (r.paused === true) {
+    return bn
+      ? 'অ্যাপে এখন হালনাগাদ সরকারি বাজারদর নেই। বেচার আগে কাছের দুই-তিনটি বাজারে দাম জেনে নিন।'
+      : 'The app has no up-to-date government price right now. Ask the price at two or three nearby markets before you sell.';
+  }
   if (r.notInBulletin && typeof r.notInBulletin.label === 'string') {
     const name = bn ? cropNames(canonicalCrop(r.crop)).bn ?? String(r.crop ?? '') : r.notInBulletin.label;
     return bn

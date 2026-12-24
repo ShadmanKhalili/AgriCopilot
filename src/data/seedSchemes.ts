@@ -23,8 +23,8 @@ export const CURRENT_PDF_SCHEMES = [
     provider: "Ministry of Agriculture + Sonali Bank",
     status: "Pre-pilot live; scaling planned",
     benefits: {
-      en: "Direct cash subsidies into bank account, 50% discount on fertilizers, and low-interest crop loans.",
-      bn: "সরাসরি ব্যাংক অ্যাকাউন্টে নগদ ভর্তুকি, সারে ৫০% ছাড় এবং স্বল্প সুদে ফসল ঋণ।"
+      en: "Direct cash subsidies into bank account, inputs at a fair price, and low-interest crop loans.",
+      bn: "সরাসরি ব্যাংক অ্যাকাউন্টে নগদ ভর্তুকি, নায্যমূল্যে সার ও উপকরণ এবং স্বল্প সুদে ফসল ঋণ।"
     },
     deadline: {
       en: "Ongoing Registration",
@@ -52,18 +52,18 @@ export const CURRENT_PDF_SCHEMES = [
     eligibilityTags: tags({ provider: 'government' }),
     title: { en: "Agricultural Machinery Subsidy", bn: "কৃষি যন্ত্রপাতি ভর্তুকি" },
     description: {
-      en: "50%–70% subsidy for purchasing modern machinery like combine harvesters and transplanters.",
-      bn: "কম্বাইন হারভেস্টার এবং ট্রান্সপ্লান্টারের মতো আধুনিক যন্ত্রপাতি কেনার জন্য ৫০%–৭০% ভর্তুকি।"
+      en: "A government project paid 50%–70% of the price of machines such as combine harvesters and transplanters. Newspapers reported that the harvester subsidy was stopped, and in July 2026 it was still undecided whether the project would be extended.",
+      bn: "সরকারি একটি প্রকল্প কম্বাইন হারভেস্টার ও ট্রান্সপ্লান্টারের মতো যন্ত্রের দামের ৫০%–৭০% দিত। খবরের কাগজ লিখেছে, হারভেস্টারের ভর্তুকি বন্ধ করা হয়েছে; প্রকল্পের মেয়াদ বাড়বে কি না, জুলাই ২০২৬ পর্যন্ত ঠিক হয়নি।"
     },
     provider: "DAE / Ministry of Agriculture",
-    status: "Live",
+    status: "Ask first: may be closed",
     benefits: {
-      en: "Save up to 15-20 Lakh BDT on high-end harvesters. Massive reduction in labor costs.",
-      bn: "উন্নত হারভেস্টারে ১৫-২০ লক্ষ টাকা পর্যন্ত সাশ্রয়। শ্রম ব্যয়ে ব্যাপক হ্রাস।"
+      en: "If it is open again: part of the price of a machine. Ask first, before you plan or pay anything.",
+      bn: "আবার চালু থাকলে যন্ত্রের দামের একটি অংশ। কোনো পরিকল্পনা বা টাকা দেওয়ার আগে জেনে নিন।"
     },
     deadline: {
-      en: "Annual Call (usually before Boro season)",
-      bn: "বার্ষিক আবেদন (সাধারণত বোরো মৌসুমের আগে)"
+      en: "Not known. Ask your upazila agriculture office whether it is open.",
+      bn: "জানা নেই। চালু আছে কি না উপজেলা কৃষি অফিসে জিজ্ঞেস করুন।"
     },
     contactInfo: {
       en: "Upazila Agriculture Officer (UAO) or DAE Office.",
@@ -71,8 +71,8 @@ export const CURRENT_PDF_SCHEMES = [
     },
     tags: ["Machinery", "Finance", "Tools"],
     eligibility: {
-      en: "Any farmer who wants to buy machines for their field can apply for this big discount.",
-      bn: "যেসব কৃষক তাদের জমির জন্য যন্ত্রপাতি কিনতে চান তারা এই বিশাল ছাড়ের জন্য আবেদন করতে পারেন।"
+      en: "Ask your upazila agriculture office who can apply, if it is open.",
+      bn: "চালু থাকলে কারা আবেদন করতে পারবেন, উপজেলা কৃষি অফিসে জেনে নিন।"
     },
     howToApply: {
       en: "Go and talk to your Upazila Agriculture Officer (UAO). They will help you fill the form for the machines.",

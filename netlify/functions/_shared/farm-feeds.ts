@@ -17,6 +17,7 @@ import { dhakaDay, type PriceFacts, type RuleFact, type WeatherFacts } from './f
 import type { TodayReading } from './assistant-core.ts';
 import { canonicalCrop, feedProvider, matchMarket } from './assistant-tools.ts';
 import { getMarketBulletin, type BulletinPayload } from './market-bulletin.ts';
+import { isRecentPriceDay, PriceSourcePausedError } from './price-source.ts';
 import { handler as weatherHandler } from '../weathernext-3.ts';
 
 /**
@@ -55,7 +56,11 @@ export const fetchWeatherFeed = (clientIp: string | null) => async (lat: number,
 /** The bulletin as /api/market-prices serves it: memory, else the saved copy, else the source. */
 export const getBulletin = async (): Promise<BulletinPayload> => {
   // A fetch keeps going if the caller stops waiting, so the next one finds it cached.
-  const loading = getMarketBulletin().then(({ payload }) => payload);
+  const loading = getMarketBulletin().then(({ payload }) => {
+    // A list that does not print a recent date of its own is not a current price.
+    if (!isRecentPriceDay(payload.bulletinDate, dhakaDay(new Date()))) throw new PriceSourcePausedError();
+    return payload;
+  });
   loading.catch(() => {});
   return loading;
 };

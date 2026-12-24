@@ -1,9 +1,10 @@
 import React from 'react';
-import { ArrowDownRight, ArrowUpRight, Landmark, Minus, RefreshCw } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, ExternalLink, Landmark, Minus, RefreshCw } from 'lucide-react';
 import type { Language } from '../../utils/translations';
 import type { OfficialBulletin } from '../../services/marketPrices';
 import { bulletinWhenLabel, cropPriceFromBulletin, perKgToPerMon } from '../../utils/marketPriceView';
 import toBn from '../../utils/banglaNum';
+import { CURRENT_PRICE_PAGE, priceSource } from '../../../netlify/functions/_shared/price-source';
 import Card from '../ui/Card';
 import ListenButton from '../ui/ListenButton';
 
@@ -37,6 +38,29 @@ export default function OfficialPriceCard({ lang, crop, cropName, bulletin, stat
       <span>{bn ? `সরকারি দাম: ${cropName}` : `Government price: ${cropName}`}</span>
     </h2>
   );
+
+  // The old government list was years out of date: say so, and where to look instead.
+  if (priceSource.paused) {
+    const text = bn
+      ? 'অ্যাপে এখন সরকারি দাম দেখানো হচ্ছে না। আগের তালিকাটি পুরোনো ছিল, তাই সরিয়ে দেওয়া হয়েছে। বেচার আগে কাছের দুই-তিনটি বাজারে দাম জেনে নিন।'
+      : 'The app is not showing government prices right now. The old list was out of date, so it was removed. Ask the price at two or three nearby markets before you sell.';
+    return (
+      <Card>
+        {heading}
+        <p className="mt-2 text-base text-stone-700 dark:text-stone-300 leading-snug">{text}</p>
+        <a
+          href={CURRENT_PRICE_PAGE}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-3 w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-2 rounded-2xl border-2 border-stone-300 dark:border-emerald-900/60 text-base font-bold text-stone-800 dark:text-stone-100"
+        >
+          <ExternalLink className="w-5 h-5 shrink-0" aria-hidden="true" />
+          {bn ? 'সরকারি ওয়েবসাইটে দৈনিক দাম দেখুন' : 'See daily prices on the government website'}
+        </a>
+        <ListenButton text={text} lang={lang} className="mt-3" />
+      </Card>
+    );
+  }
 
   if (status === 'loading' && !bulletin) {
     return (

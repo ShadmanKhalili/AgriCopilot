@@ -32,7 +32,7 @@ type WeatherAlertItem = {
   effective: string;
   expires: string;
   agroImpact: string;
-  kind?: 'heavy_rain' | 'storm' | 'blight' | 'heat' | 'wind' | 'official';
+  kind?: 'heavy_rain' | 'storm' | 'heat' | 'wind' | 'official';
   facts?: { rainChance?: number; humidity?: number; dewPointDepression?: number; heatIndex?: number; wind?: number; gust?: number };
   dataSource?: { name: string; authorityUri: string };
 };
@@ -80,14 +80,6 @@ const fetchOpenMeteoDaily = async (lat: number, lon: number, timezone: string): 
 /** One decimal, or null for a value the feed did not give. */
 const oneDecimal = (v: number | null): number | null => (v === null ? null : parseFloat(v.toFixed(1)));
 
-/** Damp-air disease risk. Without a humidity or dew point reading there is no verdict, so no alert. */
-const blightRisk = (humidity: number | null, dewPointDepression: number | null): 'low' | 'moderate' | 'high' | null => {
-  if (humidity === null || dewPointDepression === null) return null;
-  if (humidity > 82 && dewPointDepression < 2.5) return 'high';
-  if (humidity > 72 && dewPointDepression < 4.0) return 'moderate';
-  return 'low';
-};
-
 export const handler: Handler = async (event) => {
   if (event.httpMethod !== 'GET') {
     return { statusCode: 405, body: JSON.stringify({ error: 'Method Not Allowed' }) };
@@ -117,7 +109,7 @@ export const handler: Handler = async (event) => {
     // this function spends, and the browser-exposed VITE_ key is never used.
     const googleKey = serverWeatherKey();
 
-    // Each live lookup makes 3 paid Google calls, and this endpoint is open to
+    // Each live lookup makes 2 paid Google calls, and this endpoint is open to
     // signed-out visitors. Nearby requests share an answer for a few minutes,
     // and one address cannot loop past the limit.
     const cached = paidWeatherCache.get(cacheKey);
@@ -159,8 +151,8 @@ export const handler: Handler = async (event) => {
         // It never rejects (null on failure), so it cannot break this lookup.
         const openMeteoDailyPromise = fetchOpenMeteoDaily(lat, lon, timezone);
 
-        // Fetch Current Conditions, Hourly Forecast (48h), and Public Alerts concurrently
-        const [currentRes, hourlyRes, alertsRes] = await Promise.all([
+        // Current conditions and the hourly forecast. No alerts call: Google has no public alerts for Bangladesh, and each call counts
+        const [currentRes, hourlyRes] = await Promise.all([
           axios.get('https://weather.googleapis.com/v1/currentConditions:lookup', {
             params: {
               key: googleKey,
@@ -179,24 +171,11 @@ export const handler: Handler = async (event) => {
             },
             headers: gmpHeaders,
             timeout: 8000
-          }),
-          axios.get('https://weather.googleapis.com/v1/publicAlerts:lookup', {
-            params: {
-              key: googleKey,
-              'location.latitude': lat,
-              'location.longitude': lon
-            },
-            headers: gmpHeaders,
-            timeout: 5000
-          }).catch(() => {
-            // Gracefully handle 404 (no alerts or region not supported) without aborting
-            return { data: { weatherAlerts: [] } };
           })
         ]);
 
         const currentCond = currentRes.data;
         const forecastHours = hourlyRes.data?.forecastHours || [];
-        const publicAlertsData = alertsRes.data?.weatherAlerts || [];
 
         // No measured temperature means no usable reading: fall through to the other
         // forecast below instead of showing a made-up 28 degrees.
@@ -221,7 +200,6 @@ export const handler: Handler = async (event) => {
 
           // Dew Point Depression (Plant Pathology & Fungal Spore Germination Metric)
           const dewPointDepression = currentDewPoint === null ? null : Math.max(0, currentTemp - currentDewPoint);
-          const fungalBlightRisk = blightRisk(currentHumidity, dewPointDepression);
 
           // Map hourly series
           const hourlyTimes: string[] = [];
@@ -429,50 +407,11 @@ export const handler: Handler = async (event) => {
           // Real-Time Meteorological & Agro Alerts
           const alerts: WeatherAlertItem[] = [];
 
-          // 1. Ingest official Google Public Alerts
-          if (Array.isArray(publicAlertsData) && publicAlertsData.length > 0) {
-            for (const pAlert of publicAlertsData) {
-              alerts.push({
-                id: pAlert.alertId || `gmp-${Date.now()}`,
-                event: pAlert.eventType || pAlert.alertTitle || "Severe Weather Alert",
-                kind: 'official',
-                severity: (pAlert.severity?.toLowerCase() as any) || "severe",
-                headline: pAlert.alertTitle || "Official Meteorological Alert",
-                description: pAlert.instruction || pAlert.safetyRecommendations || "Follow official meteorological precautions.",
-                effective: pAlert.startTime || new Date().toISOString(),
-                expires: pAlert.expirationTime || new Date(Date.now() + 86400000).toISOString(),
-                agroImpact: "Suspend field spraying, clear farm drainage, and protect standing crops against adverse weather.",
-                dataSource: pAlert.dataSource ? {
-                  name: pAlert.dataSource.name || "National Meteorological Agency",
-                  authorityUri: pAlert.dataSource.authorityUri || "https://weather.googleapis.com"
-                } : {
-                  name: "Google Maps Platform Weather Alerts",
-                  authorityUri: "https://developers.google.com/maps/documentation/weather"
-                }
-              });
-            }
-          }
-
-          // 2. Synthesize precision Agro-Climatic Alerts from real-time Google conditions
-          if (fungalBlightRisk === 'high') {
-            alerts.push({
-              id: `blight-risk-${gridLat}-${gridLon}`,
-              event: "Fungal Blight Critical Risk (Late Blight / Rice Blast)",
-              severity: "moderate",
-              kind: 'blight',
-              facts: { humidity: Math.round(Number(currentHumidity)), dewPointDepression: Number(Number(dewPointDepression).toFixed(1)) },
-              headline: "Fungal disease risk is high",
-              description: `Humidity is ${Math.round(Number(currentHumidity))}% and the air is very damp, so fungal diseases like blight can spread fast.`,
-              effective: new Date().toISOString(),
-              expires: new Date(Date.now() + 86400000).toISOString(),
-              agroImpact: "Check potato and boro rice seedbeds today. If you see signs of disease, ask your local agriculture officer or call 16123.",
-              dataSource: {
-                name: "Google Maps Weather API & Agronomic Pathology Engine",
-                authorityUri: "https://developers.google.com/maps/documentation/weather"
-              }
-            });
-          }
-
+          // Weather warnings only. There was a "fungal disease risk is high" warning
+          // here, from this hour's damp air. Replayed on five winters in Munshiganj,
+          // Bogura and Rangpur it was on at dawn on 71 to 77 of 77 days, for every
+          // farmer and every crop, so it said nothing. Do not bring it back without a
+          // rule per crop that an agriculture officer has agreed to.
           if (currentCond.heatIndex?.degrees && currentCond.heatIndex.degrees >= 38) {
             alerts.push({
               id: `heat-stress-${gridLat}-${gridLon}`,
@@ -544,7 +483,7 @@ export const handler: Handler = async (event) => {
             grid_coordinates: { latitude: gridLat, longitude: gridLon },
             data_sources: {
               forecast: "Google Maps Platform Weather API (weather.googleapis.com)",
-              note: "Agro-meteorological metrics (dew point, blight risk, spray windows, spread envelopes) are computed server-side from the live Google Weather API response."
+              note: "Agro-meteorological metrics (dew point, spray windows, spread envelopes) are computed server-side from the live Google Weather API response."
             },
             alerts: alerts,
             ensemble: {
@@ -565,7 +504,6 @@ export const handler: Handler = async (event) => {
               shortwave_radiation_wm2: currentShortwave,
               dew_point_celsius: oneDecimal(currentDewPoint),
               dew_point_depression_celsius: oneDecimal(dewPointDepression),
-              fungal_blight_risk: fungalBlightRisk,
               heat_index_celsius: currentCond.heatIndex?.degrees,
               air_pressure_hpa: currentCond.airPressure?.meanSeaLevelMillibars,
               safe_spraying_window: safeSprayingWindow,
@@ -663,7 +601,6 @@ export const handler: Handler = async (event) => {
       const currentSoilMoisture = hourly.soil_moisture_0_to_7cm ? hourly.soil_moisture_0_to_7cm[currentIndex] : undefined;
 
       const dewPointDepression = currentDewPoint === null ? null : Math.max(0, currentTemp - currentDewPoint);
-      const fungalBlightRisk = blightRisk(currentHumidity, dewPointDepression);
 
       const rainProbMax = daily.precipitation_probability_max?.[0] ?? 0; // only for the alert and spread below
       const expectedRainSum = daily.precipitation_sum?.[0] ?? 0;
@@ -785,25 +722,6 @@ export const handler: Handler = async (event) => {
       // Synthetic Agro Alerts for Ensemble
       const ensembleAlerts: WeatherAlertItem[] = [];
 
-      if (fungalBlightRisk === 'high') {
-        ensembleAlerts.push({
-          id: `blight-${gridLat}-${gridLon}`,
-          event: "Fungal Blight Incubation Risk (Late Blight / Rice Blast)",
-          severity: "moderate",
-          kind: 'blight',
-          facts: { humidity: Math.round(Number(currentHumidity)), dewPointDepression: Number(Number(dewPointDepression).toFixed(1)) },
-          headline: "Fungal disease risk is high",
-          description: `Humidity is ${Math.round(Number(currentHumidity))}% and the air is very damp, so fungal diseases like blight can spread fast.`,
-          effective: new Date().toISOString(),
-          expires: new Date(Date.now() + 86400000).toISOString(),
-          agroImpact: "Check potato and boro rice seedbeds today. If you see signs of disease, ask your local agriculture officer or call 16123.",
-          dataSource: {
-            name: "Agro-Meteorological Pathology Model",
-            authorityUri: "https://open-meteo.com"
-          }
-        });
-      }
-
       if (rainProbMax >= 70 || rainP90 >= 25) {
         ensembleAlerts.push({
           id: `heavy-rain-${gridLat}-${gridLon}`,
@@ -833,7 +751,7 @@ export const handler: Handler = async (event) => {
         grid_coordinates: { latitude: gridLat, longitude: gridLon },
         data_sources: {
           forecast: "Open-Meteo high-resolution model data (api.open-meteo.com)",
-          note: "Agro-meteorological metrics (dew point, blight risk, spray windows, spread envelopes) are computed server-side from Open-Meteo model data."
+          note: "Agro-meteorological metrics (dew point, spray windows, spread envelopes) are computed server-side from Open-Meteo model data."
         },
         alerts: ensembleAlerts,
         ensemble: {
@@ -849,7 +767,6 @@ export const handler: Handler = async (event) => {
           shortwave_radiation_wm2: currentShortwave,
           dew_point_celsius: oneDecimal(currentDewPoint),
           dew_point_depression_celsius: oneDecimal(dewPointDepression),
-          fungal_blight_risk: fungalBlightRisk,
           soil_moisture_0_7cm: currentSoilMoisture,
           evapotranspiration_et0_mm: daily.et0_fao_evapotranspiration?.[0],
           safe_spraying_window: safeSprayingWindow,

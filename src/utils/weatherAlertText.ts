@@ -7,7 +7,7 @@ import { timeLabel } from './bnTime';
  * warning card on Home, so both say the same thing.
  */
 
-export type WeatherAlertKind = 'heavy_rain' | 'storm' | 'blight' | 'heat' | 'wind' | 'official';
+export type WeatherAlertKind = 'heavy_rain' | 'storm' | 'heat' | 'wind' | 'official';
 
 export interface WeatherAlertFacts {
   rainChance?: number;
@@ -75,18 +75,6 @@ export function localText(alert: WeatherAlertItem, lang: Language): LocalText | 
             explain: `Heavy rain with storms may come in the next 2 days.${isNum(f.rainChance) ? ` Chance of rain is ${n(f.rainChance)}%.` : ''}`,
             advice: 'Keep field drains clear. Cover harvested crops. Do not apply fertilizer before the rain.',
           };
-    case 'blight':
-      return bn
-        ? {
-            title: 'রোগের ঝুঁকি বেশি (ব্লাইট)',
-            explain: `${isNum(f.humidity) ? `বাতাসে আর্দ্রতা ${n(f.humidity)}%। ` : ''}এমন আবহাওয়ায় আলু ও ধানে ছত্রাকের রোগ দ্রুত ছড়ায়।`,
-            advice: 'আজই আলু ও বোরো বীজতলা দেখুন। রোগের লক্ষণ দেখলে কৃষি কর্মকর্তাকে দেখান বা ১৬১২৩ নম্বরে ফোন করুন।',
-          }
-        : {
-            title: 'High risk of blight disease',
-            explain: `${isNum(f.humidity) ? `Air humidity is ${n(f.humidity)}%. ` : ''}In this weather, fungal diseases spread fast in potato and rice.`,
-            advice: 'Check potato and boro seedbeds today. If you see signs of disease, show your agriculture officer or call 16123.',
-          };
     case 'heat':
       return bn
         ? {
@@ -126,9 +114,13 @@ export function localText(alert: WeatherAlertItem, lang: Language): LocalText | 
 
 const RANK: Record<string, number> = { extreme: 3, severe: 2, moderate: 1, minor: 0 };
 
-/** Most severe first; equal ones keep the order they came in. */
+/**
+ * Most severe first; equal ones keep the order they came in. A phone may still hold
+ * the old "fungal disease risk" warning, which was on nearly every winter dawn: dropped.
+ */
 export const sortAlerts = (alerts: WeatherAlertItem[] | undefined | null): WeatherAlertItem[] =>
   (Array.isArray(alerts) ? alerts : [])
+    .filter((a) => (a.kind as string | undefined) !== 'blight')
     .map((a, i) => ({ a, i }))
     .sort((x, y) => (RANK[y.a.severity] ?? 0) - (RANK[x.a.severity] ?? 0) || x.i - y.i)
     .map((x) => x.a);

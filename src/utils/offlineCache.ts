@@ -5,7 +5,8 @@
  */
 
 const WEATHER_CACHE_PREFIX = 'agri_cached_weather_';
-const MARKET_CACHE_PREFIX = 'agri_cached_market_';
+/** v2: notes saved before 25 December 2026 quote the frozen 2023 price list. */
+const MARKET_CACHE_PREFIX = 'agri_cached_market_v2_';
 const GLOBAL_SYNC_KEY = 'agri_last_sync_timestamp';
 
 // Weather changes rapidly (e.g., fast storm fronts, showers, rapid shifts).

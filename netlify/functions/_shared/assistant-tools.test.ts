@@ -16,6 +16,7 @@ import { cleanAnswer, type TodayReading } from './assistant-core.ts';
 import { signalsSpeech, todaySignals } from '../../../src/utils/todaySignals.ts';
 import type { FarmerFacts, ForecastInputFacts } from './farmer-context.ts';
 import type { BulletinPayload } from './market-bulletin.ts';
+import { PriceSourcePausedError } from './price-source.ts';
 import { seasonForecast } from './money-model.ts';
 import { historyPoints, isStorableCrop, priceTrend, sellHint, type PriceHistoryDoc } from './price-trend.ts';
 import { CROP_BENCHMARKS } from '../../../src/data/cropBenchmarks.ts';
@@ -349,6 +350,14 @@ describe('farmer record tools', () => {
 });
 
 describe('get_market_price', () => {
+  it('gives no figure and tells the AI not to guess while the price source is off', async () => {
+    const { runner } = make(FACTS, null, makeDeps({ getBulletin: async () => { throw new PriceSourcePausedError(); } }));
+    const out: any = await runner.run('get_market_price', { crop: 'পেঁয়াজ' }, signal);
+    expect(out).toMatchObject({ found: false, paused: true });
+    expect(out.note).toMatch(/never state, estimate or remember a price/i);
+    expect(JSON.stringify(out)).not.toMatch(/"(low|high)":|৳|taka \d/);
+  });
+
   it('reads the bulletin range and date', async () => {
     const out: any = await make().runner.run('get_market_price', { crop: 'পেঁয়াজ' }, signal);
     expect(out).toMatchObject({

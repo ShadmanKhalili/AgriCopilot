@@ -10,8 +10,8 @@ import { savedAreaIds } from '../../utils/savedArea';
 export const AREA_TEXT = {
   areaTitle: { bn: 'আপনার এলাকা কোথায়?', en: 'Where is your farm?' },
   areaHint: {
-    bn: 'আপনার এলাকার আবহাওয়া ও বাজারদর দেখাতে এটি লাগবে।',
-    en: 'We use this to show the weather and prices for your area.',
+    bn: 'আপনার এলাকার আবহাওয়া ও খবর দেখাতে এটি লাগবে।',
+    en: 'We use this to show the weather and news for your area.',
   },
   useGps: { bn: 'আমার অবস্থান ব্যবহার করুন', en: 'Use my location' },
   gpsFailed: {

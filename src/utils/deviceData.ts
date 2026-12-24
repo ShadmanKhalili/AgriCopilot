@@ -17,6 +17,7 @@ const KEEP_EXACT: ReadonlySet<string> = new Set([
   // Public government prices, the same for everyone.
   'agri.marketBulletin.v1',
   'agri.priceHistory.v1',
+  'agri.priceHistory.v2',
   'agri_last_sync_timestamp',
 ]);
 // 'agri.adviceOf.': advice sheets waiting for their owner (savedAdvice.ts), never shown to anybody else.

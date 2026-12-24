@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBulletinFromToday } from './marketPrices';
+import { bulletinPromptContext, fetchOfficialBulletin, isBulletinFromToday } from './marketPrices';
 
 describe('isBulletinFromToday', () => {
   const now = new Date('2026-11-28T06:00:00Z');
@@ -20,5 +20,17 @@ describe('isBulletinFromToday', () => {
 
   it('uses the Dhaka day, not the UTC day', () => {
     expect(isBulletinFromToday({ stale: false, bulletinDate: '2026-11-28' }, new Date('2026-11-27T19:00:00Z'))).toBe(true);
+  });
+});
+
+describe('without a current government list', () => {
+  it('fetches nothing while the source is switched off', async () => {
+    await expect(fetchOfficialBulletin()).resolves.toBeNull();
+  });
+
+  it('tells the AI to give no price at all', () => {
+    const text = bulletinPromptContext(null, 'Onion');
+    expect(text).toContain('Do not state, estimate or remember any price');
+    expect(text).not.toMatch(/labelled estimate/i);
   });
 });
