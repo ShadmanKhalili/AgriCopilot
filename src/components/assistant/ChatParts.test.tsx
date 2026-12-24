@@ -128,7 +128,7 @@ describe('EmptyState', () => {
     expect(withLink).toContain('অতিথি');
     expect(withLink).toContain('প্রোফাইলে যান');
     const withoutLink = renderToStaticMarkup(<EmptyState lang="bn" onPick={() => {}} isGuest />);
-    expect(withoutLink).toContain('গেস্ট');
+    expect(withoutLink).toContain('অতিথি');
     expect(withoutLink).not.toContain('প্রোফাইলে যান');
   });
 
