@@ -15,7 +15,7 @@ const nfc = (s: string) => s.normalize('NFC');
 
 /** 1 to 99 in Bangla, in order, with the other common spellings. */
 const BN_1_TO_99 = (
-  'এক,দুই|দু,তিন,চার,পাঁচ|পাচ,ছয়|ছ,সাত,আট,নয়|ন,দশ,এগারো|এগার,বারো|বার,তেরো|তের,চৌদ্দ|চোদ্দ,পনেরো|পনের,ষোলো|ষোল,সতেরো|সতের,আঠারো|আঠার,উনিশ|ঊনিশ,বিশ|কুড়ি,' +
+  'এক,দুই|দু,তিন,চার|চাইর,পাঁচ|পাচ|পাছ|পাঁছ,ছয়|ছ,সাত,আট,নয়|ন,দশ,এগারো|এগার,বারো|বার,তেরো|তের,চৌদ্দ|চোদ্দ,পনেরো|পনের,ষোলো|ষোল,সতেরো|সতের,আঠারো|আঠার,উনিশ|ঊনিশ,বিশ|কুড়ি,' +
   'একুশ,বাইশ,তেইশ,চব্বিশ,পঁচিশ|পচিশ,ছাব্বিশ,সাতাশ,আটাশ|আঠাশ,ঊনত্রিশ|উনত্রিশ,ত্রিশ|তিরিশ,একত্রিশ,বত্রিশ,তেত্রিশ,চৌত্রিশ,পঁয়ত্রিশ|পয়ত্রিশ,ছত্রিশ,সাঁইত্রিশ|সাইত্রিশ,আটত্রিশ,ঊনচল্লিশ|উনচল্লিশ,' +
   'চল্লিশ,একচল্লিশ,বিয়াল্লিশ|বেয়াল্লিশ,তেতাল্লিশ,চুয়াল্লিশ,পঁয়তাল্লিশ|পয়তাল্লিশ,ছেচল্লিশ,সাতচল্লিশ,আটচল্লিশ,ঊনপঞ্চাশ|উনপঞ্চাশ,পঞ্চাশ,' +
   'একান্ন,বায়ান্ন|বাহান্ন,তিপ্পান্ন,চুয়ান্ন,পঞ্চান্ন,ছাপ্পান্ন,সাতান্ন,আটান্ন,ঊনষাট|উনষাট,ষাট,একষট্টি,বাষট্টি,তেষট্টি,চৌষট্টি,পঁয়ষট্টি|পয়ষট্টি,ছেষট্টি,সাতষট্টি,আটষট্টি,ঊনসত্তর|উনসত্তর,' +
@@ -49,7 +49,7 @@ const UNIT = /^(?:মণ|মন|কেজি|বিঘা|শতক|শতাং
 /** Everyday words that stand before a bare "হাজার" and look a little like a number word ("সার", "আর", "চারা"). */
 const BEFORE_BARE = new Set(
   (
-    'প্রায় মোট খরচ দাম দামে বিক্রি টাকা লাগছে লেগেছে গেছে গেল দিলাম দিয়েছি দিছি পেলাম পেয়েছি আরও আরো আর ও এবং মাত্র আজ কাল গতকাল সার বীজ চারা সেচ মজুরি শ্রমিক কামলা ওষুধ বিষ ভাড়া ' +
+    'প্রায় মোট খরচ দাম দামে বিক্রি টাকা লাগছে লেগেছে গেছে গেল দিলাম দিয়েছি দিছি পেলাম পেয়েছি আরও আরো আর ও এবং মাত্র আরেক আজ কাল গতকাল সার বীজ চারা সেচ মজুরি শ্রমিক কামলা ওষুধ বিষ ভাড়া ' +
     'a an about around almost nearly paid spent cost for and only is was total'
   ).split(' ').map(nfc)
 );
@@ -68,10 +68,11 @@ const nearly = (a: string, b: string): boolean => {
   while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j += 1;
   return a.length - i - j <= 1 && b.length - i - j <= 1;
 };
-const NUMBER_WORDS = [...BASES.keys()].filter((w) => w.length >= 3);
+// Short words are left out: "আমি", "তার", "পাট" and "তেল" are one letter away from a number.
+const NUMBER_WORDS = [...BASES.keys()].filter((w) => w.length >= 5);
 /** A word before "হাজার" that may be a number this file does not know, or a vague one. */
 const maybeNumber = (w: string): boolean =>
-  !BEFORE_BARE.has(w) && (VAGUE.has(w) || ABOUT.test(w) || NUMBER_WORDS.some((n) => nearly(w, n)));
+  !BEFORE_BARE.has(w) && (VAGUE.has(w) || ABOUT.test(w) || (w.length >= 5 && NUMBER_WORDS.some((n) => nearly(w, n))));
 
 type Token =
   | { kind: 'num'; value: number; digits: boolean; english: boolean; needsScale: boolean }
@@ -117,24 +118,35 @@ const tokensOf = (text: string): Token[] => {
   });
 };
 
+const MONEY_WORD = /^(?:টাকা|taka$|tk$|bdt$)/;
 const JOINS = new Set(['-', '–', '—', '~', 'থেকে', 'বা', 'কি', 'to', 'or'].map(nfc));
 
 /** "দুই-তিন হাজার" is a guess, not an amount: it is taken out, so the assistant asks for the exact figure. */
 const withoutGuesses = (tokens: Token[]): Token[] => {
   const out = [...tokens];
   const nothing: Token = { kind: 'other', text: '' };
+  const afterScales = (at: number): number => {
+    while (out[at]?.kind === 'scale') at += 1;
+    return at;
+  };
   for (let i = 0; i < out.length - 2; i++) {
     const a = out[i];
     if (a.kind !== 'num') continue;
-    const join = out[i + 1];
-    const j = join.kind === 'other' && JOINS.has(join.text) ? i + 2 : i + 1;
+    const k = afterScales(i + 1);
+    const join = out[k];
+    const joined = join?.kind === 'other' && JOINS.has(join.text);
+    // Side by side ("দুই তিন হাজার") only counts when the first has no scale of its own.
+    if (!joined && k > i + 1) continue;
+    const j = joined ? k + 1 : k;
     const b = out[j];
-    if (b?.kind !== 'num' || out[j + 1]?.kind !== 'scale') continue;
+    if (b?.kind !== 'num') continue;
+    const end = afterScales(j + 1);
+    const next = out[end];
     // "twenty five thousand" is one number.
-    if (j === i + 1 && a.english && b.english && a.value >= 20 && a.value % 10 === 0 && b.value < 10) continue;
-    let end = j + 1;
-    while (out[end + 1]?.kind === 'scale') end += 1;
-    out.fill(nothing, i, end + 1);
+    if (!joined && a.english && b.english && a.value >= 20 && a.value % 10 === 0 && b.value < 10) continue;
+    // A date ("2026-12-24") has no unit behind it.
+    const measured = joined && next?.kind === 'other' && (UNIT.test(next.text) || MONEY_WORD.test(next.text));
+    if (measured || (k === i + 1 && end > j + 1)) out.fill(nothing, i, end);
   }
   return out;
 };

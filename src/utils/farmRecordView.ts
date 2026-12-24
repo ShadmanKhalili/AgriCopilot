@@ -64,7 +64,7 @@ export interface CropLeft {
 
 export const cropLeftOf = (season: Pick<SeasonProgress, 'stage' | 'harvestMon' | 'harvestDate'>, soldMon: number): CropLeft => ({
   unsold: unsoldMon(season.harvestMon, soldMon),
-  growing: season.harvestMon === undefined && !season.harvestDate && (season.stage === 'growing' || season.stage === 'planned'),
+  growing: !season.harvestMon && !season.harvestDate && (season.stage === 'growing' || season.stage === 'planned'),
 });
 
 /** Why the money so far is not the final result; empty when it is. */

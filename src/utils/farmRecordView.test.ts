@@ -118,6 +118,12 @@ describe('recordTotals', () => {
 describe('crop that is not sold yet', () => {
   const left = (season: Record<string, unknown>, sold: number) => cropLeftOf(season as any, sold);
 
+  it('a harvest of 0 on a crop that still grows, or that was sold, is not a loss yet', () => {
+    expect(left({ stage: 'growing', harvestMon: 0 }, 0)).toMatchObject({ growing: true });
+    expect(left({ stage: 'growing', harvestMon: 0 }, 5)).toEqual({ unsold: null, growing: true });
+    expect(left({ stage: 'harvested', harvestMon: 0 }, 0)).toEqual({ unsold: 0, growing: false });
+  });
+
   it('is not called a loss', () => {
     const l = left({ harvestMon: 40, stage: 'harvested' }, 10);
     expect(l).toEqual({ unsold: 30, growing: false });

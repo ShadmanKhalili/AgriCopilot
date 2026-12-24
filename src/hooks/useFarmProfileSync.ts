@@ -185,7 +185,9 @@ export function useFarmProfileSync(): void {
   // 2. Write changes (debounced) once the server profile is known.
   useEffect(() => {
     if (!uid || loadedUid !== uid || serverKey.current?.uid !== uid) return;
-    if (serverKey.current.key === docKey) {
+    // While a save is on its way the account is about to change: a value put back
+    // to what it was must then be sent as well.
+    if (serverKey.current.key === docKey && !queue.sending()) {
       if (queue.waiting()?.uid === uid) queue.drop(); // changed back: nothing to send
       return;
     }

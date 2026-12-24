@@ -223,6 +223,8 @@ export const costsOnlyAhead = (profit: number | null, harvestMon: unknown, soldM
  */
 export const unsoldMon = (harvestMon: number | null | undefined, soldMon: number): number | null => {
   if (typeof harvestMon !== 'number' || !Number.isFinite(harvestMon)) return null;
+  // Something was sold, so "0" only means "not written yet".
+  if (harvestMon === 0 && soldMon > 0) return null;
   const left = Math.round((harvestMon - soldMon) * 100) / 100;
   return left > Math.max(0.5, harvestMon * 0.02) ? left : 0;
 };

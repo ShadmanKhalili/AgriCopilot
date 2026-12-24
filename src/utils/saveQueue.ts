@@ -10,6 +10,8 @@ export interface SaveQueue<Job> {
   /** Nothing to send after all (the change was undone). */
   drop: () => void;
   waiting: () => Job | null;
+  /** A send is on its way: what the account will hold is not known yet. */
+  sending: () => boolean;
   /** Send what waits. True when the account has everything. */
   flush: () => Promise<boolean>;
 }
@@ -35,5 +37,5 @@ export const saveQueue = <Job>(send: (job: Job) => Promise<boolean>, canSend: ()
     return sending;
   };
 
-  return { put: (job) => { next = job; }, drop: () => { next = null; }, waiting: () => next, flush };
+  return { put: (job) => { next = job; }, drop: () => { next = null; }, waiting: () => next, sending: () => running !== null, flush };
 };

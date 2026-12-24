@@ -108,7 +108,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let authChangeId = 0;
 
     let lastUid: string | null = null;
-    let lastWasGuest = false;
+    // The same object the sign-in changes in place, so a guest who has since added
+    // an account no longer counts as one.
+    let lastUser: User | null = null;
 
     const handleAuthStateChanged = async (currentUser: User | null) => {
       const changeId = ++authChangeId;
@@ -123,7 +125,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // a disabled account). Then nobody else tidies this phone. Records that
         // never reached the server stay in the database's own store, and advice
         // sheets wait here for their owner. A guest cannot come back.
-        if (!lastWasGuest) setAdviceAside(gone);
+        if (!isGuestUser(lastUser)) setAdviceAside(gone);
         await import('../services/leavePhone')
           .then(async (phone) => {
             await phone.stopAlerts();
@@ -134,8 +136,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
       lastUid = currentUser?.uid ?? null;
-      lastWasGuest = isGuestUser(currentUser);
-      if (currentUser) takeAdviceBack(currentUser.uid);
+      lastUser = currentUser;
+      // Coming from a guest, the phone is about to be cleared and the page loaded again: take them back after that.
+      if (currentUser && !leftGuest.current) takeAdviceBack(currentUser.uid);
 
       // Cleanup previous snapshot if it exists
       if (unsubSnapshot) {

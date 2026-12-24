@@ -60,6 +60,23 @@ describe('saveQueue', () => {
     expect(q.waiting()).toBeNull();
   });
 
+  it('says when a send is on its way, so a change undone meanwhile is queued too', async () => {
+    const s = slow();
+    const q = saveQueue(s.send, () => true);
+    expect(q.sending()).toBe(false);
+    q.put('ticked');
+    void q.flush();
+    expect(q.sending()).toBe(true);
+    q.put('unticked');
+    const all = q.flush();
+    s.finish[0](true);
+    await new Promise((r) => setTimeout(r));
+    expect(s.sent).toEqual(['ticked', 'unticked']);
+    s.finish[1](true);
+    expect(await all).toBe(true);
+    expect(q.sending()).toBe(false);
+  });
+
   it('without internet says so and keeps the change', async () => {
     const q = saveQueue<string>(async () => true, () => false);
     q.put('a');
