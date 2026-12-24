@@ -102,7 +102,7 @@ describe('POST /api/live-summary', () => {
     const r = await call(goodBody);
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ summary, source: 'ai' });
-    expect(quota.chargeGlobalAiCall).toHaveBeenCalledWith('text');
+    expect(quota.chargeGlobalAiCall).toHaveBeenCalledWith('text', 1, undefined, false);
     expect(quota.recordAiUsage).toHaveBeenCalledWith('u1', 'tok', 20000, 'text');
     expect(generateContent).toHaveBeenCalledTimes(1);
     const config = generateContent.mock.calls[0][0].config;

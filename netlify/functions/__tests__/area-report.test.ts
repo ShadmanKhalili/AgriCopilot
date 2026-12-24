@@ -38,7 +38,7 @@ vi.mock('../_shared/area-diagnosis.ts', () => ({
 }));
 
 vi.mock('../_shared/diagnosis-receipt.ts', () => ({
-  hasDiagnosisReceipt: async () => state.hasReceipt,
+  claimDiagnosisReceipt: async () => state.hasReceipt,
 }));
 
 vi.mock('../_shared/area-store.ts', () => ({
@@ -124,7 +124,7 @@ describe('area-report handler: access', () => {
     expect(await young.json()).toEqual({ error: 'account_too_new' });
     expect(state.storeCalls).toHaveLength(0);
 
-    state.user = { ...state.user, createdAtMs: Date.now() - 2 * 60 * 60_000 };
+    state.user = { ...state.user, createdAtMs: Date.now() - 25 * 60 * 60_000 };
     expect((await handler(post(priceBody()))).status).toBe(200);
     state.user = { ...state.user, createdAtMs: null };
     expect((await handler(post(priceBody()))).status).toBe(200);

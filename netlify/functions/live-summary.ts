@@ -189,7 +189,7 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
 
   // One `text` unit and one global call, charged before the model call.
   const charge = async (): Promise<LiveChargeOutcome> => {
-    const global = await chargeGlobalAiCall('text');
+    const global = await chargeGlobalAiCall('text', 1, undefined, user.isGuest);
     if (!global.ok) return { ok: false, status: 503, error: DAILY_CAPACITY_ERROR, code: DAILY_CAPACITY_ERROR };
     const reserved = await recordAiUsage(user.uid, idToken, dayNumber, 'text');
     if (!reserved) return { ok: false, status: 503, error: BUSY };

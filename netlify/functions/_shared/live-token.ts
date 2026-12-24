@@ -137,6 +137,10 @@ const MESSAGES: Record<string, { en: string; bn: string }> = {
     en: 'The AI service is busy. Please try again in a moment.',
     bn: 'এআই সেবা এখন ব্যস্ত। কিছুক্ষণ পরে আবার চেষ্টা করুন।',
   },
+  daily_capacity: {
+    en: "The app's AI limit for today is used up, please try again tomorrow.",
+    bn: 'আজকের এআই সীমা শেষ, কাল আবার চেষ্টা করুন।',
+  },
   LIVE_SESSIONS_LIMIT: {
     en: "You have used all of today's live sessions. Photo diagnosis and chat still work; live video resets tomorrow.",
     bn: 'আজকের লাইভ সেশনের সীমা শেষ। ছবি দিয়ে রোগ নির্ণয় ও চ্যাট চালু আছে; লাইভ কাল আবার পাবেন।',
@@ -336,6 +340,12 @@ export interface IssueLiveTokenOptions {
    * or failing: the retry is charged like any other session.
    */
   reserveRetry?: () => Promise<boolean>;
+  /**
+   * Charge this session to the app-wide daily cap; false when the cap is used up.
+   * Called only after the request and the caller's own allowance were accepted,
+   * so refused requests can never use up the whole app's budget.
+   */
+  chargeApp?: () => Promise<boolean>;
 }
 
 /** Uncharged tools-off retry tokens per account per UTC day. */
@@ -576,6 +586,10 @@ export const issueLiveToken = async (
     }
     if (liveUsed >= dailyLiveSessionLimit(plan)) {
       return { ok: false, status: 429, code: 'LIVE_SESSIONS_LIMIT', error: liveTokenMessage('LIVE_SESSIONS_LIMIT', lang) };
+    }
+
+    if (options.chargeApp && !(await options.chargeApp())) {
+      return { ok: false, status: 503, code: 'daily_capacity', error: liveTokenMessage('daily_capacity', lang) };
     }
 
     // The session is counted before the token exists, so a token is never

@@ -802,7 +802,7 @@ export default async (request: Request, _context: any): Promise<Response> => {
   // The app-wide daily cap (AI_GLOBAL_DAILY_CALL_CAP, or the live site's default) is charged
   // first, so a call refused because the whole app is out of budget does not
   // also eat the caller's own allowance.
-  const globalCharge = await chargeGlobalAiCall(isAudio ? "audio" : "text");
+  const globalCharge = await chargeGlobalAiCall(isAudio ? "audio" : "text", 1, undefined, user.isGuest);
   if (!globalCharge.ok) {
     return jsonResponse(503, { error: DAILY_CAPACITY_ERROR });
   }

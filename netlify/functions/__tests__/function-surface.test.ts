@@ -145,7 +145,7 @@ describe('netlify/functions surface', () => {
     expect(quotaAt).toBeGreaterThan(appCheckAt);
     expect(turnAt).toBeGreaterThan(quotaAt);
     expect(source).toContain("recordAiUsage(user.uid, idToken, dayNumber, 'text')");
-    expect(source).toContain("chargeGlobalAiCall('text')");
+    expect(source).toContain("chargeGlobalAiCall('text', 1, undefined, user.isGuest)");
     // A safety block is a 400 with the shared safety code, so the client can recognise it.
     expect(source).toContain('jsonResponse(400, { error: SAFETY_BLOCK_MESSAGE, code: SAFETY_BLOCK_CODE })');
     // Slow feeds start before the farmer facts are awaited, and tools reuse them.
@@ -260,7 +260,7 @@ describe('netlify/functions surface', () => {
     expect(quotaAt).toBeGreaterThan(validateAt);
     expect(runAt).toBeGreaterThan(quotaAt);
     expect(source).toContain("recordAiUsage(user.uid, idToken, dayNumber, 'text')");
-    expect(source).toContain("chargeGlobalAiCall('text')");
+    expect(source).toContain("chargeGlobalAiCall('text', 1, undefined, user.isGuest)");
     expect(source).toContain('jsonResponse(400, { error: SAFETY_BLOCK_MESSAGE, code: SAFETY_BLOCK_CODE })');
     expect(topLevelFiles).not.toContain('live-summary-core.ts');
     const server = readFileSync(path.join(REPO_ROOT, 'server.ts'), 'utf8');

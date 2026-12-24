@@ -13,6 +13,7 @@
  * The address is stored only as a keyed hash.
  */
 
+import { addressGroup } from './client-ip.ts';
 import { adminFetch, anonymousId, serviceAccountConfigured } from './service-account.ts';
 import { incrementAdminCounter, liveUsageDocPath, type AdminFetchLike } from './usage-quota.ts';
 
@@ -42,7 +43,7 @@ export type GuestAddressResult = 'ok' | 'limited' | 'unavailable';
  */
 export const countGuestAddress = async (isGuest: boolean | undefined, ip: string | null): Promise<GuestAddressResult> => {
   if (!isGuest || !ip || !serviceAccountConfigured()) return 'ok';
-  const count = await countThisHour(adminFetch, `ip_${anonymousId(`ip:${ip}`)}`, 'guestAi');
+  const count = await countThisHour(adminFetch, `ip_${anonymousId(`ip:${addressGroup(ip)}`)}`, 'guestAi');
   if (count === null) return 'unavailable';
   return count > guestCallsPerIpPerHour() ? 'limited' : 'ok';
 };

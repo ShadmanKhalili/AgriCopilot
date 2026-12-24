@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { diseaseKeyFor, listDiseaseEntries } from '../../../src/utils/diseaseKey';
-import { diseaseKeysIn, hasDiagnosisReceipt, saveDiagnosisReceipts } from './diagnosis-receipt.ts';
+import { diseaseKeysIn, claimDiagnosisReceipt, saveDiagnosisReceipts } from './diagnosis-receipt.ts';
 import { claimAreaPush } from './area-store.ts';
 
 describe('diseaseKeysIn', () => {
@@ -33,13 +33,38 @@ describe('receipts', () => {
     await saveDiagnosisReceipts(async () => { throw new Error('down'); }, 'u1', 'Rice blast');
     warn.mockRestore();
   });
+  it('keeps the first three diseases of an answer that lists many', () => {
+    const names = [...new Set(listDiseaseEntries().map((e) => e.disease))];
+    const listed = diseaseKeysIn(names.join('. '));
+    const found = new Set(listDiseaseEntries().filter((e) => listed.includes(e.key)).map((e) => e.disease));
+    expect(names.length).toBeGreaterThan(10);
+    expect(found.size).toBeLessThanOrEqual(3);
+  });
+
+  const now = Date.parse('2026-12-22T00:00:00Z');
+  const store = (at: string, area?: string, commitStatus = 200) =>
+    vi.fn(async (path: string, _init?: any) =>
+      path.endsWith(':commit')
+        ? new Response('{}', { status: commitStatus })
+        : Response.json({ updateTime: at, fields: { at: { timestampValue: at }, ...(area ? { area: { stringValue: area } } : {}) } })
+    );
+  const claim = (fetcher: any, area = 'pabna__ishurdi') => claimDiagnosisReceipt(fetcher, 'u1', 'paddy:rice-blast', area, now);
+
   it('accepts a receipt for 14 days and refuses a missing or old one', async () => {
-    const now = Date.parse('2026-12-22T00:00:00Z');
-    const at = (updateTime: string) => async () => Response.json({ updateTime });
-    expect(await hasDiagnosisReceipt(at('2026-12-10T00:00:00Z'), 'u1', 'paddy:rice-blast', now)).toBe(true);
-    expect(await hasDiagnosisReceipt(at('2026-12-01T00:00:00Z'), 'u1', 'paddy:rice-blast', now)).toBe(false);
-    expect(await hasDiagnosisReceipt(async () => new Response('', { status: 404 }), 'u1', 'paddy:rice-blast', now)).toBe(false);
-    await expect(hasDiagnosisReceipt(async () => new Response('', { status: 500 }), 'u1', 'k', now)).rejects.toThrow();
+    expect(await claim(store('2026-12-10T00:00:00Z'))).toBe(true);
+    expect(await claim(store('2026-12-01T00:00:00Z'))).toBe(false);
+    expect(await claim(async () => new Response('', { status: 404 }))).toBe(false);
+    await expect(claim(async () => new Response('', { status: 500 }))).rejects.toThrow();
+  });
+
+  it('proves one area only, and a retry for that area still passes', async () => {
+    const fresh = store('2026-12-20T00:00:00Z');
+    expect(await claim(fresh)).toBe(true);
+    expect(JSON.parse(fresh.mock.calls[1][1].body).writes[0].currentDocument).toEqual({ updateTime: '2026-12-20T00:00:00Z' });
+    expect(await claim(store('2026-12-20T00:00:00Z', 'pabna__ishurdi'))).toBe(true);
+    expect(await claim(store('2026-12-20T00:00:00Z', 'dhaka__savar'))).toBe(false);
+    // Lost the race with a parallel report.
+    expect(await claim(store('2026-12-20T00:00:00Z', undefined, 409))).toBe(false);
   });
 });
 

@@ -68,3 +68,20 @@ export function clientIpFromHeaders(
   }
   return null;
 }
+
+/**
+ * The address to count limits against. One phone or home line gets a whole /64
+ * block of IPv6 addresses and can use a new one for every call, so IPv6 is
+ * counted by its first four groups. IPv4 is returned as it is.
+ */
+export const addressGroup = (ip: string): string => {
+  const value = ip.trim().toLowerCase().split('%')[0];
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(value);
+  if (mapped) return mapped[1];
+  if (!value.includes(':')) return value;
+  const [head, tail] = value.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+};

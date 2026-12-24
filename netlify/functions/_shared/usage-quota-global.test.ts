@@ -155,6 +155,19 @@ describe('chargeGlobalAiCall', () => {
     expect(state.calls).toHaveLength(writes + 1);
   });
 
+  it('stops guests at their share without touching the rest of the budget', async () => {
+    process.env.AI_GLOBAL_DAILY_CALL_CAP = '10';
+    counting(8); // eight guest calls so far
+    const refused = await chargeGlobalAiCall('text', 1, undefined, true);
+    expect(refused).toMatchObject({ ok: false, cap: 8 });
+    expect(state.calls).toHaveLength(1);
+    expect(JSON.parse(state.calls[0].init.body).writes[0].update.name).toMatch(/_guests$/);
+    // Known to be used up: no more writes for guests, and people with an account still get through.
+    expect((await chargeGlobalAiCall('text', 1, undefined, true)).ok).toBe(false);
+    expect(state.calls).toHaveLength(1);
+    expect((await chargeGlobalAiCall('text')).ok).toBe(true);
+  });
+
   it('charges live sessions to the same counter with a weight', async () => {
     process.env.AI_GLOBAL_DAILY_CALL_CAP = '10';
     counting();

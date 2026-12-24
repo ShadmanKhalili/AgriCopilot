@@ -142,21 +142,11 @@ export const handler: Handler = async (event) => {
       return json(503, { code: 'LIVE_FAILED', error: liveTokenMessage('LIVE_FAILED', lang) });
     }
 
-    // The app-wide daily AI cap (AI_GLOBAL_DAILY_CALL_CAP, or the live site's default).
-    const capacity = await chargeGlobalAiCall('live');
-    if (capacity.ok === false) {
-      return json(503, {
-        code: 'daily_capacity',
-        error:
-          lang === 'bn'
-            ? 'আজকের এআই সীমা শেষ, কাল আবার চেষ্টা করুন।'
-            : "The app's AI limit for today is used up, please try again tomorrow.",
-      });
-    }
-
     const result = await issueLiveToken(client, user.uid, token, requestBody, user.isGuest, {
       loadFarmContext: (farmLang, maxChars) => serverFarmContext(user.uid, farmLang, { adminFetch, maxChars }),
       reserveRetry: () => reserveLiveRetry(user.uid, { adminFetch }),
+      // The app-wide daily AI cap (AI_GLOBAL_DAILY_CALL_CAP, or the live site's default).
+      chargeApp: async () => (await chargeGlobalAiCall('live', 1, undefined, user.isGuest)).ok,
     });
     if (result.ok === false) {
       return json(result.status, { code: result.code, error: result.error });
