@@ -41,12 +41,25 @@ released, or applied to the live database.
 | 24 | The app keeps its own files after the first visit, plus the farm record unless data saver is on. | It opens without internet the next time. |
 | 25 | Task reminders go out in six passes from 07:00 to 07:25. A phone that does not answer is tried twice. | One pass could stop partway. |
 | 26 | The briefing list starts at a different place each day. | The same farmers would be left out every day once there are over 1,000. |
-| 27 | Password reset by email was not added. | It needs an email template and a decision by the owner. |
+| 27 | "Forgot your password?" was added in round 2, with Firebase's own standard email. | Without it a farmer who forgets the password loses the farm book. The email's wording can be changed in Firebase. |
+| 28 | A farmer's own daily allowance is counted before the budget everybody shares. A call that will be refused is looked at first and costs nothing. | One person's burst must not use up the others' budget. |
+| 29 | Paid weather is asked for places in and around Bangladesh only, at most 3,000 times a day. After that the free forecast is used. | Cost. |
+| 30 | An account may have 40 open expert requests and 3 expert applications. The expert's inbox shows the newest first and can load more. | Nobody can bury real requests. Needs the new rules and index. |
+| 31 | "Can spray" needs 12 dry hours after spraying. No spraying between 18:00 and 06:00; the last start is 17:00. | Rain washes it off. An agronomist should confirm the 12 hours. |
+| 32 | The morning text is written by the app's own rules. The AI may only choose and order the app's own sentences, and this is off unless `BRIEFING_AI_DAILY_MAX` is set. | Known words could be put together into the opposite of a warning. It also saves up to 500 AI calls a day. |
+| 33 | Every AI answer goes through the dose filter: amounts of medicine and fertiliser, and waiting days before harvest, become "as the label says". | Same reason as 7. |
+| 34 | A crop that failed counts its costs as a loss. A crop that is not sold is never called a loss. | A lender or farmer must see the true picture. |
+| 35 | A guessed amount ("দুই-তিন হাজার", "হাজার পাঁচেক") or a number word the app does not know is not written down. The assistant asks for the exact figure. | A wrong amount in the farm book is worse than a question. |
+| 36 | A checked government scheme always shows the checked text, not the older text in the database. Topics without a Bangla name are hidden. | The old text held claims without a source. |
+| 37 | "Get it again" never deletes what is saved and uses no AI call. | A lost signal must not cost the farmer the old data. |
+| 38 | Task reminders wait until the record of who was told can be written. | Better a few minutes late than six times. |
+| 39 | If a sign-in ends from outside (a changed password), kept advice sheets wait on that phone for their owner. Nobody else sees them. | They exist nowhere else. |
+| 40 | Other sites cannot show the live app inside their page. The AI Studio preview still can. | Protects taps from being hijacked. |
 
 ## Status
 - Round 1: five agents reported (A advice, B security, C farmer experience, D reliability, E money and experts). Each finding below was checked by hand in the code before it was changed.
 - Phases 1 to 4 are built, one commit per step.
-- Round 2: see the end of this file.
+- Round 2: five agents attacked the whole app again, their findings were fixed, and they checked the fixes. See the end of this file.
 
 ## Findings
 | # | Level | Where | Problem | Checked |
@@ -128,5 +141,41 @@ Needs an agronomist, not code: separate Boro, Aman and Aus calendars, disease an
 - The shared budget counter, disease proofs, reminder record and briefing order against the real database and Netlify.
 - The new database rules: there is no rules emulator on this computer. Only brackets and wording were checked.
 
+- Two phones on one account, the password email and its language, and a session that ends from outside.
+- How the dose filter and the number reader do on real farmers' speech. They were tested with written examples.
+
+## Round 2
+The same five areas were attacked again, then the agents checked the fixes, in three rounds.
+Their last small findings were fixed in `674f772` and `58b6328`; those two steps were tested, but no agent looked at them again. Each finding was
+checked by hand in the code first.
+
+**Fixed**
+- Advice: rain after spraying, spraying at night, a calendar step against a "do not", an AI briefing that could
+  turn a warning around, doses in unusual spellings, invented profit and accuracy figures, a table comparing
+  weather models with made-up numbers, "5 km grid" for a forecast that is not, facts on the live advice sheet
+  that nobody said, water depth close to harvest.
+- Money: failed crops, unsold crops, amounts in words, eggs per hali, Bangla digits in all money text.
+- Accounts: moving from guest to an old account, forgotten password, two phones, signing out while a save is on its way
+  or has failed, alerts and advice sheets when a session ends from outside.
+- Cost and safety: order of the counts, paid weather, expert inbox, guest addresses.
+- Offline: one kept page for every address, no 30-day limit on the app's files, reminders after a missed pass.
+- Emails: the app asks Firebase for Bangla, and says so when the "confirm your address" email could not be sent.
+- Schemes and screens: different schemes no longer hidden, topics in Bangla, dark mode on the climate, grading, scheme and
+  profit screens, buttons with words on the advice sheet.
+
+**Known and left**
+- False disease and price alerts are much harder to make, but not impossible. The full fix belongs on the server and comes later.
+- Guests can use 80% of the shared AI budget until App Check is set to `enforce`.
+- A diagnosis or farmer profile record has no size limit of its own beyond the database's 1 MB.
+- The morning text can still say "can spray today" in the evening. The lights on Home then say "not at night".
+- A second change made while a save is on its way can put back another phone's older value for a few seconds. The next save corrects it.
+- With two tabs open, advice sheets kept for their owner can be lost if the owner signs in from a guest visit in the other tab.
+- In live video and voice the AI is told not to give doses, but speech cannot be filtered.
+
+**Order of release**
+1. Merge and release the app.
+2. Then publish `firestore.rules` and `firestore.indexes.json`. The app works before and after.
+
 ## Built
-`git log --reverse c25f1e0..adversarial-improvements` lists every step. Tests: 2,888 pass. Main file: 431 kB (limit 445).
+The main file is almost at its limit: the next feature must move something out of it first.
+`git log --reverse c25f1e0..adversarial-improvements` lists every step. Tests: 3,112 pass. Main file: 444.9 kB (limit 445).
