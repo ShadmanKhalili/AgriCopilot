@@ -87,6 +87,23 @@ const isoSeconds = (ms: number): string => new Date(ms).toISOString().split('.')
 const indexMean = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) && value >= -1 && value <= 1 ? value : null;
 
+/** At least this part of the square must be free of cloud for a day to count. */
+const MIN_CLEAR_SHARE = 0.5;
+
+/** The newest day whose picture is clear enough, with its date. Null when there is none. */
+const newestClearReading = (days: unknown): { ndvi: number; ndmi: number; imageDate: string } | null => {
+  const found = (Array.isArray(days) ? days : []).flatMap((day: any) => {
+    const greenness = day?.outputs?.ndvi?.bands?.B0?.stats;
+    const imageDate = String(day?.interval?.from ?? '').slice(0, 10);
+    const ndvi = indexMean(greenness?.mean);
+    const ndmi = indexMean(day?.outputs?.ndmi?.bands?.B0?.stats?.mean);
+    const clear = (greenness?.sampleCount - greenness?.noDataCount) / greenness?.sampleCount;
+    if (ndvi === null || ndmi === null || !/^\d{4}-\d{2}-\d{2}$/.test(imageDate) || !(clear >= MIN_CLEAR_SHARE)) return [];
+    return [{ ndvi, ndmi, imageDate }];
+  });
+  return found.sort((a, b) => b.imageDate.localeCompare(a.imageDate))[0] ?? null;
+};
+
 /**
  * POST /api/sentinel  { lat, lng }
  *
@@ -207,16 +224,14 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
             type: "sentinel-2-l2a",
             dataFilter: {
               timeRange: { from: fromDateStr, to: toDateStr },
-              maxCloudCoverage: 30,
-              // The clearest pass of the month, not the newest: one cloud over
-              // the field in the newest image would otherwise mean no reading.
-              mosaickingOrder: "leastCC"
+              maxCloudCoverage: 30
             }
           }]
         },
         aggregation: {
           timeRange: { from: fromDateStr, to: toDateStr },
-          aggregationInterval: { of: "P30D" },
+          // One reading per day with a picture, so the farmer can be told its date.
+          aggregationInterval: { of: "P1D" },
           evalscript: `
             //VERSION=3
             function setup() {
@@ -265,16 +280,13 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
       }
     );
 
-    const outputs = processResponse.data?.data?.[0]?.outputs;
-    const ndviValue = indexMean(outputs?.ndvi?.bands?.B0?.stats?.mean);
-    const ndmiValue = indexMean(outputs?.ndmi?.bands?.B0?.stats?.mean);
-    if (ndviValue === null || ndmiValue === null) {
-      return modelResponse(latNum, lngNum, 'no_clear_image');
-    }
+    const reading = newestClearReading(processResponse.data?.data);
+    if (!reading) return modelResponse(latNum, lngNum, 'no_clear_image');
 
     const body = JSON.stringify({
-      ndvi: ndviValue,
-      ndmi: ndmiValue,
+      ndvi: reading.ndvi,
+      ndmi: reading.ndmi,
+      imageDate: reading.imageDate,
       source: 'sentinel_2',
       isEstimated: false
     });

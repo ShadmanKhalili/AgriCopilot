@@ -307,9 +307,14 @@ describe('sentinel', () => {
   });
 
   describe('with credentials', () => {
-    const stats = (ndvi: unknown, ndmi: unknown) => ({
-      data: { data: [{ outputs: { ndvi: { bands: { B0: { stats: { mean: ndvi } } } }, ndmi: { bands: { B0: { stats: { mean: ndmi } } } } } }] },
+    const day = (date: string, ndvi: unknown, ndmi: unknown, noDataCount = 40) => ({
+      interval: { from: `${date}T00:00:00Z` },
+      outputs: {
+        ndvi: { bands: { B0: { stats: { mean: ndvi, sampleCount: 400, noDataCount } } } },
+        ndmi: { bands: { B0: { stats: { mean: ndmi, sampleCount: 400, noDataCount } } } },
+      },
     });
+    const stats = (ndvi: unknown, ndmi: unknown) => ({ data: { data: [day('2026-12-10', ndvi, ndmi)] } });
     let postMock: ReturnType<typeof vi.fn>;
     beforeEach(() => {
       vi.stubEnv('SENTINEL_HUB_CLIENT_ID', 'test-client-id');
@@ -321,14 +326,22 @@ describe('sentinel', () => {
 
     it('asks for real 10 m pixels over a full 30 days and returns the reading', async () => {
       const res = await post({ lat: 22.111, lng: 89.111 });
-      expect(await res.json()).toEqual({ ndvi: 0.61, ndmi: 0.2, source: 'sentinel_2', isEstimated: false });
+      expect(await res.json()).toEqual({ ndvi: 0.61, ndmi: 0.2, imageDate: '2026-12-10', source: 'sentinel_2', isEstimated: false });
       const { input, aggregation } = postMock.mock.calls.find(([url]) => url.includes('/statistics'))![1];
       // resx/resy are in degrees for these bounds, so the size is a pixel count.
       expect(aggregation).toMatchObject({ width: 20, height: 20 });
       expect(aggregation.resx).toBeUndefined();
-      expect(input.data[0].dataFilter.mosaickingOrder).toBe('leastCC');
+      expect(aggregation.aggregationInterval).toEqual({ of: 'P1D' });
+      expect(input.data[0].dataFilter.maxCloudCoverage).toBe(30);
       const { from, to } = aggregation.timeRange;
       expect(Date.parse(to) - Date.parse(from)).toBe(30 * 24 * 60 * 60 * 1000);
+    });
+
+    it('gives the newest day that is clear over the field, with its date', async () => {
+      const days = [day('2026-12-05', 0.3, 0.1), day('2026-12-15', 0.5, 0.2), day('2026-12-20', 0.1, 0.4, 390)];
+      postMock.mockImplementation(async (url: string) => (url.includes('/token') ? { data: { access_token: 't' } } : { data: { data: days } }));
+      const body = await (await post({ lat: 22.555, lng: 89.555 })).json();
+      expect(body).toMatchObject({ ndvi: 0.5, imageDate: '2026-12-15', isEstimated: false });
     });
 
     it.each([['NaN', 'NaN'], [null, 0.2], [undefined, undefined], [7, 0.1]])(

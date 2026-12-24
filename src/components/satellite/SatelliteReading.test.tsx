@@ -3,9 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import SatelliteReading from './SatelliteReading';
 
+const daysAgo = (n: number) => new Date(Date.now() + 6 * 3_600_000 - n * 86_400_000).toISOString().slice(0, 10);
+
 const render = (over: Partial<React.ComponentProps<typeof SatelliteReading>> = {}) =>
   renderToStaticMarkup(
-    <SatelliteReading ndvi={0.25} ndmi={0.01} stage={null} onStage={() => {}} lang="bn" {...over} />
+    <SatelliteReading ndvi={0.25} ndmi={0.01} imageDate={daysAgo(3)} stage={null} onStage={() => {}} lang="bn" {...over} />
   );
 
 describe('SatelliteReading', () => {
@@ -26,6 +28,14 @@ describe('SatelliteReading', () => {
     const html = render({ stage: 'ripe' });
     expect(html.indexOf('data-tone')).toBeGreaterThan(html.lastIndexOf('aria-pressed'));
     expect(html.indexOf('data-tone')).toBeLessThan(html.indexOf('জমিতে গিয়ে যা দেখবেন'));
+  });
+
+  it('gives the date of the picture, and no crop advice from an old one', () => {
+    expect(render({ stage: 'growing' })).toContain('৩ দিন আগের');
+    const old = render({ stage: 'young', imageDate: daysAgo(21) });
+    expect(old).toContain('২১ দিন আগের');
+    expect(old).toContain('দুই সপ্তাহের বেশি আগের');
+    expect(old).toContain('data-tone="look"');
   });
 
   it('names its source', () => {

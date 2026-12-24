@@ -1139,7 +1139,7 @@ export const getPlantingRecommendations = async (
         Number.isFinite(satelliteData.ndvi) &&
         Number.isFinite(satelliteData.ndmi)
       ) {
-        satelliteContext = `SATELLITE DATA (clear images of the last 30 days, about 200 m around the farmer's saved position, so it covers several plots and may not be their field): NDVI (greenness): ${satelliteData.ndvi.toFixed(2)}, NDMI (wetness): ${satelliteData.ndmi.toFixed(2)}. Treat it as weak background only. Never use it to say a crop is sick, or to advise irrigation or fertiliser.`;
+        satelliteContext = `SATELLITE DATA (clear image ${/^\d{4}-\d{2}-\d{2}$/.test(String(satelliteData.imageDate)) ? `taken on ${satelliteData.imageDate}` : 'of the last 30 days'}, about 200 m around the farmer's saved position, so it covers several plots and may not be their field): NDVI (greenness): ${satelliteData.ndvi.toFixed(2)}, NDMI (wetness): ${satelliteData.ndmi.toFixed(2)}. Treat it as weak background only. Never use it to say a crop is sick, or to advise irrigation or fertiliser.`;
       }
 
       const prompt = `You are an expert agricultural recommendation engine for Bangladesh.${outputRules(lang)}

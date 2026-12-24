@@ -101,6 +101,12 @@ function DetailsWrap({ simple, label, children }: { simple: boolean; label: stri
   );
 }
 
+const BLIGHT_RISK: Record<string, { bn: string; en: string }> = {
+  low: { bn: 'কম', en: 'Low' },
+  moderate: { bn: 'মাঝারি', en: 'Medium' },
+  high: { bn: 'বেশি', en: 'High' },
+};
+
 interface Props {
   lang: Language;
   globalLocation: { latitude: number; longitude: number } | null;
@@ -130,7 +136,6 @@ interface WeatherData {
   uvIndex?: number;
   locationName: string;
   /** Average daily high for this month over the last 5 years. */
-  historicalAvgMax?: number;
   historicalToday?: {
     maxTemp: number;
     minTemp: number;
@@ -518,52 +523,12 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
         };
       }
       
-      // 2. Fetch Historical Climate Data (Last 5 years for the current month)
-      const date = new Date();
-      const currentMonth = String(date.getMonth() + 1).padStart(2, '0');
-      const endYear = date.getFullYear() - 1;
-      const startYear = endYear - 4;
-      const lastDay = new Date(startYear, date.getMonth() + 1, 0).getDate();
-      
-      const startDate = `${startYear}-${currentMonth}-01`;
-      const endDate = `${endYear}-${currentMonth}-${lastDay}`;
-      
       // Calculate exactly one year ago today
       const lastYearToday = new Date();
       lastYearToday.setFullYear(lastYearToday.getFullYear() - 1);
       const lastYearTodayStr = lastYearToday.toISOString().split('T')[0];
 
-      let historicalAvgMax = undefined;
       let historicalToday = undefined;
-
-      try {
-        // Daily highs, not daily means: the card compares them with the
-        // forecast high. A mean mixes in the night, so any afternoon reading
-        // looked several degrees "above normal".
-        const climateRes = await fetchWithTimeout(`/api/historical-data?latitude=${globalLocation.latitude}&longitude=${globalLocation.longitude}&start_date=${startDate}&end_date=${endDate}&daily=temperature_2m_max&timezone=auto`, { timeoutMs: 8000, retries: 0 });
-
-        if (climateRes.ok) {
-          const climateData = await readJsonWithTimeout<any>(climateRes, 8000);
-          if (climateData.daily?.temperature_2m_max && climateData.daily?.time) {
-            const temps = climateData.daily.temperature_2m_max;
-            const times = climateData.daily.time;
-            
-            let sum = 0;
-            let count = 0;
-            for (let i = 0; i < times.length; i++) {
-              if (times[i].split('-')[1] === currentMonth && temps[i] !== null) {
-                sum += temps[i];
-                count++;
-              }
-            }
-            if (count > 0) {
-              historicalAvgMax = sum / count;
-            }
-          }
-        }
-      } catch (e) {
-        console.error("Failed to fetch historical climate data", e);
-      }
 
       try {
         const lastYearRes = await fetchWithTimeout(`/api/historical-data?latitude=${globalLocation.latitude}&longitude=${globalLocation.longitude}&start_date=${lastYearTodayStr}&end_date=${lastYearTodayStr}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto`, { timeoutMs: 8000, retries: 0 });
@@ -600,7 +565,6 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
         console.error("Failed to fetch soil data", e);
       }
 
-      newWeather.historicalAvgMax = historicalAvgMax;
       newWeather.historicalToday = historicalToday;
       if (soilPH !== undefined) newWeather.soilPH = soilPH;
       if (soilNitrogen !== undefined) newWeather.soilNitrogen = soilNitrogen;
@@ -1297,7 +1261,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                                 ? 'bg-amber-100 text-amber-700'
                                 : 'bg-emerald-100 text-emerald-700'
                             }`}>
-                              {weather.fungalBlightRisk}
+                              {BLIGHT_RISK[weather.fungalBlightRisk]?.[bn ? 'bn' : 'en']}
                             </span>
                           ) : (
                             <span className="text-[11px] font-bold text-stone-500">—</span>
@@ -1442,12 +1406,12 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                 )}
 
                 {/* Historical Climate Comparison (Squeezed) */}
-                {(weather.historicalAvgMax !== undefined || weather.historicalToday !== undefined) && (
+                {weather.historicalToday !== undefined && (
                   <div className="bg-blue-50/40 dark:bg-blue-950/20 p-2.5 sm:p-3 rounded-xl border border-blue-100/70 dark:border-blue-900/40 text-xs">
                     <div className="flex items-center gap-2 mb-1.5">
                       <History className="w-3.5 h-3.5 text-blue-600" />
                       <h4 className="font-bold text-stone-800 dark:text-stone-200">
-                        {lang === 'bn' ? 'ঐতিহাসিক জলবায়ু তুলনা' : 'Historical Climate Comparison'}
+                        {bn ? 'গত বছরের সাথে তুলনা' : 'Compared with last year'}
                       </h4>
                     </div>
                     {weather.historicalToday && (
@@ -1466,25 +1430,6 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                         </span>
                       </div>
                     )}
-                    {weather.historicalAvgMax !== undefined && (() => {
-                      // Compare like with like: the highest temperature expected
-                      // over the next 24 hours against this month's average daily
-                      // high, not the current reading against a day-and-night mean.
-                      const avgMax = weather.historicalAvgMax;
-                      const forecastHigh = Math.max(
-                        ...(weather.temp === undefined ? [] : [weather.temp]),
-                        ...(weather.hourlyForecast || []).slice(0, 24).map(h => h.temp).filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
-                      );
-                      const diff = forecastHigh - avgMax;
-                      const nearNormal = Math.abs(diff) < 0.5;
-                      return (
-                        <p className="text-stone-600 dark:text-stone-400 leading-relaxed">
-                          {lang === 'bn'
-                            ? `গত ৫ বছরে এই মাসে দিনের গড় সর্বোচ্চ তাপমাত্রা ছিল ${nb(avgMax.toFixed(1))}°C। আগামী ২৪ ঘণ্টার সর্বোচ্চ তাপমাত্রা (${nb(forecastHigh.toFixed(1))}°C) ${nearNormal ? 'স্বাভাবিকের কাছাকাছি' : `স্বাভাবিকের চেয়ে ${nb(Math.abs(diff).toFixed(1))}°C ${diff > 0 ? 'বেশি' : 'কম'}`}।`
-                            : `Over the last 5 years, days this month reached an average high of ${avgMax.toFixed(1)}°C. The high over the next 24 hours (${forecastHigh.toFixed(1)}°C) is ${nearNormal ? 'close to normal' : `${Math.abs(diff).toFixed(1)}°C ${diff > 0 ? 'above' : 'below'} that`}.`}
-                        </p>
-                      );
-                    })()}
                   </div>
                 )}
 

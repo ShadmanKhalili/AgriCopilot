@@ -179,3 +179,32 @@ export const noReadingText = (reason: unknown): Words => {
     en: 'The satellite service is not available right now. Try again later.',
   };
 };
+
+/** A crop changes a lot in two weeks: an older picture must not be read as "now". */
+export const OLD_IMAGE_DAYS = 14;
+
+const dhakaToday = (now: Date): string => new Date(now.getTime() + 6 * 3_600_000).toISOString().slice(0, 10);
+
+/** Whole days since the picture was taken, or null when its date is not known. */
+export const imageAgeDays = (imageDate: string | null | undefined, now: Date = new Date()): number | null => {
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(String(imageDate ?? '')) ? Date.parse(`${imageDate}T00:00:00Z`) : NaN;
+  return Number.isFinite(at) ? Math.max(0, Math.round((Date.parse(`${dhakaToday(now)}T00:00:00Z`) - at) / 86_400_000)) : null;
+};
+
+/** "ছবির তারিখ: ১০ ডিসেম্বর (১৪ দিন আগের)" */
+export const imageDateText = (imageDate: string, lang: 'bn' | 'en', now: Date = new Date()): string => {
+  const age = imageAgeDays(imageDate, now);
+  if (age === null) return '';
+  const day = new Intl.DateTimeFormat(lang === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${imageDate}T00:00:00Z`));
+  if (lang === 'bn') return `ছবির তারিখ: ${day} (${age === 0 ? 'আজকের' : `${age.toLocaleString('bn-BD')} দিন আগের`})`;
+  return `Picture taken: ${day} (${age === 0 ? 'today' : age === 1 ? '1 day ago' : `${age} days ago`})`;
+};
+
+/** Shown instead of the stage advice when the picture is old or has no date. */
+export const OLD_IMAGE_ADVICE: StageAdvice = {
+  tone: 'look',
+  text: {
+    bn: 'ছবিটি দুই সপ্তাহের বেশি আগের। এর মধ্যে ফসল বদলে গেছে, তাই এই ছবি দেখে কিছু ঠিক করবেন না। জমিতে গিয়ে দেখুন।',
+    en: 'This picture is more than two weeks old. The crop has changed since then, so do not decide anything from it. Go and look at the field.',
+  },
+};

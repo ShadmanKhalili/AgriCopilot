@@ -16,7 +16,7 @@ type View =
   | { kind: 'reading' }
   | { kind: 'gps_failed'; error: unknown }
   | { kind: 'no_reading'; reason: unknown }
-  | { kind: 'result'; ndvi: number; ndmi: number };
+  | { kind: 'result'; ndvi: number; ndmi: number; imageDate: string | null };
 
 /**
  * A satellite reading of the spot where the farmer is standing.
@@ -57,7 +57,7 @@ const SatelliteHealth: React.FC<Props> = ({ lang }) => {
       const real = data?.source === 'sentinel_2' && data.isEstimated === false
         && Number.isFinite(data.ndvi) && Number.isFinite(data.ndmi);
       setView(real
-        ? { kind: 'result', ndvi: data.ndvi, ndmi: data.ndmi }
+        ? { kind: 'result', ndvi: data.ndvi, ndmi: data.ndmi, imageDate: typeof data.imageDate === 'string' ? data.imageDate : null }
         : { kind: 'no_reading', reason: data?.reason });
     } catch (err: any) {
       console.warn('Sentinel fetch notice:', err?.message || err);
@@ -121,7 +121,7 @@ const SatelliteHealth: React.FC<Props> = ({ lang }) => {
       )}
 
       {view.kind === 'result' && (
-        <SatelliteReading ndvi={view.ndvi} ndmi={view.ndmi} stage={stage} onStage={setStage} lang={lang} />
+        <SatelliteReading ndvi={view.ndvi} ndmi={view.ndmi} imageDate={view.imageDate} stage={stage} onStage={setStage} lang={lang} />
       )}
     </div>
   );
