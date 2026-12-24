@@ -20,6 +20,7 @@ import { recordFarmerInteractionEvent } from '../utils/farmerProfiler';
 import { useUiMode } from '../context/useUiMode';
 import Disclosure from './ui/Disclosure';
 import ListenButton from './ui/ListenButton';
+import PhotoButtons, { type PhotoButtonsHandle } from './ui/PhotoButtons';
 import BulletinPriceLine from './profit/BulletinPriceLine';
 import { fetchOfficialBulletin, type OfficialBulletin } from '../services/marketPrices';
 import { cropKeyForProduce, offerPriceLine } from '../utils/gradePrice';
@@ -45,7 +46,7 @@ export default function SmartGrade({ lang }: Props) {
   const [result, setResult] = useState<GradeResult | null>(null);
   const [isAdvanced, setIsAdvanced] = useState(false);
   const isOnline = useNetworkStatus();
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const photoButtonsRef = useRef<PhotoButtonsHandle>(null);
   const { user } = useAuth();
   const { canUse, incrementUsage, tier, currentUsage, limit } = useUsageTracking();
   const t = translations[lang];
@@ -88,8 +89,7 @@ Market type (AI suggestion): ${result.bestMarket}
 *AI pre-grading from a photo. ${NOT_OFFICIAL_EN}*`;
   };
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handlePhoto = async (file: File | undefined) => {
     if (file) {
       try {
         const optimizedDataUrl = await resizeImage(file, 800);
@@ -98,7 +98,7 @@ Market type (AI suggestion): ${result.bestMarket}
         setResult(null);
       } catch (error) {
         console.error("Error optimizing image:", error);
-        toast.error("Failed to process image. Please try another one.");
+        toast.error(lang === 'bn' ? 'ছবিটি খোলা যায়নি। অন্য ছবি দিন।' : 'The photo could not be opened. Please try another one.');
       }
     }
   };
@@ -211,7 +211,7 @@ Market type (AI suggestion): ${result.bestMarket}
             <div className="space-y-2">
               <label className={`block ${fxs} font-black text-gray-400 uppercase tracking-widest`}>{t.captureBatch}</label>
               <div
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => photoButtonsRef.current?.open()}
                 className="border-2 border-dashed border-blue-200 rounded-2xl md:rounded-3xl p-2 text-center cursor-pointer hover:border-blue-400 transition-all bg-blue-50/30 relative overflow-hidden group min-h-[220px] sm:min-h-[240px] flex items-center justify-center shadow-inner"
               >
                 {image ? (
@@ -231,18 +231,11 @@ Market type (AI suggestion): ${result.bestMarket}
                   <div className={`${fxs} font-bold text-blue-700 dark:text-blue-200 bg-white/95 dark:bg-blue-950 backdrop-blur-md px-5 sm:px-6 py-2 min-h-[48px] flex items-center rounded-full shadow-sm border border-blue-100`}>
                     {image
                       ? (lang === 'bn' ? 'ছবি পরিবর্তন করুন' : 'Change photo')
-                      : (lang === 'bn' ? 'ক্যামেরা চালু করুন বা ছবি নির্বাচন করুন' : 'Take photo or upload produce')}
+                      : (lang === 'bn' ? 'ফসলের ছবি দিন' : 'Add a photo of the produce')}
                   </div>
                 </div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  ref={fileInputRef}
-                  onChange={handleImageUpload}
-                />
               </div>
+              <PhotoButtons ref={photoButtonsRef} lang={lang} onFiles={(files) => void handlePhoto(files[0])} />
             </div>
 
             <div className="space-y-1.5">

@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   AlertCircle,
   Eye,
-  Camera,
   Plus,
   Trash2,
   UserCheck,
@@ -17,6 +16,7 @@ import {
   Cloud,
   Smartphone,
 } from 'lucide-react';
+import PhotoButtons from './ui/PhotoButtons';
 import toast from 'react-hot-toast';
 import { Language } from '../utils/translations';
 import { audioFeedback } from '../utils/audioFeedback';
@@ -300,8 +300,7 @@ export default function PlantHealthRecoveryTracker({
     setSelectedDayIndex(idx);
   };
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handlePhoto = (file: File | undefined) => {
     if (file) {
       const reader = new FileReader();
       reader.onload = () => {
@@ -671,11 +670,7 @@ export default function PlantHealthRecoveryTracker({
 
             <div className="space-y-1">
               <div className="flex items-center gap-3">
-                <label className="cursor-pointer min-h-[48px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-stone-100 border border-white/10 text-sm font-bold flex items-center gap-2 transition-colors">
-                  <Camera className="w-5 h-5 text-emerald-400" aria-hidden="true" />
-                  <span>{newPhotoUrl ? (bn ? 'ছবি যোগ হয়েছে' : 'Photo added') : (bn ? 'ছবি যোগ করুন' : 'Add photo')}</span>
-                  <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
-                </label>
+                <PhotoButtons lang={lang} dark onFiles={(files) => handlePhoto(files[0])} />
                 {newPhotoUrl && (
                   <div className="relative w-12 h-12 rounded-lg overflow-hidden border border-emerald-400 shrink-0">
                     <img src={newPhotoUrl} alt={bn ? 'যোগ করা ছবি' : 'Added photo'} className="w-full h-full object-cover" />

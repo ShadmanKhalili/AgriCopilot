@@ -1083,7 +1083,8 @@ export default function Layout() {
               />
             </div>
 
-            <div className="relative z-10 min-h-full flex flex-col w-full max-w-7xl mx-auto">
+            {/* No z-index here: it would put every full-screen window of a screen under the header and the bottom menu. */}
+            <div className="relative min-h-full flex flex-col w-full max-w-7xl mx-auto">
               {/* Mobile expert-availability strip, pinned to the top of the home
                   tab. The human layer must be visible BEFORE any AI diagnosis —
                   not only in the post-diagnosis CTA. Desktop skips it because

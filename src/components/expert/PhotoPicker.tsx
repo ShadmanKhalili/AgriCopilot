@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { Camera, Loader2, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Loader2, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   MAX_PHOTOS_PER_REQUEST,
@@ -9,6 +9,7 @@ import {
   type CompressedPhoto,
 } from '../../utils/imageCompress';
 import toBn from '../../utils/banglaNum';
+import PhotoButtons from '../ui/PhotoButtons';
 
 export interface PickedPhoto extends CompressedPhoto {
   key: string;
@@ -26,13 +27,12 @@ let keyCounter = 0;
 /** Pick up to 3 crop photos; each is compressed on the phone before upload. */
 export default function PhotoPicker({ lang, photos, onChange, disabled = false }: PhotoPickerProps) {
   const bn = lang === 'bn';
-  const inputRef = useRef<HTMLInputElement | null>(null);
   const [isWorking, setIsWorking] = useState(false);
   const free = MAX_PHOTOS_PER_REQUEST - photos.length;
 
-  const handleFiles = async (list: FileList | null) => {
-    if (!list || list.length === 0) return;
-    const { accepted, rejected } = acceptablePhotoFiles(Array.from(list), photos.length);
+  const handleFiles = async (list: File[]) => {
+    if (list.length === 0) return;
+    const { accepted, rejected } = acceptablePhotoFiles(list, photos.length);
     if (rejected.length > 0) {
       toast.error(
         bn
@@ -100,31 +100,13 @@ export default function PhotoPicker({ lang, photos, onChange, disabled = false }
             </div>
           );
         })}
-        {free > 0 && (
-          <button
-            type="button"
-            disabled={disabled || isWorking}
-            onClick={() => inputRef.current?.click()}
-            className="w-20 h-20 min-h-[48px] rounded-xl border-2 border-dashed border-emerald-400 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 flex flex-col items-center justify-center gap-1 active:scale-95 transition-all disabled:opacity-60"
-          >
-            {isWorking ? <Loader2 className="w-5 h-5 animate-spin" /> : <Camera className="w-5 h-5" />}
-            <span className="text-sm font-black">{bn ? 'ছবি দিন' : 'Add'}</span>
-          </button>
+        {isWorking && (
+          <div className="w-20 h-20 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 flex items-center justify-center">
+            <Loader2 className="w-6 h-6 animate-spin" aria-label={bn ? 'ছবি তৈরি হচ্ছে' : 'Preparing the photo'} />
+          </div>
         )}
       </div>
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*"
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          const files = e.target.files;
-          void handleFiles(files).finally(() => {
-            if (inputRef.current) inputRef.current.value = '';
-          });
-        }}
-      />
+      {free > 0 && <PhotoButtons lang={lang} onFiles={(files) => void handleFiles(files)} multiple disabled={disabled || isWorking} />}
     </div>
   );
 }
