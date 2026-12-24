@@ -50,12 +50,14 @@ const AREA =
  */
 const ORDER = new RegExp(
   `(?<!(?:${NUM}|টাকা|দিন|কয়েক|কয\u09bcেক|কত|প্রতি|সারা|লিখে|বাদ|জানিয়ে|জানিয\u09bcে)\\s*)(?<![\\p{L}\\p{M}])দিন(?![\\p{L}\\p{M}])(?!\\s*(?:পর|আগে|ধরে|পর্যন্ত|বাকি|দিন))|` +
-    `(?<![\\p{L}\\p{M}])(?:দেবেন|দিবেন|দিলে|ছ(?:ড়|ড\u09bc)ান|ছ(?:ড়|ড\u09bc)াবেন|ছ(?:ড়|ড\u09bc)ি|দিতে\\s+হবে|মেশা|মিশা|মিশি|ছিটা|ছিটি|ঢাল|গুল|প্রয়োগ|প্রয\u09bcোগ|ব্যবহার\\s+কর)|` +
+    `(?<![\\p{L}\\p{M}])(?:দেবেন|দিবেন|দিতে\\s+হবে|মেশা|মিশা|মিশি|ছিটা|ছিটি|ঢাল|গুল|প্রয়োগ|প্রয\u09bcোগ|ব্যবহার\\s+কর)|` +
     `\\b(?:apply|use|mix|add|(?<!(?:can|may|will|would|could|might|does|did)\\s)give|put|spray|spread|broadcast|dissolve|pour|top[- ]?dress)\\b`,
   'iu'
 );
+/** Said of fertiliser these are orders too; of a harvest they are not ("রোদে ছড়ান", "সেচ দিলে ৯০০ কেজি হয়"). */
+const SPREAD = /(?<![\p{L}\p{M}])(?:দিলে|ছ(?:ড়|ড\u09bc)(?:ান|াবেন|ি))/iu;
 const FERTILISER =
-  /(?<![\p{L}\p{M}])(?:সার(?![\p{L}\p{M}])|সারের|ইউরিয়া|ইউরিয\u09bcা|টিএসপি|ডিএপি|এমওপি|পটাশ|জিপসাম|জিংক|দস্তা|বোরন|চুন)|\b(?:fertili[sz]ers?|urea|tsp|dap|mop|potash|gypsum|zinc|boron|lime)\b/iu;
+  /(?<![\p{L}\p{M}])(?:সার(?![\p{L}\p{M}])|সারের|ইউরিয়া|ইউরিয\u09bcা|টিএসপি|ডিএপি|এমওপি|পটাশ|জিপসাম|জিংক(?!\s*(?:সমৃদ্ধ\s*)?(?:ধান|চাল)(?![\p{L}\p{M}])(?!\s*(?:গাছ|ক্ষেত|খেত|জমি)))|দস্তা|বোরন|চুন)|\b(?:fertili[sz]ers?|urea|tsp|dap|mop|potash|gypsum|zinc(?!\s*(?:rice|paddy))|boron|lime)\b/iu;
 /** Seed, or something bought, sold or written down: its weight is a fact, not a dose. */
 const SEED = /বীজ|চারা|seed/iu;
 const NOTED = /কিন|কেনা|বিক্রি|দাম|খরচ|খাতা|লিখ|লেখা|bought|buy|sold|sell|price|cost|record|note/iu;
@@ -68,6 +70,8 @@ const WAIT = /phi|pre-?\s*harvest|before\s+harvest|harvest\s+interval|অপে�
 /** "do not pick the crop for two weeks", unless it is about the weather or a crop that is not ripe. */
 const NO_PICKING =
   /(?:তুলবেন|তুলবে|কাটবেন|কাটবে|খাবেন|খাওয়াবেন|খাওয\u09bcাবেন|বিক্রি\s*করবেন|সংগ্রহ\s*করবেন|(?:তোলা|কাটা|খাওয়া|খাওয\u09bcা|বিক্রি\s*করা)\s*যাবে)\s*না(?![\p{L}\p{M}])|(?:do\s+not|don'?t|never)\s+(?:harvest|pick|eat|sell)/iu;
+/** Days that food or a harvest was kept ("বাসি খাবার ১ দিন পর খাবেন না") have nothing to do with a label. */
+const KEPT = /বাসি|পুরোনো|পুরনো|পুরানো|রেখে|ভেজা|stale|leftover|stored|days?\s+old/iu;
 const NOT_ABOUT_MEDICINE = /বৃষ্টি|ঝড়|ঝড\u09bc|বন্যা|পাক|rain|storm|flood|ripe/iu;
 /** "you sprayed 3 days ago": a day that has passed is a fact. */
 const PASSED = /করেছ|দিয়েছ|দিয\u09bcেছ|হয়েছ|হয\u09bcেছ|ছিটিয়েছ|ছিটিয\u09bcেছ/u;
@@ -91,6 +95,7 @@ const around = (found: string, rest: unknown[]): [string, string] => {
 /** The same text with every medicine or fertiliser amount replaced by "as the label says". */
 export function withoutDoses(text: string): string {
   if (!text) return text;
+  const aboutSpray = SPRAY.test(text);
   // Split into sentences, never inside "2.5" or "মি.লি.".
   return text
     .split(/([।!?\n]+|(?<!মি|লি|গ্রা|এম|সি)\.(?![0-9০-৯]))/)
@@ -111,7 +116,7 @@ export function withoutDoses(text: string): string {
       // Kilos are a dose when the farmer is told to give them; "৩ কেজি পর্যন্ত হয়" is a harvest.
       const fertiliser = FERTILISER.test(part);
       const area = AREA.test(part);
-      const dose = fertiliser ? (order && (area || !NOTED.test(part))) || (area && !RECORDED.test(part)) : area && order && !SEED.test(part);
+      const dose = fertiliser ? ((order || SPREAD.test(part)) && (area || !NOTED.test(part))) || (area && !RECORDED.test(part)) : area && order && !SEED.test(part);
       if (dose) {
         const officer = bn ? 'কৃষি কর্মকর্তার বলা পরিমাণে' : 'the amount your agriculture officer advises';
         out = out
@@ -123,7 +128,7 @@ export function withoutDoses(text: string): string {
       }
       const waiting =
         (WAIT.test(part) && (SPRAY.test(part) || (STOP_BEFORE.test(part) && !WATER.test(part)))) ||
-        (NO_PICKING.test(part) && !NOT_ABOUT_MEDICINE.test(part));
+        (NO_PICKING.test(part) && !NOT_ABOUT_MEDICINE.test(part) && (aboutSpray || !KEPT.test(part)));
       if (waiting) {
         out = out.replace(DAYS, (found: string, ...rest: unknown[]) => {
           const clause = around(found, rest)[1].split(/[,;]/)[0];

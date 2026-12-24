@@ -9,9 +9,9 @@ import type { ActionKind, ActionStatus } from './farm-actions.ts';
 const words = (list: string): RegExp => new RegExp(`(?<![\\p{L}\\p{M}])(?:${list.normalize('NFC')})`, 'iu');
 
 const WORDS: Record<ActionKind, RegExp> = {
-  spray: words('স্প্রে|ছিটান|কীটনাশক|ছত্রাকনাশক|বালাইনাশক|আগাছানাশক|ওষুধ|ঔষধ|ম্যানকোজেব|কার্বেন্ডাজিম|কপার|সালফার|নিম(?![\\p{L}\\p{M}])|নিমের|নিমতেল|বোর্দো|spray|mancozeb|carbendazim|copper|sul(?:f|ph)ur|neem|bordeaux|(?:pest|insect|fung|herb|weed)icide'),
+  spray: words('স্প্রে|ছিটান|কীটনাশক|ছত্রাকনাশক|বালাইনাশক|আগাছানাশক|ওষুধ|ঔষধ|ম্যানকোজেব|কার্বেন্ডাজিম|কপার|সালফার|নিম(?![\\p{L}\\p{M}])(?!\\s*গাছ)|নিমের|নিমতেল|বোর্দো|spray|mancozeb|carbendazim|copper|sul(?:f|ph)ur|neem|bordeaux|(?:pest|insect|fung|herb|weed)icide'),
   fertilise: words(
-    'সার(?![\\p{L}\\p{M}])|সারের|সারও|জিংক|দস্তা|বোরন|চুন(?![\\p{L}\\p{M}])|ইউরিয়া|ডিএপি|টিএসপি|এমওপি|পটাশ|জিপসাম|fertili[sz]er|urea|zinc|boron|top[- ]?dress|gypsum|potash|(?:dap|tsp|mop|npk)(?![a-z]|\\s+up)'
+    'সার(?![\\p{L}\\p{M}])|সারের|সারও|জিংক(?!\\s*(?:সমৃদ্ধ\\s*)?(?:ধান|চাল)(?![\\p{L}\\p{M}])(?!\\s*(?:গাছ|ক্ষেত|খেত|জমি)))|দস্তা|বোরন|চুন(?![\\p{L}\\p{M}])|ইউরিয়া|ডিএপি|টিএসপি|এমওপি|পটাশ|জিপসাম|fertili[sz]er|urea|zinc(?!\\s*(?:rice|paddy))|boron|top[- ]?dress|gypsum|potash|(?:dap|tsp|mop|npk)(?![a-z]|\\s+up)'
   ),
   irrigate: words('সেচ|irrigat'),
 };
