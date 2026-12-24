@@ -100,7 +100,7 @@ export default defineConfig(({mode}) => {
               options: {
                 cacheName: 'agri-app-shell',
                 // One page answers every address, with or without a query.
-                matchOptions: { ignoreSearch: true },
+                matchOptions: { ignoreSearch: true, ignoreVary: true },
                 networkTimeoutSeconds: 10,
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -121,8 +121,11 @@ export default defineConfig(({mode}) => {
               handler: 'CacheFirst',
               options: {
                 cacheName: 'agri-build-assets',
+                // The name holds a hash of the content, so any stored copy is right,
+                // whatever request headers the server says its answer depends on.
+                matchOptions: { ignoreVary: true },
                 expiration: {
-                  maxEntries: 60,
+                  maxEntries: 160, // all of one release's files, and some of the one before
                   maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
                 },
                 cacheableResponse: {
