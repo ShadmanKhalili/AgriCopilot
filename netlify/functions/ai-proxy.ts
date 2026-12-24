@@ -4,15 +4,13 @@ import { verifyAppCheck } from "./_shared/app-check.ts";
 import { aiCallsPerIpPerMinute, checkIpRateLimit, extractClientIp } from "./_shared/ip-limit.ts";
 import {
   DAILY_CAPACITY_ERROR,
-  chargeGlobalAiCall,
   countAiUsageToday,
   dailyAiLimit,
   dailyLimitMessage,
   getUserPlan,
-  recordAiUsage,
   utcDayNumber,
 } from "./_shared/usage-quota.ts";
-import { countGuestAddress } from "./_shared/shared-limit.ts";
+import { chargeAiCall } from "./_shared/charge-call.ts";
 import { saveDiagnosisReceipts } from "./_shared/diagnosis-receipt.ts";
 import { adminFetch, serviceAccountConfigured } from "./_shared/service-account.ts";
 import { recordModerationEvent } from "./_shared/moderation-events.ts";
@@ -682,18 +680,6 @@ export default async (request: Request, _context: any): Promise<Response> => {
     });
   }
 
-  // The same wall for guest accounts, counted across every server instance.
-  const guestAddress = await countGuestAddress(user.isGuest, extractClientIp(request));
-  if (guestAddress === "limited") {
-    return jsonResponse(429, {
-      error: "Too many guest AI requests from this connection. Please sign in, or try again in an hour.",
-      code: "ip_limit",
-    });
-  }
-  if (guestAddress === "unavailable") {
-    return jsonResponse(503, { error: "The AI service is busy. Please try again in a moment." });
-  }
-
   // ── 3. Enforce the daily allowance ──────────────────────────────────────
   const dayNumber = utcDayNumber();
   const plan = await getUserPlan(user.uid, idToken, user.isGuest);
@@ -797,25 +783,29 @@ export default async (request: Request, _context: any): Promise<Response> => {
   // example with a token about to expire, and let parallel requests all pass the
   // check above before any of them was counted. Now no write means no call, and
   // counting again after the write catches a burst. A call that fails upstream
-  // stays counted, because the ledger can't be edited.
-  //
-  // The app-wide daily cap (AI_GLOBAL_DAILY_CALL_CAP, or the live site's default) is charged
-  // first, so a call refused because the whole app is out of budget does not
-  // also eat the caller's own allowance.
-  const globalCharge = await chargeGlobalAiCall(isAudio ? "audio" : "text", 1, undefined, user.isGuest);
-  if (!globalCharge.ok) {
-    return jsonResponse(503, { error: DAILY_CAPACITY_ERROR });
-  }
-  const reserved = await recordAiUsage(user.uid, idToken, dayNumber, isAudio ? "audio" : "text");
-  if (!reserved) {
+  // stays counted, because the ledger can't be edited. See charge-call.ts for
+  // the order: own allowance, then the guest's address, then the app's budget.
+  const charge = await chargeAiCall({
+    uid: user.uid,
+    isGuest: user.isGuest,
+    idToken,
+    dayNumber,
+    kind: isAudio ? "audio" : "text",
+    limit,
+    ip: extractClientIp(request),
+  });
+  if (charge.ok === false) {
+    if (charge.why === "limit") {
+      return jsonResponse(429, { error: dailyLimitMessage(plan), limit, used: charge.used });
+    }
+    if (charge.why === "address") {
+      return jsonResponse(429, {
+        error: "Too many guest AI requests from this connection. Please sign in, or try again in an hour.",
+        code: "ip_limit",
+      });
+    }
+    if (charge.why === "capacity") return jsonResponse(503, { error: DAILY_CAPACITY_ERROR });
     return jsonResponse(503, { error: "The AI service is busy. Please try again in a moment." });
-  }
-  const usedNow = await countAiUsageToday(user.uid, idToken, dayNumber);
-  if (usedNow === null) {
-    return jsonResponse(503, { error: "The AI service is busy. Please try again in a moment." });
-  }
-  if (usedNow > limit) {
-    return jsonResponse(429, { error: dailyLimitMessage(plan), limit, used: usedNow });
   }
 
   if (isAudio) {

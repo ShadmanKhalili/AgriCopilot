@@ -124,27 +124,15 @@ export const handler: Handler = async (event) => {
       });
     }
 
-    // Guest sessions from one address, counted across every server instance.
-    const guestAddress = await countGuestAddress(
-      user.isGuest,
-      extractClientIpFromHeaders(event.headers as Record<string, string | undefined> | undefined)
-    );
-    if (guestAddress === 'limited') {
-      return json(429, {
-        code: 'LIVE_RATE_LIMITED',
-        error:
-          lang === 'bn'
-            ? 'এই সংযোগ থেকে অতিথি হিসেবে অনেক অনুরোধ এসেছে। অ্যাকাউন্টে ঢুকুন, অথবা এক ঘণ্টা পরে আবার চেষ্টা করুন।'
-            : 'Too many guest AI requests from this connection. Please sign in, or try again in an hour.',
-      });
-    }
-    if (guestAddress === 'unavailable') {
-      return json(503, { code: 'LIVE_FAILED', error: liveTokenMessage('LIVE_FAILED', lang) });
-    }
-
     const result = await issueLiveToken(client, user.uid, token, requestBody, user.isGuest, {
       loadFarmContext: (farmLang, maxChars) => serverFarmContext(user.uid, farmLang, { adminFetch, maxChars }),
       reserveRetry: () => reserveLiveRetry(user.uid, { adminFetch }),
+      // Guest sessions from one address, counted across every server instance.
+      countAddress: () =>
+        countGuestAddress(
+          user.isGuest,
+          extractClientIpFromHeaders(event.headers as Record<string, string | undefined> | undefined)
+        ),
       // The app-wide daily AI cap (AI_GLOBAL_DAILY_CALL_CAP, or the live site's default).
       chargeApp: async () => (await chargeGlobalAiCall('live', 1, undefined, user.isGuest)).ok,
     });

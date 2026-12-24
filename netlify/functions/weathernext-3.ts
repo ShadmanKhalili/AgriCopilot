@@ -4,6 +4,7 @@ import { checkIpRateLimit, extractClientIpFromHeaders, weatherCallsPerIpPerMinut
 import { farmActionsFromFeed } from './_shared/farm-actions.ts';
 import { isSafeSprayWindowHour } from './_shared/spray-window.ts';
 import { normalizeWeatherQuery, serverWeatherKey } from './_shared/weather-request.ts';
+import { mayPayForWeather } from './_shared/weather-budget.ts';
 import { OPEN_METEO_DAILY_PARAM, dateKeyInZone, mergeDailyForecast } from './_shared/daily-merge.ts';
 
 /**
@@ -146,7 +147,7 @@ export const handler: Handler = async (event) => {
     // =========================================================================
     // PATHWAY 1: Live Google Maps Platform Weather API (Google Weather API)
     // =========================================================================
-    if (googleKey) {
+    if (googleKey && (await mayPayForWeather(lat, lon))) {
       try {
         console.log(`[AgroCast AI][netlify] Initiating live Google Maps Weather API request for (${lat.toFixed(4)}, ${lon.toFixed(4)})`);
 

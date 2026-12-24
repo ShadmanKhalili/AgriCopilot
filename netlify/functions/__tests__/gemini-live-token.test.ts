@@ -162,6 +162,22 @@ describe('gemini-live-token handler', () => {
     expect(quota.chargeGlobalAiCall).toHaveBeenCalledTimes(1);
   });
 
+  it('mints at most the daily allowance when many requests arrive at the same moment', async () => {
+    const quota = await import('../_shared/usage-quota.ts');
+    (quota.chargeGlobalAiCall as any).mockClear();
+    create.mockResolvedValue({ name: 'auth_tokens/t1' });
+    let recorded = 0;
+    (quota.dailyLiveSessionLimit as any).mockReturnValue(1);
+    (quota.recordAiUsage as any).mockImplementation(async () => { recorded += 1; return true; });
+    (quota.countAiUsageToday as any).mockImplementation(async () => { const now = recorded; await Promise.resolve(); return now; });
+    const answers = await Promise.all(Array.from({ length: 10 }, () => call({ kind: 'video' })));
+    expect(answers.filter((r: any) => r.statusCode === 200).length).toBeLessThanOrEqual(1);
+    expect((quota.chargeGlobalAiCall as any).mock.calls.length).toBeLessThanOrEqual(1);
+    (quota.dailyLiveSessionLimit as any).mockReturnValue(10);
+    (quota.recordAiUsage as any).mockImplementation(async () => true);
+    (quota.countAiUsageToday as any).mockImplementation(async () => 0);
+  });
+
   it('answers 503 without minting a token when the app-wide daily cap is used up', async () => {
     const quota = await import('../_shared/usage-quota.ts');
     (quota.chargeGlobalAiCall as any).mockResolvedValueOnce({ ok: false, reason: 'daily_capacity', count: 10, cap: 10 });

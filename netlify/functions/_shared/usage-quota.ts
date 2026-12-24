@@ -278,6 +278,13 @@ let guestsExhaustedDay: string | null = null;
  */
 export const GUEST_SHARE_OF_CAP = 0.8;
 
+/** True when this instance already saw today's app-wide budget (or the guests' part of it) used up. */
+export const globalCapKnownReached = (isGuest = false, when: Date = new Date()): boolean => {
+  if (globalDailyCallCap() === null) return false;
+  const day = dhakaDayKey(when);
+  return exhaustedDay === day || (isGuest && guestsExhaustedDay === day);
+};
+
 /** Test hook: forget the "cap reached" memory. */
 export const __resetGlobalCapMemoryForTests = (): void => {
   exhaustedDay = null;

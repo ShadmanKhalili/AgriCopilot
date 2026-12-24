@@ -23,6 +23,7 @@ vi.mock('../_shared/usage-quota.ts', () => ({
   dailyAiLimit: vi.fn(() => 10),
   dailyLimitMessage: vi.fn(() => 'daily limit'),
   getUserPlan: vi.fn(async () => 'free'),
+  globalCapKnownReached: vi.fn(() => false),
   recordAiUsage: vi.fn(),
   utcDayNumber: vi.fn(() => 20000),
 }));
@@ -138,8 +139,15 @@ describe('POST /api/live-summary', () => {
     const r = await call(goodBody);
     expect(r.status).toBe(503);
     expect(await r.json()).toMatchObject({ error: 'daily_capacity', code: 'daily_capacity' });
-    expect(quota.recordAiUsage).not.toHaveBeenCalled();
     expect(generateContent).not.toHaveBeenCalled();
+  });
+
+  it('takes none of the farmer\'s own calls when the app is already known to be out of budget', async () => {
+    vi.mocked(quota.globalCapKnownReached).mockReturnValueOnce(true);
+    const r = await call(goodBody);
+    expect(r.status).toBe(503);
+    expect(await r.json()).toMatchObject({ code: 'daily_capacity' });
+    expect(quota.recordAiUsage).not.toHaveBeenCalled();
   });
 
   it('answers 429 with the limit when the recount shows the limit passed', async () => {
@@ -147,6 +155,7 @@ describe('POST /api/live-summary', () => {
     const r = await call(goodBody);
     expect(r.status).toBe(429);
     expect(await r.json()).toMatchObject({ limit: 10, used: 11 });
+    expect(quota.chargeGlobalAiCall).not.toHaveBeenCalled();
     expect(generateContent).not.toHaveBeenCalled();
   });
 

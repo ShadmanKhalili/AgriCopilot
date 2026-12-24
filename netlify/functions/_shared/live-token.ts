@@ -41,6 +41,7 @@
 import { buildLiveSystemInstruction, type LiveKind, type LiveMode } from './live-instructions.ts';
 import { liveContextWindowCompression } from './live-session-config.ts';
 import { liveToolsConfig } from './live-tools.ts';
+import type { GuestAddressResult } from './shared-limit.ts';
 import { formatFarmerContext, loadFarmerFacts, type FarmerContextDeps, type FarmerFacts } from './farmer-context.ts';
 import {
   countAiUsageToday,
@@ -125,6 +126,10 @@ export type LiveTokenResult =
   | { ok: false; status: number; error: string; code: string };
 
 const MESSAGES: Record<string, { en: string; bn: string }> = {
+  LIVE_RATE_LIMITED: {
+    en: 'Too many guest AI requests from this connection. Please sign in, or try again in an hour.',
+    bn: 'এই সংযোগ থেকে অতিথি হিসেবে অনেক অনুরোধ এসেছে। অ্যাকাউন্টে ঢুকুন, অথবা এক ঘণ্টা পরে আবার চেষ্টা করুন।',
+  },
   LIVE_BAD_REQUEST: {
     en: 'The live session request was not valid. Please reload the app and try again.',
     bn: 'লাইভ সেশনের অনুরোধটি সঠিক ছিল না। অ্যাপটি রিলোড করে আবার চেষ্টা করুন।',
@@ -342,10 +347,12 @@ export interface IssueLiveTokenOptions {
   reserveRetry?: () => Promise<boolean>;
   /**
    * Charge this session to the app-wide daily cap; false when the cap is used up.
-   * Called only after the request and the caller's own allowance were accepted,
+   * Called last, after the caller's own allowance was recorded and counted again,
    * so refused requests can never use up the whole app's budget.
    */
   chargeApp?: () => Promise<boolean>;
+  /** Count a guest's session against its address (`countGuestAddress`), just before the app-wide cap. */
+  countAddress?: () => Promise<GuestAddressResult>;
 }
 
 /** Uncharged tools-off retry tokens per account per UTC day. */
@@ -588,10 +595,6 @@ export const issueLiveToken = async (
       return { ok: false, status: 429, code: 'LIVE_SESSIONS_LIMIT', error: liveTokenMessage('LIVE_SESSIONS_LIMIT', lang) };
     }
 
-    if (options.chargeApp && !(await options.chargeApp())) {
-      return { ok: false, status: 503, code: 'daily_capacity', error: liveTokenMessage('daily_capacity', lang) };
-    }
-
     // The session is counted before the token exists, so a token is never
     // handed out without a record of it. Until the Firestore rules that accept
     // `live` events are deployed, that write is refused; it is then recorded as
@@ -600,6 +603,30 @@ export const issueLiveToken = async (
       (await recordAiUsage(uid, idToken, dayNumber, 'live')) ||
       (await recordAiUsage(uid, idToken, dayNumber, 'audio'));
     if (!recorded) return busy();
+
+    // Counted again after the write: requests sent at the same moment all pass
+    // the check above, before any of them was recorded.
+    const [usedNow, liveNow] = await Promise.all([
+      countAiUsageToday(uid, idToken, dayNumber),
+      countAiUsageToday(uid, idToken, dayNumber, 'live'),
+    ]);
+    if (usedNow === null || liveNow === null) return busy();
+    if (usedNow > dailyAiLimit(plan)) {
+      return { ok: false, status: 429, code: 'LIVE_DAILY_LIMIT', error: dailyLimitMessage(plan) };
+    }
+    if (liveNow > dailyLiveSessionLimit(plan)) {
+      return { ok: false, status: 429, code: 'LIVE_SESSIONS_LIMIT', error: liveTokenMessage('LIVE_SESSIONS_LIMIT', lang) };
+    }
+  }
+
+  const address = options.countAddress ? await options.countAddress() : 'ok';
+  if (address === 'limited') {
+    return { ok: false, status: 429, code: 'LIVE_RATE_LIMITED', error: liveTokenMessage('LIVE_RATE_LIMITED', lang) };
+  }
+  if (address === 'unavailable') return busy();
+  // An uncharged retry is free for the farmer, but it is still a paid session for the app.
+  if (options.chargeApp && !(await options.chargeApp())) {
+    return { ok: false, status: 503, code: 'daily_capacity', error: liveTokenMessage('daily_capacity', lang) };
   }
 
   const request: LiveTokenRequest = { ...parsedRequest, farmContext: mergeFarmContext(await farmContextPromise, parsedRequest.farmContext) };
