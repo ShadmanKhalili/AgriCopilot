@@ -180,6 +180,12 @@ export interface MergeOptions {
   serverWins?: boolean;
   /** Keep the device language. When false, the server language is used. Default true. */
   deviceLangChosen?: boolean;
+  /**
+   * What the account held the last time this phone read or wrote it. With it, a
+   * value this phone did not change since then gives way to a newer one from
+   * the farmer's other phone. Null: not known, so the device wins as before.
+   */
+  base?: FarmProfileDoc | null;
 }
 
 /**
@@ -194,21 +200,23 @@ export function mergeFarmProfile(
   options: MergeOptions = {}
 ): FarmProfileDoc {
   if (!server) return device;
-  const { serverWins = false, deviceLangChosen = true } = options;
-  const pick = <T>(d: T | null, s: T | null): T | null => (serverWins ? s ?? d : d ?? s);
+  const { serverWins = false, deviceLangChosen = true, base = null } = options;
+  type Field = 'mainCrop' | 'place' | 'location' | 'cropPlan' | 'landDecimals' | 'landTenure';
+  const pick = <K extends Field>(key: K): NonNullable<FarmProfileDoc[K]> | null => {
+    const d = (device[key] ?? null) as NonNullable<FarmProfileDoc[K]> | null;
+    const s = (server[key] ?? null) as NonNullable<FarmProfileDoc[K]> | null;
+    const unchangedHere = !!base && JSON.stringify(d) === JSON.stringify(base[key] ?? null);
+    return serverWins || unchangedHere ? s ?? d : d ?? s;
+  };
   const merged: FarmProfileDoc = {
     schemaVersion: FARM_PROFILE_SCHEMA_VERSION,
     lang: deviceLangChosen ? device.lang : server.lang,
-    mainCrop: pick(device.mainCrop, server.mainCrop),
-    place: pick(device.place, server.place),
-    location: pick(device.location, server.location),
-    cropPlan: pick(device.cropPlan, server.cropPlan),
+    mainCrop: pick('mainCrop'),
+    place: pick('place'),
+    location: pick('location'),
+    cropPlan: pick('cropPlan'),
   };
-  return withLand(
-    merged,
-    pick(device.landDecimals ?? null, server.landDecimals ?? null),
-    pick(device.landTenure ?? null, server.landTenure ?? null)
-  );
+  return withLand(merged, pick('landDecimals'), pick('landTenure'));
 }
 
 /**
@@ -233,6 +241,26 @@ export function readSyncedUid(): string | null {
 export function writeSyncedUid(uid: string): void {
   try {
     localStorage.setItem(SYNCED_UID_KEY, uid);
+  } catch {
+    // storage unavailable: the device simply wins next time
+  }
+}
+
+const SYNCED_DOC_KEY = 'agricopilot.farmProfile.synced.v1';
+
+/** What the account held when this phone last read or wrote it, or null. Never throws. */
+export function readSyncedDoc(uid: string): FarmProfileDoc | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SYNCED_DOC_KEY) || 'null');
+    return saved?.uid === uid ? fromFarmProfileDoc(saved.doc) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSyncedDoc(uid: string, doc: FarmProfileDoc): void {
+  try {
+    localStorage.setItem(SYNCED_DOC_KEY, JSON.stringify({ uid, doc }));
   } catch {
     // storage unavailable: the device simply wins next time
   }

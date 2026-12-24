@@ -9,10 +9,12 @@ import {
   hasOnboardingAnswers,
   mergeFarmProfile,
   readFarmProfile,
+  readSyncedDoc,
   readSyncedUid,
   shouldServerWin,
   toFarmProfileDoc,
   writeFarmProfile,
+  writeSyncedDoc,
   writeSyncedUid,
   type FarmProfileDoc,
 } from '../services/farmProfile';
@@ -87,6 +89,7 @@ export function useFarmProfileSync(): void {
     writeFarmProfile(job.uid, job.doc)
       .then(() => {
         if (serverKey.current?.uid === job.uid) serverKey.current = { uid: job.uid, key: job.key };
+        writeSyncedDoc(job.uid, job.doc);
       })
       .catch((error) => {
         // Left unmarked, so the next change or reconnect tries again.
@@ -118,8 +121,10 @@ export function useFarmProfileSync(): void {
           const serverWins = shouldServerWin(readSyncedUid(), uid, true);
           // Keep a language the farmer picked since the page opened, or a ?lang= link.
           const picked = now.lang !== firstLang.current || urlHasLang();
-          const deviceLangChosen = picked || (hasOnboardingAnswers(now.doc) && !serverWins);
-          const merged = mergeFarmProfile(now.doc, server, { serverWins, deviceLangChosen });
+          const base = readSyncedDoc(uid);
+          const deviceLangChosen =
+            picked || (hasOnboardingAnswers(now.doc) && !serverWins && !(base && base.lang === now.lang));
+          const merged = mergeFarmProfile(now.doc, server, { serverWins, deviceLangChosen, base });
 
           // The location goes first because setLocation clears the place.
           const locationChanged = !!merged.location && JSON.stringify(merged.location) !== JSON.stringify(now.doc.location);
@@ -140,6 +145,7 @@ export function useFarmProfileSync(): void {
           }
         }
         writeSyncedUid(uid);
+        if (server) writeSyncedDoc(uid, server);
 
         // What the server holds, so a restore (or an unchanged device) triggers no write.
         serverKey.current = { uid, key: server ? farmProfileKey(server) : null };

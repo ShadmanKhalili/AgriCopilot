@@ -167,6 +167,16 @@ describe('mergeFarmProfile', () => {
     expect(mergeFarmProfile(device, server).place).toEqual(dhaka);
   });
 
+  it('takes a newer value from the other phone when this phone did not change it', () => {
+    const base = toFarmProfileDoc({ mainCrop: 'Rice', place: dhaka });
+    const other = toFarmProfileDoc({ mainCrop: 'Jute', place: bogura });
+    // Untouched here since the last sync: the other phone's change wins.
+    expect(mergeFarmProfile(base, other, { base })).toMatchObject({ mainCrop: 'Jute', place: bogura });
+    // Changed here (offline) since the last sync: this phone's change is kept.
+    const changedHere = toFarmProfileDoc({ mainCrop: 'Potato', place: dhaka });
+    expect(mergeFarmProfile(changedHere, other, { base })).toMatchObject({ mainCrop: 'Potato', place: bogura });
+  });
+
   it('handles a crop plan without a main crop on either side', () => {
     const planOnly = toFarmProfileDoc({ cropPlan: plan });
     const cropOnly = toFarmProfileDoc({ mainCrop: 'Jute' });
