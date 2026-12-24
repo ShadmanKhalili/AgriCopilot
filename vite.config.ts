@@ -99,6 +99,8 @@ export default defineConfig(({mode}) => {
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'agri-app-shell',
+                // One page answers every address, with or without a query.
+                matchOptions: { ignoreSearch: true },
                 networkTimeoutSeconds: 10,
                 cacheableResponse: {
                   statuses: [0, 200],

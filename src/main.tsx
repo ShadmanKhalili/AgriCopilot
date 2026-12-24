@@ -9,6 +9,7 @@ import { AppSettingsProvider } from './context/AppSettingsContext';
 import { MotionConfig } from 'motion/react';
 import UpdatePrompt from './components/UpdatePrompt';
 import { loadAdsWhenIdle } from './utils/ads';
+import { prepareOfflineStart } from './utils/offlineStart';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -28,3 +29,8 @@ createRoot(document.getElementById('root')!).render(
 );
 
 loadAdsWhenIdle();
+
+// After the first screen has settled; see offlineStart.ts.
+if (import.meta.env.PROD) {
+  window.addEventListener('load', () => setTimeout(() => void prepareOfflineStart(), 4000), { once: true });
+}
