@@ -198,7 +198,7 @@ export const errorView = (kind: AssistantErrorKind, lang: ViewLang): ErrorView =
     case 'auth':
       return {
         text: bn
-          ? 'আপনার পরিচয় যাচাই করা যায়নি। অ্যাপ বন্ধ করে আবার খুলুন, অথবা আবার সাইন ইন করুন।'
+          ? 'আপনার পরিচয় যাচাই করা যায়নি। অ্যাপ বন্ধ করে আবার খুলুন, অথবা আবার ঢুকুন।'
           : 'We could not confirm who you are. Please reopen the app or sign in again.',
         canRetry: true,
         showHelpline: false,
@@ -221,12 +221,12 @@ export const guestStartErrorText = (error: unknown, lang: ViewLang): string => {
   const bn = lang === 'bn';
   const code = String((error as { code?: unknown } | null)?.code ?? '');
   if (code.includes('operation-not-allowed') || code.includes('admin-restricted-operation')) {
-    return bn ? 'গেস্ট মোড এখন পাওয়া যাচ্ছে না। Google দিয়ে সাইন ইন করুন।' : 'Guest mode is unavailable right now. Please sign in with Google.';
+    return bn ? 'অতিথি হিসেবে এখন ঢোকা যাচ্ছে না। Google দিয়ে ঢুকুন।' : 'Guest mode is unavailable right now. Please sign in with Google.';
   }
   if (code.includes('network-request-failed')) {
     return bn ? 'ইন্টারনেট সংযোগ নেই। আবার চেষ্টা করুন।' : 'No internet connection. Please retry.';
   }
-  return bn ? 'গেস্ট হিসেবে শুরু করা যায়নি। আবার চেষ্টা করুন।' : 'Could not start as a guest. Please try again.';
+  return bn ? 'অতিথি হিসেবে শুরু করা যায়নি। আবার চেষ্টা করুন।' : 'Could not start as a guest. Please try again.';
 };
 
 // ---------------------------------------------------------------------------
@@ -421,7 +421,7 @@ export const proposalFailureText = (reason: ProposalFailReason, lang: ViewLang):
       return bn ? 'ইন্টারনেট নেই, তাই সেভ হয়নি। সংযোগ এলে আবার চেষ্টা করুন।' : 'No internet, so nothing was saved. Try again when you are back online.';
     case 'denied':
       return bn
-        ? 'সেভ করার অনুমতি পাওয়া যায়নি। অ্যাপ বন্ধ করে আবার খুলুন, অথবা আবার সাইন ইন করুন।'
+        ? 'সেভ করার অনুমতি পাওয়া যায়নি। অ্যাপ বন্ধ করে আবার খুলুন, অথবা আবার ঢুকুন।'
         : 'Permission to save was refused. Please reopen the app or sign in again.';
     default:
       return bn ? 'সেভ করা যায়নি। আবার চেষ্টা করুন।' : 'Could not save. Please try again.';

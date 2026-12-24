@@ -195,12 +195,12 @@ export const CURRENT_PDF_SCHEMES = [
     provider: "Ministry of Agriculture / BADC",
     status: "Live",
     benefits: {
-      en: "Pay only 25-40% of the international market price for essential fertilizers.",
-      bn: "অপরিহার্য সারের জন্য আন্তর্জাতিক বাজার মূল্যের মাত্র ২৫-৪০% পরিশোধ করুন।"
+      en: "Fertiliser at the price set by the government.",
+      bn: "সরকার ঠিক করা দামে সার।"
     },
     tags: ["Inputs", "Finance", "Resources"],
-    eligibility: { en: "All farmers with a valid Farmer Card.", bn: "বৈধ কৃষক কার্ডধারী সকল কৃষক।" },
-    howToApply: { en: "Contact your local authorized fertilizer dealer with your Farmer Card.", bn: "আপনার কৃষক কার্ড নিয়ে স্থানীয় অনুমোদিত সার ডিলারের সাথে যোগাযোগ করুন।" },
+    eligibility: { en: "Farmers buying from a licensed dealer. Ask the dealer or upazila agriculture office whether a card is needed.", bn: "লাইসেন্স করা ডিলারের কাছ থেকে যে কৃষক সার কেনেন। কার্ড লাগবে কি না, ডিলার বা উপজেলা কৃষি অফিসে জেনে নিন।" },
+    howToApply: { en: "Buy from your local licensed fertiliser dealer and ask for a receipt.", bn: "এলাকার লাইসেন্স করা সার ডিলারের কাছ থেকে কিনুন ও রসিদ নিন।" },
     crops: ["all"],
     districts: ["all"],
     sourceLinks: ["https://badc.gov.bd/"]

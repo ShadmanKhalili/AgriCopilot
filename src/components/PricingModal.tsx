@@ -1,10 +1,9 @@
-import React from 'react';
-import { X, Check, Zap, Shield, Crown, Sparkles, PhoneCall } from 'lucide-react';
-import { translations, Language } from '../utils/translations';
+import React, { useEffect } from 'react';
+import { PhoneCall, X } from 'lucide-react';
+import type { Language } from '../utils/translations';
+import { toBn } from '../utils/banglaNum';
+import { hasGuestAllowance } from '../firebase';
 import { useAuth } from './AuthProvider';
-import { motion, AnimatePresence } from 'motion/react';
-
-import toast from 'react-hot-toast';
 
 interface Props {
   isOpen: boolean;
@@ -13,204 +12,90 @@ interface Props {
   onOpenAuth?: () => void;
 }
 
+/**
+ * How much AI each kind of account may use in a day. Only what the server really
+ * does (netlify/functions/_shared/usage-quota.ts): nothing here is for sale, and
+ * nothing that is not built is promised.
+ */
 export default function PricingModal({ isOpen, onClose, lang, onOpenAuth }: Props) {
   const { user, userProfile } = useAuth();
-  const t = translations[lang];
+  const bn = lang === 'bn';
 
-  const handleContactSales = () => {
-    window.location.href = "tel:01410456453";
-  };
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
-  const handleCreateAccount = () => {
-    onClose();
-    if (onOpenAuth) {
-      onOpenAuth();
-    } else {
-      toast(lang === 'bn' ? 'লগইন বা রেজিস্ট্রেশন উইন্ডো খোলা হচ্ছে...' : 'Opening sign-in window...', { icon: '🔐' });
-    }
-  };
+  if (!isOpen) return null;
 
-  const handleDowngrade = () => {
-    toast.success(lang === 'bn' ? 'আপনি বর্তমানে স্ট্যান্ডার্ড ফ্রি একাউন্ট ব্যবহার করছেন।' : 'You are currently on the Standard Free tier.');
-  };
-
-  const isFree = user && userProfile?.tier !== 'premium';
+  const n = (value: number) => (bn ? toBn(value) : String(value));
+  const mine = userProfile?.tier === 'premium' ? 'large' : hasGuestAllowance(user) ? 'guest' : 'own';
+  const plans = [
+    {
+      id: 'guest',
+      name: bn ? 'অতিথি' : 'Guest',
+      lines: bn ? [`দিনে ${n(10)} বার এআই`, `দিনে ${n(1)} বার লাইভ কথা বা ভিডিও`] : ['AI 10 times a day', '1 live voice or video session a day'],
+    },
+    {
+      id: 'own',
+      name: bn ? 'নিজের অ্যাকাউন্ট' : 'Your own account',
+      lines: bn
+        ? [`দিনে ${n(100)} বার এআই`, `দিনে ${n(20)} বার লাইভ কথা বা ভিডিও`, 'ফোন বদলালেও খাতা থাকে']
+        : ['AI 100 times a day', '20 live voice or video sessions a day', 'Your record stays when you change phones'],
+    },
+  ];
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 xl:p-6 overflow-y-auto">
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-black/60 backdrop-blur-md"
-          />
-          
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.9, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            className="bg-white/95 backdrop-blur-2xl rounded-[40px] shadow-2xl w-full max-w-6xl my-auto overflow-hidden flex flex-col relative z-10 border border-white/20"
-          >
-            <div className="absolute top-0 right-0 w-64 h-64 bg-green-100 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3 opacity-30 pointer-events-none"></div>
-            <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-100 rounded-full blur-3xl translate-y-1/2 -translate-x-1/3 opacity-30 pointer-events-none"></div>
-
-            <div className="px-8 py-6 flex items-center justify-between border-b border-gray-100 relative z-10 bg-white/50 backdrop-blur-sm sticky top-0">
-              <div className="flex items-center space-x-3">
-                <div className="bg-gradient-to-br from-green-500 to-emerald-600 p-2 rounded-xl shadow-lg shadow-green-100">
-                  <Crown className="w-6 h-6 text-white" />
-                </div>
-                <h2 className="text-2xl font-black text-gray-900 tracking-tight uppercase">Account Plans</h2>
-              </div>
-              <button 
-                onClick={onClose}
-                className="p-2.5 hover:bg-gray-100 rounded-2xl transition-all hover:rotate-90"
-              >
-                <X className="w-6 h-6 text-gray-400" />
-              </button>
-            </div>
-
-            <div className="p-6 md:p-10 relative z-10">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                
-                {/* Guest Tier */}
-                <motion.div 
-                  whileHover={{ y: -5 }}
-                  className="bg-white rounded-[32px] p-8 border border-gray-100 shadow-sm flex flex-col relative overflow-hidden group"
-                >
-                  <div className="mb-8">
-                    <h3 className="text-xs font-black text-gray-400 uppercase tracking-widest mb-2">Guest Access</h3>
-                    <p className="text-gray-500 text-sm font-medium leading-relaxed">Try Agri-Copilot without an account.</p>
-                  </div>
-                  <div className="mb-8 flex items-baseline">
-                    <span className="text-5xl font-black text-gray-900 tracking-tighter">Free</span>
-                  </div>
-                  <ul className="space-y-4 mb-8 flex-1">
-                    {[
-                      { text: "10 uses per tab / day", icon: Check },
-                      { text: "Standard AI Model", icon: Check },
-                      { text: "Basic Market Insights", icon: Check }
-                    ].map((item, i) => (
-                      <li key={i} className="flex items-start space-x-3">
-                        <div className="bg-gray-50 p-1 rounded-lg mt-0.5">
-                          <item.icon className="w-4 h-4 text-gray-400" />
-                        </div>
-                        <span className="text-sm font-medium text-gray-600">{item.text}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <button 
-                    disabled={!user}
-                    onClick={handleDowngrade}
-                    className={`w-full py-4 px-6 rounded-2xl font-black uppercase tracking-widest text-xs border transition-all ${!user ? 'bg-gray-50 text-gray-400 border-gray-100 cursor-not-allowed' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50 cursor-pointer'}`}
-                  >
-                    {!user ? "Current Plan" : "Active Standard"}
-                  </button>
-                </motion.div>
-
-                {/* Standard Free Tier */}
-                <motion.div 
-                  whileHover={{ y: -10 }}
-                  className="bg-gradient-to-br from-green-500 to-emerald-600 p-1 rounded-[36px] shadow-2xl shadow-green-200 flex flex-col relative transform md:-translate-y-4"
-                >
-                  <div className="bg-white rounded-[34px] p-8 flex flex-col h-full relative overflow-hidden">
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-green-50 rounded-full blur-2xl -translate-y-1/2 translate-x-1/3 opacity-50"></div>
-                    
-                    <div className="absolute top-4 right-4">
-                      <div className="bg-gradient-to-r from-green-500 to-emerald-600 text-white px-4 py-1.5 rounded-full text-[11px] font-black uppercase tracking-widest shadow-lg flex items-center">
-                        <Check className="w-3 h-3 mr-1.5" /> Most Popular
-                      </div>
-                    </div>
-
-                    <div className="mb-8 relative z-10">
-                      <h3 className="text-xs font-black text-green-600 uppercase tracking-widest mb-2">Standard Account</h3>
-                      <p className="text-gray-500 text-sm font-medium leading-relaxed">Unlimited general usage with fair-use daily caps.</p>
-                    </div>
-                    <div className="mb-8 flex items-baseline relative z-10">
-                      <span className="text-5xl font-black text-gray-900 tracking-tighter">৳0</span>
-                      <span className="text-gray-400 font-bold ml-1 uppercase tracking-widest text-[11px]">/mo</span>
-                    </div>
-                    <ul className="space-y-4 mb-8 flex-1 relative z-10">
-                      {[
-                        { text: "Unlimited UI Usage (100 cap/day)", icon: Zap },
-                        { text: "1 Premium Analysis per tab / day", icon: Sparkles, highlight: true },
-                        { text: "Powered by Advanced AI", icon: Check },
-                        { text: "Save Chat History", icon: Check }
-                      ].map((item, i) => (
-                        <li key={i} className="flex items-start space-x-3">
-                          <div className={`p-1 rounded-lg mt-0.5 ${item.highlight ? 'bg-orange-50 text-orange-500' : 'bg-green-50 text-green-500'}`}>
-                            <item.icon className="w-4 h-4" />
-                          </div>
-                          <span className={`text-sm font-bold ${item.highlight ? 'text-gray-900' : 'text-gray-700'}`}>{item.text}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <button 
-                      disabled={isFree}
-                      onClick={handleCreateAccount}
-                      className={`w-full py-5 px-6 rounded-2xl font-black uppercase tracking-widest text-xs transition-all relative z-10 shadow-xl cursor-pointer ${
-                        isFree
-                          ? 'bg-gradient-to-r from-gray-100 to-gray-50 text-gray-400 shadow-none cursor-not-allowed border border-gray-100'
-                          : 'bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-500 hover:to-emerald-500 text-white shadow-green-900/20 active:scale-95'
-                      }`}
-                    >
-                      {isFree ? "Current Plan" : "Create Free Account"}
-                    </button>
-                  </div>
-                </motion.div>
-
-                {/* Enterprise/Paid Tier */}
-                <motion.div 
-                  whileHover={{ y: -5 }}
-                  className="bg-gray-900 rounded-[32px] p-8 border border-gray-800 shadow-xl shadow-black/20 flex flex-col relative overflow-hidden group"
-                >
-                  <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-blue-500/20 to-transparent rounded-full -translate-y-1/2 translate-x-1/3"></div>
-
-                  <div className="mb-8 relative z-10">
-                    <h3 className="text-xs font-black text-blue-400 uppercase tracking-widest mb-2">Pro & Enterprise</h3>
-                    <p className="text-gray-400 text-sm font-medium leading-relaxed">Customize your paid plan limit for large-scale operations.</p>
-                  </div>
-                  <div className="mb-8 flex items-baseline relative z-10">
-                    <span className="text-5xl font-black text-white tracking-tighter">Custom</span>
-                  </div>
-                  <ul className="space-y-4 mb-8 flex-1 relative z-10">
-                    {[
-                      { text: "Unlimited Premium Analysis", icon: Zap },
-                      { text: "Custom API access", icon: Shield },
-                      { text: "Dedicated Hub Manager dashboard", icon: Check },
-                      { text: "Direct 24/7 Support", icon: PhoneCall }
-                    ].map((item, i) => (
-                      <li key={i} className="flex items-start space-x-3">
-                        <div className="bg-gray-800 p-1 rounded-lg mt-0.5">
-                          <item.icon className="w-4 h-4 text-blue-400" />
-                        </div>
-                        <span className="text-sm font-medium text-gray-300">{item.text}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  
-                  <div className="mt-auto relative z-10">
-                    <button 
-                      onClick={handleContactSales}
-                      className="w-full mb-3 py-4 px-6 rounded-2xl font-black uppercase tracking-widest text-xs bg-white hover:bg-gray-50 text-gray-900 transition-colors flex items-center justify-center space-x-2 shadow-lg"
-                    >
-                      <PhoneCall className="w-4 h-4" />
-                      <span>Contact Sales</span>
-                    </button>
-                    <div className="text-center text-xs font-medium text-gray-400 flex flex-col items-center justify-center">
-                      <span>Call Shadman Khalili:</span>
-                      <span className="text-white mt-1">(+880) 141-045-6453</span>
-                    </div>
-                  </div>
-                </motion.div>
-
-              </div>
-            </div>
-          </motion.div>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="limits-title"
+      className="fixed inset-0 z-[100] bg-black/70 flex items-end sm:items-center justify-center sm:p-4"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-stone-900 p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <h2 id="limits-title" className="text-xl font-bold text-stone-900 dark:text-stone-50">
+            {bn ? 'দিনে কতবার ব্যবহার করা যায়' : 'How much you can use each day'}
+          </h2>
+          <button type="button" onClick={onClose} aria-label={bn ? 'বন্ধ করুন' : 'Close'} className="w-12 h-12 shrink-0 flex items-center justify-center rounded-xl text-stone-700 dark:text-stone-200">
+            <X className="w-6 h-6" aria-hidden="true" />
+          </button>
         </div>
-      )}
-    </AnimatePresence>
+
+        {plans.map((plan) => (
+          <section key={plan.id} className={`rounded-2xl border p-4 ${plan.id === mine ? 'border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40' : 'border-stone-300 dark:border-stone-700'}`}>
+            <h3 className="text-lg font-bold text-stone-900 dark:text-stone-50">
+              {plan.name}
+              {plan.id === mine && <span className="ml-2 text-sm font-bold text-emerald-800 dark:text-emerald-300">{bn ? '(এখন আপনার)' : '(yours now)'}</span>}
+            </h3>
+            <ul className="mt-1 list-disc pl-5 text-base text-stone-800 dark:text-stone-200 space-y-1">
+              {plan.lines.map((line) => <li key={line}>{line}</li>)}
+            </ul>
+          </section>
+        ))}
+
+        <p className="text-base text-stone-700 dark:text-stone-300">
+          {bn ? 'দুটিতেই কোনো টাকা লাগে না। আবহাওয়া, বাজার দর ও খাতার কোনো সীমা নেই।' : 'Both are free. Weather, market prices and your record have no limit.'}
+        </p>
+
+        {mine === 'guest' && onOpenAuth && (
+          <button
+            type="button"
+            onClick={() => { onClose(); onOpenAuth(); }}
+            className="w-full min-h-[52px] rounded-2xl bg-emerald-800 text-white text-lg font-bold"
+          >
+            {bn ? 'নিজের অ্যাকাউন্ট করুন' : 'Get your own account'}
+          </button>
+        )}
+
+        <a href="tel:01410456453" className="w-full min-h-[48px] rounded-2xl border border-stone-300 dark:border-stone-700 px-4 flex items-center justify-center gap-2 text-base font-bold text-stone-800 dark:text-stone-100">
+          <PhoneCall className="w-5 h-5 shrink-0" aria-hidden="true" />
+          {bn ? 'সংগঠনের জন্য বেশি লাগলে ফোন করুন' : 'Need more for an organisation? Call us'}
+        </a>
+      </div>
+    </div>
   );
 }

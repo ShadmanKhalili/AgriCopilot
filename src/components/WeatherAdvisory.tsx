@@ -606,7 +606,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
         setLastUpdated(cached.timestamp);
         if (forceFresh) {
           toast(
-            lang === 'bn' ? 'অফলাইন মোড: সংরক্ষিত ক্যাশ ডেটা দেখানো হচ্ছে' : 'Offline mode: displaying saved cache',
+            lang === 'bn' ? 'ইন্টারনেট নেই, আগে আনা তথ্য দেখানো হচ্ছে' : 'Offline mode: displaying saved cache',
             { icon: '💾', id: 'weather-cache-notice' }
           );
         }
@@ -1204,7 +1204,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                     <div className="flex items-center justify-between">
                       <h4 className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 flex items-center gap-1.5">
                         <Zap className="w-3.5 h-3.5 text-amber-500" />
-                        {lang === 'bn' ? 'কৃষি-আবহাওয়া ও মাইক্রোক্লাইমেট' : 'Agro-Microclimate Insights'}
+                        {lang === 'bn' ? 'কৃষি-আবহাওয়া' : 'Agro-Microclimate Insights'}
                       </h4>
                     </div>
 

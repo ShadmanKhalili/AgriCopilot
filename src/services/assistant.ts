@@ -72,7 +72,7 @@ const MESSAGES: Record<Exclude<AssistantErrorKind, 'blocked'>, { bn: string; en:
     en: 'The service is very busy right now. Please try again a little later.',
   },
   auth: {
-    bn: 'আপনার পরিচয় যাচাই করা যায়নি। অ্যাপ বন্ধ করে আবার খুলুন, অথবা আবার লগইন করুন।',
+    bn: 'আপনার পরিচয় যাচাই করা যায়নি। অ্যাপ বন্ধ করে আবার খুলুন, অথবা আবার ঢুকুন।',
     en: 'We could not confirm who you are. Please reopen the app or sign in again.',
   },
   server: {

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Landmark } from 'lucide-react';
 import type { Language } from '../../utils/translations';
 import type { ProviderFilter as Filter } from '../../utils/schemeMatch';
@@ -21,13 +21,25 @@ interface Props {
   topic: string;
   onTopicChange: (next: string) => void;
   onAsk: (scheme: GovScheme) => void;
+  /** Ids shown in "For you" above. */
+  alreadyShown?: ReadonlySet<string>;
 }
+
+const FIRST_SHOWN = 5;
+const NONE: ReadonlySet<string> = new Set();
 
 /** Every scheme, for the simple view, with the filters one tap away. */
 export default function AllSchemesSection({
-  lang, schemes, provider, onProviderChange, providerCounts, topics, topic, onTopicChange, onAsk,
+  lang, schemes, provider, onProviderChange, providerCounts, topics, topic, onTopicChange, onAsk, alreadyShown = NONE,
 }: Props) {
   const bn = lang === 'bn';
+  const [showAll, setShowAll] = useState(false);
+  // "For you" lists its own cards just above; do not show the same ones again
+  // until the farmer picks a filter or asks for everything.
+  const filtered = provider !== 'all' || topic !== 'All';
+  const list = filtered || showAll ? schemes : schemes.filter((s) => !alreadyShown.has(s.id));
+  const shown = showAll ? list : list.slice(0, FIRST_SHOWN);
+  const hidden = schemes.length - shown.length;
 
   return (
     <section aria-labelledby="schemes-all" className="space-y-3">
@@ -68,9 +80,18 @@ export default function AllSchemesSection({
         </p>
       ) : (
         <div className="space-y-3">
-          {schemes.map((scheme) => (
+          {shown.map((scheme) => (
             <SimpleSchemeCard key={scheme.id} scheme={scheme} lang={lang} onAsk={onAsk} />
           ))}
+          {hidden > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAll(true)}
+              className="w-full min-h-[48px] rounded-2xl border border-stone-300 dark:border-emerald-900/60 text-base font-bold text-stone-800 dark:text-stone-100"
+            >
+              {bn ? `আরও ${toBn(hidden)}টি দেখুন` : `Show ${hidden} more`}
+            </button>
+          )}
         </div>
       )}
     </section>

@@ -87,7 +87,7 @@ export default function ExpertOnboarding({ lang, onClose, onSubmitted }: ExpertO
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user?.uid) {
-      toast.error(bn ? 'আগে সাইন ইন করুন।' : 'Please sign in first.');
+      toast.error(bn ? 'আগে ঢুকুন।' : 'Please sign in first.');
       return;
     }
     if (!fullName.trim() || phone.trim().length < 6) {

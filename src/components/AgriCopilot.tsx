@@ -872,7 +872,7 @@ export default function AgriCopilot({
   const handleRemindFollowUp = async () => {
     const uid = (user ?? auth.currentUser)?.uid;
     if (!uid) {
-      toast.error(lang === 'bn' ? 'মনে করিয়ে দিতে আগে সাইন ইন করুন।' : 'Please sign in to set a reminder.');
+      toast.error(lang === 'bn' ? 'মনে করিয়ে দিতে আগে ঢুকুন।' : 'Please sign in to set a reminder.');
       return;
     }
     setReminderState('saving');
@@ -1956,7 +1956,7 @@ export default function AgriCopilot({
                 <div 
                   className="space-y-4 mb-4" 
                   role="region" 
-                  aria-label={lang === 'bn' ? 'আপলোড করা ছবিগুলো' : 'Uploaded photos'}
+                  aria-label={lang === 'bn' ? 'দেওয়া ছবিগুলো' : 'Uploaded photos'}
                 >
                   <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5 sm:gap-3">
                     {images.map((img, idx) => (

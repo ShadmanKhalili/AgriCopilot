@@ -70,7 +70,7 @@ export default function DataStatusBadge({
       case 'cached':
         return {
           labelEn: 'Cached Data',
-          labelBn: 'সংরক্ষিত ক্যাশ',
+          labelBn: 'আগে আনা তথ্য',
           icon: Database,
           bg: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
           themed: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'

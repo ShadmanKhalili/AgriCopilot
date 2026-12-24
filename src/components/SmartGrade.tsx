@@ -461,7 +461,7 @@ Market type (AI suggestion): ${result.bestMarket}
                 </div>
                 <p className="text-xl md:text-2xl font-black text-gray-400 max-w-sm leading-tight relative z-10 tracking-tight">
                   {lang === 'bn'
-                    ? 'ফসলের ব্যাচ ছবি আপলোড করে প্রাক-বাছাই গুণমান মূল্যায়ন দেখতে ক্লিক করুন।'
+                    ? 'ফসলের ছবি দিয়ে প্রাক-বাছাই গুণমান মূল্যায়ন দেখতে ক্লিক করুন।'
                     : 'Upload a batch photo to view an indicative visual pre-grading assessment here.'}
                 </p>
               </motion.div>

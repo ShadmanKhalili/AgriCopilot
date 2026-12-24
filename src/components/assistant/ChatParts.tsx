@@ -179,7 +179,7 @@ export function EmptyState({
         <div className="rounded-2xl border border-stone-200 dark:border-emerald-900/50 bg-white dark:bg-[#0c1c13] p-4 space-y-2">
           <p className="text-base leading-relaxed text-stone-700 dark:text-stone-300">
             {bn
-              ? 'আপনি গেস্ট হিসেবে আছেন। ফোন বদলালে বা সাইন আউট করলে এই কথাগুলো আর পাবেন না। Google যুক্ত করলে সব থেকে যাবে।'
+              ? 'আপনি অতিথি হিসেবে আছেন। ফোন বদলালে বা বের হলে এই কথাগুলো আর পাবেন না। Google যুক্ত করলে সব থেকে যাবে।'
               : 'You are using a guest account. If you change phones or sign out, these conversations are lost. Link Google to keep them.'}
           </p>
           {onOpenProfile && (

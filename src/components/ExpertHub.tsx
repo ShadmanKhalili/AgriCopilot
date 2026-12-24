@@ -373,7 +373,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
           </p>
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400 max-w-md mx-auto">
             {bn
-              ? 'সাইন ইন বা পাসওয়ার্ড লাগবে না। গেস্ট হিসেবে শুরু করুন — পরে Google যুক্ত করলে আপনার অনুরোধ ও চ্যাট একই অ্যাকাউন্টে সংরক্ষিত থাকবে।'
+              ? 'পাসওয়ার্ড লাগবে না। অতিথি হিসেবে শুরু করুন — পরে Google যুক্ত করলে আপনার অনুরোধ ও চ্যাট একই অ্যাকাউন্টে সংরক্ষিত থাকবে।'
               : 'No sign-in or password needed. Start as a guest — link Google later and your requests and chats stay on the same account.'}
           </p>
           {guestError && (
@@ -388,7 +388,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
             className="w-full sm:w-auto sm:min-w-[320px] min-h-[56px] px-6 rounded-2xl bg-gradient-to-r from-emerald-700 to-green-600 hover:from-emerald-800 hover:to-green-700 text-white font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60"
           >
             {guestBusy ? <Loader2 className="w-5 h-5 animate-spin" /> : <HeartHandshake className="w-5 h-5" />}
-            {bn ? 'গেস্ট হিসেবে শুরু করুন' : 'Start as a guest'}
+            {bn ? 'অতিথি হিসেবে শুরু করুন' : 'Start as a guest'}
           </button>
           <div className="flex items-center justify-center gap-3 flex-wrap">
             <button
@@ -396,7 +396,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
               onClick={() => void signIn()}
               className="min-h-[48px] px-5 rounded-2xl bg-white dark:bg-stone-800 border-2 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 font-black text-sm active:scale-95 transition-all"
             >
-              {bn ? 'Google দিয়ে সাইন ইন' : 'Sign in with Google'}
+              {bn ? 'Google দিয়ে ঢুকুন' : 'Sign in with Google'}
             </button>
             <a
               href="tel:16123"
@@ -408,7 +408,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
           </div>
           <p className="text-sm font-medium text-slate-400 dark:text-slate-500 max-w-sm mx-auto">
             {bn
-              ? 'গেস্ট অ্যাকাউন্ট এই ডিভাইসে সংরক্ষিত থাকে। ব্রাউজার ডেটা মুছলে অনুরোধ হারাতে পারে — তাই পরে অ্যাকাউন্ট সংরক্ষণ করুন।'
+              ? 'অতিথি অ্যাকাউন্ট এই ডিভাইসে সংরক্ষিত থাকে। ব্রাউজার ডেটা মুছলে অনুরোধ হারাতে পারে — তাই পরে অ্যাকাউন্ট সংরক্ষণ করুন।'
               : 'A guest account is stored on this device. Clearing browser data can lose requests — save your account later.'}
           </p>
         </div>
@@ -428,7 +428,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
                 <ShieldCheck className="w-5 h-5 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <p className="text-sm font-black text-amber-900 dark:text-amber-200">
-                    {bn ? 'আপনি গেস্ট হিসেবে আছেন' : 'You are using a guest account'}
+                    {bn ? 'আপনি অতিথি হিসেবে আছেন' : 'You are using a guest account'}
                   </p>
                   <p className="text-sm font-medium text-amber-800 dark:text-amber-300 mt-0.5">
                     {bn

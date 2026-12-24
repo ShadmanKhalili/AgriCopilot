@@ -19,7 +19,8 @@ export default function ProviderFilter({ lang, value, onChange, counts }: Props)
   const bn = lang === 'bn';
   return (
     <div role="group" aria-label={bn ? 'কারা দিচ্ছে' : 'Who offers it'} className="flex flex-wrap gap-2">
-      {FILTERS.map((f) => {
+      {/* A choice that would show nothing is left out. */}
+      {FILTERS.filter((f) => f === 'all' || f === value || counts[f] > 0).map((f) => {
         const active = value === f;
         const count = bn ? toBn(counts[f]) : String(counts[f]);
         return (

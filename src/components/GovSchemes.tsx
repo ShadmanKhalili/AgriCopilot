@@ -44,6 +44,9 @@ interface ChatMessage {
   text: string;
 }
 
+/** Cards shown in "For you" before "Show more". */
+const FOR_YOU_SHOWN = 5;
+
 export default function GovSchemes({ lang, globalLocation }: Props) {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncStatus, setSyncStatus] = useState<string>('');
@@ -182,6 +185,8 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
     [deduplicatedSchemes, mainCrop, place?.district, landFacts.landDecimals, landFacts.tenure, tagsOf]
   );
 
+  const forYouIds = React.useMemo(() => new Set(forYou.slice(0, FOR_YOU_SHOWN).map((m) => m.scheme.id)), [forYou]);
+
   // Real-time listener for schemes
   useEffect(() => {
     const q = query(collection(db, 'gov_schemes'), orderBy('lastUpdated', 'desc'));
@@ -195,7 +200,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
       handleFirestoreError(error, OperationType.GET, 'gov_schemes');
     });
 
-    return () => unsubscribe();
+  return () => unsubscribe();
   }, []);
 
   const handleSync = async () => {
@@ -321,7 +326,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
                       <div className="flex items-center gap-3">
                         {isSyncing ? <Loader2 className="w-5 h-5 animate-spin" /> : <RefreshCcw className="w-5 h-5" />}
                         <div className="flex flex-col items-start">
-                          <span>{isSyncing ? (lang === 'bn' ? 'এআই সিঙ্কিং শুরু...' : 'INITIALIZING SYNC...') : (lang === 'bn' ? 'এআই দিয়ে সিঙ্ক করুন' : 'TRIGGER AI SYNC')}</span>
+                          <span>{isSyncing ? (lang === 'bn' ? 'এআই দিয়ে আনা হচ্ছে...' : 'INITIALIZING SYNC...') : (lang === 'bn' ? 'এআই দিয়ে সিঙ্ক করুন' : 'TRIGGER AI SYNC')}</span>
                           {isSyncing && (
                             <motion.span 
                               initial={{ opacity: 0, y: 5 }}
@@ -352,9 +357,6 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 border-t border-white/10 pt-10">
                 {[
                   { label: 'Active Catalogs', value: allSchemes.length, icon: Globe, color: 'text-blue-400' },
-                  { label: 'Search Index', value: 'Google Cloud', icon: Search, color: 'text-emerald-400' },
-                  { label: 'Security Level', value: 'Level 5', icon: ShieldCheck, color: 'text-orange-400' },
-                  { label: 'Last System Sync', value: 'Synced', icon: Clock, color: 'text-purple-400' }
                 ].map((stat, i) => (
                   <motion.div 
                     key={i} 
@@ -384,7 +386,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
             {plotsLoaded && (
               <LandFactsCard lang={lang} facts={landFacts} answers={landAnswers} onSave={setLandAnswers} guest={isGuest || !user} />
             )}
-            <ForYouSection lang={lang} matches={forYou} labels={farmerLabels} onAsk={handleStartChat} />
+            <ForYouSection lang={lang} matches={forYou} labels={farmerLabels} onAsk={handleStartChat} initialCount={FOR_YOU_SHOWN} />
             <AllSchemesSection
               lang={lang}
               schemes={filteredSchemes}
@@ -395,6 +397,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
               topic={selectedTag}
               onTopicChange={setSelectedTag}
               onAsk={handleStartChat}
+              alreadyShown={forYouIds}
             />
           </>
         ) : (

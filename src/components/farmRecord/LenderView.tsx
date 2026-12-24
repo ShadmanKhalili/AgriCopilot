@@ -363,7 +363,7 @@ export default function LenderView({ lang, record, score, farmerName, district, 
           ) : (
             <p className="text-base">
               {t(
-                'রেকর্ড স্কোর নেই। অ্যাকাউন্টে সাইন ইন করে হিসাব রাখলে অ্যাপ স্কোর হিসাব করে দেয়।',
+                'রেকর্ড স্কোর নেই। অ্যাকাউন্টে ঢুকে হিসাব রাখলে অ্যাপ স্কোর হিসাব করে দেয়।',
                 'No record score. The server calculates it for farmers who keep their record in an account.'
               )}
             </p>

@@ -125,7 +125,7 @@ describe('EmptyState', () => {
 
   it('tells a guest that the conversation stays on this account, and links to the profile when it can', () => {
     const withLink = renderToStaticMarkup(<EmptyState lang="bn" onPick={() => {}} isGuest onOpenProfile={() => {}} />);
-    expect(withLink).toContain('গেস্ট');
+    expect(withLink).toContain('অতিথি');
     expect(withLink).toContain('প্রোফাইলে যান');
     const withoutLink = renderToStaticMarkup(<EmptyState lang="bn" onPick={() => {}} isGuest />);
     expect(withoutLink).toContain('গেস্ট');

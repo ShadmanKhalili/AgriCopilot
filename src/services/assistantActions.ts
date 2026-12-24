@@ -349,7 +349,7 @@ const FAILURE_TEXT: Record<ProposalFailure | 'failed', { bn: string; en: string 
     en: 'No internet, so nothing was saved. Please try again when you are back online.',
   },
   denied: {
-    bn: 'অনুমতি নেই, তাই সেভ হয়নি। আবার লগইন করে দেখুন।',
+    bn: 'অনুমতি নেই, তাই সেভ হয়নি। আবার ঢুকে দেখুন।',
     en: 'Not allowed, so nothing was saved. Please sign in again.',
   },
   error: { bn: 'সেভ করা যায়নি। আবার চেষ্টা করুন।', en: 'Could not save. Please try again.' },

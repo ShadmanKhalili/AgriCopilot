@@ -432,7 +432,7 @@ export default function Layout() {
     {
       key: 'weather',
       title: t.pillarWeather,
-      subtitle: lang === 'bn' ? 'মাইক্রোক্লাইমেট রাডার, বপন ক্যালেন্ডার ও সহনশীল জাত' : 'Microclimate radar, planting calendar & resilient seeds',
+      subtitle: lang === 'bn' ? 'আবহাওয়া, চাষের ক্যালেন্ডার ও সহনশীল জাত' : 'Microclimate radar, planting calendar & resilient seeds',
       icon: Cloud,
     },
     {

@@ -131,7 +131,7 @@ export default function NotificationSettings({ lang, district, upazila }: Props)
         className={`${buttonBase} bg-emerald-700 hover:bg-emerald-800 text-white`}
       >
         <Bell className="w-6 h-6" aria-hidden="true" />
-        {bn ? 'চালু করতে সাইন ইন করুন' : 'Sign in to turn on'}
+        {bn ? 'চালু করতে ঢুকুন' : 'Sign in to turn on'}
       </button>
     );
   } else if (blocked) {

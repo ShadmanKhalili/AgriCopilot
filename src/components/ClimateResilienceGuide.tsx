@@ -16,9 +16,9 @@ import ListenButton from './ui/ListenButton';
 /** One card in the guide: a row of the shared variety table, with its stress. */
 export interface StressVariety {
   id: string;
-  name: string;
+  name: { bn: string; en: string };
   breeder: string;
-  seasonLabel: string;
+  seasonLabel: { bn: string; en: string };
   stressType: StressType;
   note: { bn: string; en: string } | null;
 }
@@ -28,9 +28,9 @@ export interface StressVariety {
 export const STRESS_VARIETIES: StressVariety[] = RESILIENT_VARIETIES.flatMap((v) =>
   v.stresses.map((stress) => ({
     id: v.stresses.length > 1 ? `${v.id}:${stress}` : v.id,
-    name: `${v.name.bn} (${v.name.en})`,
+    name: v.name,
     breeder: v.source,
-    seasonLabel: v.season ? `${SEASON_LABELS[v.season].bn} (${SEASON_LABELS[v.season].en})` : 'একাধিক মৌসুম (Several seasons)',
+    seasonLabel: v.season ? SEASON_LABELS[v.season] : { bn: 'একাধিক মৌসুম', en: 'Several seasons' },
     stressType: stress,
     note: v.note ?? null,
   }))
@@ -132,7 +132,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
         return {
           labelBn: 'উপকূলীয় লবণাক্ততা',
           labelEn: 'Coastal Salinity',
-          metricTitleBn: 'লবণাক্ততা সহনশীলতা সূচক (EC Meter)',
+          metricTitleBn: 'লবণাক্ততা কতটা সহ্য করে',
           metricTitleEn: 'Salinity Tolerance Metric (EC Meter)',
           icon: Droplets,
           colorText: 'text-teal-800',
@@ -469,7 +469,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
                     </span>
                   </div>
                   <span className="text-[11px] font-mono font-bold bg-black/25 px-2.5 py-0.5 rounded-md border border-white/20">
-                    {variety.breeder}
+                    {SHORT_SOURCE[variety.breeder as VarietySource][lang]}
                   </span>
                 </div>
 
@@ -478,17 +478,17 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
                   <div className="flex items-start justify-between gap-3">
                   <div>
                     <h2 className="text-xl font-black text-stone-900 tracking-tight">
-                      {variety.name}
+                      {variety.name[lang]}
                     </h2>
                     <div className="text-xs font-bold text-stone-500 mt-1 flex items-center space-x-2">
-                      <span className="bg-stone-100 text-stone-700 px-2 py-0.5 rounded-md">{variety.seasonLabel}</span>
+                      <span className="bg-stone-100 text-stone-700 px-2 py-0.5 rounded-md">{variety.seasonLabel[lang]}</span>
                     </div>
                   </div>
                   <ListenButton
                     lang={lang}
                     variant="icon"
                     className="shrink-0"
-                    text={`${variety.name}. ${variety.seasonLabel}. ${STRESS_TOLERANCE_LABELS[variety.stressType][lang]}. ${variety.note ? variety.note[lang] : ''}`}
+                    text={`${variety.name[lang]}. ${variety.seasonLabel[lang]}. ${STRESS_TOLERANCE_LABELS[variety.stressType][lang]}. ${variety.note ? variety.note[lang] : ''}`}
                   />
                   </div>
 
@@ -558,7 +558,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
                 <div className="flex items-center space-x-2 min-w-0">
                   <Scale className="w-5 h-5 text-emerald-700 shrink-0" />
                   <h3 className="text-lg sm:text-xl font-black text-stone-900 truncate">
-                    {lang === 'bn' ? 'জাতের সরাসরি তুলনা (Comparison Matrix)' : 'Side-by-Side Variety Comparison'}
+                    {lang === 'bn' ? 'জাতের পাশাপাশি তুলনা' : 'Side-by-Side Variety Comparison'}
                   </h3>
                 </div>
                 <button
@@ -584,8 +584,8 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
                         <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border mb-2 ${theme.colorBadge}`}>
                           {lang === 'bn' ? theme.labelBn : theme.labelEn}
                         </span>
-                        <h4 className="text-lg font-black text-stone-900">{variety.name}</h4>
-                        <p className="text-xs text-stone-500">{variety.breeder} • {variety.seasonLabel}</p>
+                        <h4 className="text-lg font-black text-stone-900">{variety.name[lang]}</h4>
+                        <p className="text-xs text-stone-500">{variety.breeder} • {variety.seasonLabel[lang]}</p>
                       </div>
 
                       <div className="space-y-2 pt-2 border-t border-stone-200 text-xs">
@@ -596,7 +596,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
 
                         <div>
                           <div className="font-bold text-stone-500 uppercase text-[11px]">{lang === 'bn' ? 'মৌসুম' : 'Season'}</div>
-                          <div className="font-bold text-stone-900">{variety.seasonLabel}</div>
+                          <div className="font-bold text-stone-900">{variety.seasonLabel[lang]}</div>
                         </div>
 
                         {variety.note && (

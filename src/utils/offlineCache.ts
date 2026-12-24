@@ -339,7 +339,7 @@ export async function forceRefreshLocalCaches(): Promise<{ clearedCount: number;
  */
 export function formatExactSyncTime(timestamp: number | null, lang: 'bn' | 'en'): string {
   if (!timestamp) {
-    return lang === 'bn' ? 'কোনো পূর্ববর্তী সিঙ্ক রেকর্ড নেই' : 'No previous sync record';
+    return lang === 'bn' ? 'এখনো কিছু আনা হয়নি' : 'No previous sync record';
   }
 
   const date = new Date(timestamp);

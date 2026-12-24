@@ -373,7 +373,7 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
               {t.signIn}
             </h3>
             <p className="text-sm text-slate-500 max-w-sm">
-              {lang === 'bn' ? 'আপনার আগের রোগ নির্ণয় ও সনদ দেখতে সাইন ইন করুন।' : 'Sign in to view your past diagnosis and certificate logs.'}
+              {lang === 'bn' ? 'আপনার আগের রোগ নির্ণয় ও সনদ দেখতে ঢুকুন।' : 'Sign in to view your past diagnosis and certificate logs.'}
             </p>
           </div>
           <button
@@ -406,7 +406,7 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
                 {isGuest ? (
                   <div className="space-y-2">
                     <p className="text-lg font-black text-gray-900 tracking-tight">
-                      {lang === 'bn' ? 'গেস্ট অ্যাকাউন্ট (সাইন-ইন ছাড়া)' : 'Guest account (no sign-in)'}
+                      {lang === 'bn' ? 'অতিথি' : 'Guest account (no sign-in)'}
                     </p>
                     <p className="text-sm font-medium text-gray-500">
                       {lang === 'bn'
