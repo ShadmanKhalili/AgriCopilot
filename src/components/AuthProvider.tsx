@@ -60,7 +60,8 @@ interface AuthContextType {
   signInAsGuest: () => Promise<void>;
   /** Convert the current guest into a Google account without losing data. Shows its own messages; true when saved. */
   saveGuestAccount: () => Promise<boolean>;
-  signUpWithEmail: (email: string, password: string, name: string) => Promise<void>;
+  /** `mailSent` is false when the account was made but the email to confirm it did not go out. */
+  signUpWithEmail: (email: string, password: string, name: string) => Promise<{ mailSent: boolean }>;
   /** False when a guest chose to stay with the guest record. */
   loginWithEmail: (email: string, password: string) => Promise<boolean>;
   signOut: () => Promise<void>;
@@ -78,7 +79,7 @@ const AuthContext = createContext<AuthContextType>({
   signIn: async () => false,
   signInAsGuest: async () => {},
   saveGuestAccount: async () => false,
-  signUpWithEmail: async () => {},
+  signUpWithEmail: async () => ({ mailSent: false }),
   loginWithEmail: async () => false,
   signOut: async () => {},
 });
@@ -338,8 +339,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleSignUp = async (email: string, password: string, name: string) => {
-    await signUpWithEmail(email, password, name);
+    const made = await signUpWithEmail(email, password, name);
     redraw();
+    return made;
   };
 
   const handleLogin = async (email: string, password: string): Promise<boolean> => {

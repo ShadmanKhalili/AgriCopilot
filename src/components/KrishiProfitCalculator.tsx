@@ -238,7 +238,7 @@ ${tenureNote ? `${tenureNote}\n` : ''}💰 মোট উৎপাদন খর�
 ⚖️ প্রতি মণ উৎপাদন খরচ (ব্রেক-ইভেন): ৳${breakEvenCostPerMon.toLocaleString()} / মণ (৳${breakEvenCostPerKg}/কেজি)
 📦 আনুমানিক মোট ফলন: ${totalYieldMon} মণ (${Math.round(totalYieldMon * 40)} কেজি)
 💵 প্রত্যাশিত বিক্রয়মূল্য: ৳${pricePerMon.toLocaleString()} / মণ
-📈 নিট লাভ / ক্ষতি: ৳${netProfit.toLocaleString()} টাকা (ROI: ${roiPercentage}%)
+📈 নিট লাভ / ক্ষতি: ৳${netProfit.toLocaleString()} টাকা (খরচের ${roiPercentage}%)
 💡 পরামর্শ: ফড়িয়ার কাছে ৳${breakEvenCostPerMon} টাকার নিচে বিক্রি করবেন না।`)
       : `🌾 Crop Production Cost & Profit Statement (${currentBenchmark.nameEn})
 📐 Land Area: ${landSize} ${landUnit} (${normalizedDecimals.toFixed(1)} Decimals)
@@ -330,7 +330,7 @@ ${tenureNote ? `${tenureNote}\n` : ''}💰 Total Production Cost: ৳${totalCost
                 {lang === 'bn' ? '২. জমির পরিমাণ ও একক' : '2. Land Area & Unit'}
               </label>
               <span className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
-                ≈ {normalizedDecimals.toFixed(1)} {lang === 'bn' ? 'শতাংশ' : 'Dec'}
+                ≈ {lang === 'bn' ? `${toBn(normalizedDecimals.toFixed(1))} শতাংশ` : `${normalizedDecimals.toFixed(1)} Dec`}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -367,7 +367,7 @@ ${tenureNote ? `${tenureNote}\n` : ''}💰 Total Production Cost: ৳${totalCost
                   key={preset.label}
                   type="button"
                   onClick={() => changeLand(preset.val, preset.unit as typeof landUnit)}
-                  className="text-xs min-h-9 px-3 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 transition-colors cursor-pointer"
+                  className="text-sm min-h-[48px] px-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 transition-colors cursor-pointer"
                 >
                   {preset.label}
                 </button>
@@ -399,7 +399,7 @@ ${tenureNote ? `${tenureNote}\n` : ''}💰 Total Production Cost: ৳${totalCost
             <div className="flex items-center justify-between text-[11px] text-stone-400">
               <span>{lang === 'bn' ? 'সাধারণ ফলন; নিজের ফলন দিন' : 'Typical yield; enter your own'}</span>
               <span className="font-mono tabular-nums font-medium text-stone-600 dark:text-stone-300">
-                ≈ {Math.round(totalYieldMon * 40).toLocaleString()} kg
+                ≈ {lang === 'bn' ? `${toBn(Math.round(totalYieldMon * 40).toLocaleString('en-IN'))} কেজি` : `${Math.round(totalYieldMon * 40).toLocaleString('en-IN')} kg`}
               </span>
             </div>
           </div>
@@ -451,7 +451,7 @@ ${tenureNote ? `${tenureNote}\n` : ''}💰 Total Production Cost: ৳${totalCost
             <AgriCurrency amount={totalCost} />
           </div>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 tabular-nums">
-            {lang === 'bn' ? `${normalizedDecimals.toFixed(1)} শতাংশ জমির মোট খরচ` : `For ${normalizedDecimals.toFixed(1)} decimals`}
+            {lang === 'bn' ? `${toBn(normalizedDecimals.toFixed(1))} শতাংশ জমির মোট খরচ` : `For ${normalizedDecimals.toFixed(1)} decimals`}
           </p>
         </motion.div>
 
@@ -489,7 +489,7 @@ ${tenureNote ? `${tenureNote}\n` : ''}💰 Total Production Cost: ৳${totalCost
             <AgriCurrency amount={grossRevenue} />
           </div>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 tabular-nums flex items-baseline gap-1">
-            <span>{totalYieldMon} {lang === 'bn' ? 'মণ' : 'Mon'} ×</span>
+            <span>{lang === 'bn' ? `${toBn(totalYieldMon)} মণ` : `${totalYieldMon} Mon`} ×</span>
             <AgriCurrency amount={pricePerMon} />
           </p>
         </motion.div>
@@ -514,7 +514,7 @@ ${tenureNote ? `${tenureNote}\n` : ''}💰 Total Production Cost: ৳${totalCost
             <AgriCurrency amount={Math.abs(netProfit)} />
           </div>
           <p className="text-xs text-white/90 font-medium mt-1 tabular-nums">
-            ROI: {roiPercentage}% ({isProfitable ? (lang === 'bn' ? 'লাভজনক' : 'Profitable') : (lang === 'bn' ? 'ক্ষতিকর' : 'Loss')})
+            {lang === 'bn' ? `খরচের তুলনায় লাভ: ${toBn(roiPercentage)}% (${isProfitable ? 'লাভ' : 'লোকসান'})` : `ROI: ${roiPercentage}% (${isProfitable ? 'Profitable' : 'Loss'})`}
           </p>
         </motion.div>
       </div>
@@ -585,11 +585,11 @@ ${tenureNote ? `${tenureNote}\n` : ''}💰 Total Production Cost: ৳${totalCost
                 <span className="text-xs sm:text-sm font-semibold text-stone-900 dark:text-stone-100">
                   {lang === 'bn' ? '৮. জমি বর্গা / লিজ ফি (প্রযোজ্য ক্ষেত্রে)' : '8. Land Lease / Rent (Optional)'}
                 </span>
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => updateCostItem('lease' as any, 0)}
-                    className={`text-[11px] font-medium px-2 py-0.5 rounded border transition-colors cursor-pointer ${
+                    className={`text-sm font-bold min-h-[48px] px-3 rounded-xl border transition-colors cursor-pointer ${
                       costs.lease === 0 && !rentUnknown ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300' : 'bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400'
                     }`}
                   >
@@ -598,7 +598,7 @@ ${tenureNote ? `${tenureNote}\n` : ''}💰 Total Production Cost: ৳${totalCost
                   <button
                     type="button"
                     onClick={() => updateCostItem('lease' as any, Math.round(5000 * landRatio))}
-                    className={`text-[11px] font-medium px-2 py-0.5 rounded border transition-colors cursor-pointer ${
+                    className={`text-sm font-bold min-h-[48px] px-3 rounded-xl border transition-colors cursor-pointer ${
                       costs.lease > 0 ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300' : 'bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400'
                     }`}
                   >

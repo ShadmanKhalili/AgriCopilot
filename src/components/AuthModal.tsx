@@ -55,11 +55,15 @@ export default function AuthModal({ isOpen, onClose, lang }: AuthModalProps) {
     setLoading(true);
     try {
       if (mode === 'signup') {
-        await signUpWithEmail(email.trim(), password, name.trim());
+        const { mailSent } = await signUpWithEmail(email.trim(), password, name.trim());
         toast.success(
-          bn
-            ? 'অ্যাকাউন্ট হয়েছে। এখন ইমেইল খুলে আমাদের পাঠানো লিংকে চাপ দিন, তাহলে দিনে ১০০ বার এআই পাবেন।'
-            : 'Account created. Now open your email and tap the link we sent, to get 100 AI answers a day.',
+          !mailSent
+            ? bn
+              ? 'অ্যাকাউন্ট হয়েছে, কিন্তু ইমেইল পাঠানো যায়নি। নেট ভালো হলে প্রোফাইলে গিয়ে "যাচাইয়ের ইমেইল পাঠান" চাপুন।'
+              : 'Account created, but the email could not be sent. When the internet is better, tap "Send verification email" in Profile.'
+            : bn
+              ? 'অ্যাকাউন্ট হয়েছে। এখন ইমেইল খুলে আমাদের পাঠানো লিংকে চাপ দিন, তাহলে দিনে ১০০ বার এআই পাবেন।'
+              : 'Account created. Now open your email and tap the link we sent, to get 100 AI answers a day.',
           { duration: 10000 }
         );
       } else if (!(await loginWithEmail(email.trim(), password))) {
@@ -93,7 +97,7 @@ export default function AuthModal({ isOpen, onClose, lang }: AuthModalProps) {
     }
     toast.success(
       bn
-        ? 'এই ইমেইলে অ্যাকাউন্ট থাকলে একটি লিংক যাবে। ইমেইল খুলে সেই লিংকে চাপ দিয়ে নতুন পাসওয়ার্ড দিন।'
+        ? 'এই ইমেইলে অ্যাকাউন্ট থাকলে একটি লিংক যাবে। ইমেইল খুলে সেই লিংকে চাপ দিয়ে নতুন পাসওয়ার্ড দিন। ইমেইলটি ইংরেজিতেও আসতে পারে।'
         : 'If this email has an account, a link is on its way. Open it to choose a new password.',
       { duration: 10000 }
     );

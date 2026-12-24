@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { toBn } from '../utils/banglaNum';
 import { 
   Waves, Sun, Droplets, Sprout, 
   PhoneCall, CheckCircle2, AlertCircle, ArrowRight,
@@ -363,7 +364,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
                 : 'text-stone-600 hover:bg-stone-100'
             }`}
           >
-            {bn ? 'সব জাত' : 'All Varieties'} ({STRESS_VARIETIES.length})
+            {bn ? 'সব জাত' : 'All Varieties'} ({bn ? toBn(STRESS_VARIETIES.length) : STRESS_VARIETIES.length})
           </motion.button>
 
           <motion.button
@@ -433,7 +434,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
         >
           <Scale className="w-3.5 h-3.5 text-emerald-700" />
           <span>
-            {lang === 'bn' ? `পাশাপাশি তুলনা (${comparisonIds.length})` : `Compare (${comparisonIds.length})`}
+            {lang === 'bn' ? `পাশাপাশি তুলনা (${toBn(comparisonIds.length)})` : `Compare (${comparisonIds.length})`}
           </span>
         </motion.button>
       </div>

@@ -250,7 +250,7 @@ export default function DigitalPrescriptionModal({
     const text = `📋 ${lang === 'bn' ? 'ফসলের পরামর্শপত্র' : 'Crop advice sheet'} (${rxId})
 ⚠️ ${lang === 'bn' ? 'এআই পরামর্শ, সরকারি ব্যবস্থাপত্র নয়' : 'AI advice, not an official prescription'}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
-🌾 ${lang === 'bn' ? 'ফসল' : 'Crop'}: ${data.crop} (${data.cropStage || 'Field'})
+🌾 ${lang === 'bn' ? 'ফসল' : 'Crop'}: ${data.crop}${data.cropStage ? ` (${data.cropStage})` : ''}
 📍 ${lang === 'bn' ? 'এলাকা' : 'Location'}: ${data.location}
 🔬 ${lang === 'bn' ? 'রোগ নির্ণয়' : 'Diagnosis'}: ${data.diseaseName} (${severityUnknown ? (lang === 'bn' ? 'তীব্রতা জানা নেই — কৃষি অফিসারকে দেখান' : 'Severity unknown — show an agriculture officer') : severityWord(data.severity, lang)})
 📊 ${lang === 'bn' ? 'এআই-এর নিজের অনুমান' : "The AI's own estimate"}: ${data.confidence !== null && data.confidence !== undefined ? `${lang === 'bn' ? toBn(data.confidence) : data.confidence}%` : (lang === 'bn' ? 'মূল্যায়ন করা হয়নি' : 'Not assessed')}
@@ -263,7 +263,7 @@ ${data.organicSteps.map((s) => `• ${s}`).join('\n')}
 ` : ''}
 🏛️ ${lang === 'bn' ? 'কৃষি কল সেন্টার' : 'Krishi Helpline'}: 16123
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
-KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
+${lang === 'bn' ? 'স্মার্ট কৃষি সেবা অ্যাপের এআই পরামর্শ। স্প্রে করার আগে কৃষি অফিসারকে দেখান।' : 'AI advice from the AgriCopilot app. Show an agriculture officer before you spray.'}`;
 
     if (!(await copyText(text))) {
       toast.error(lang === 'bn' ? 'কপি করা যায়নি' : 'Could not copy');

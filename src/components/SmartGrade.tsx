@@ -329,12 +329,12 @@ Market type (AI suggestion): ${result.bestMarket}
                           <h3 className="text-base sm:text-lg md:text-xl font-black text-gray-900 tracking-tight">{t.certTitle}</h3>
                           <div className="flex items-center mt-0.5">
                             <span className="w-1.5 h-1.5 rounded-full bg-green-500 mr-2 animate-pulse"></span>
-                            <span className={`${f11} font-black text-gray-400 uppercase tracking-widest`}>AI visual check</span>
+                            <span className={`${f11} font-black text-gray-400 uppercase tracking-widest`}>{lang === 'bn' ? 'ছবি দেখে এআই-এর অনুমান' : 'AI visual check'}</span>
                           </div>
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <p className={`${f11} font-black text-gray-400 uppercase tracking-widest mb-0.5`}>Issue Date</p>
+                        <p className={`${f11} font-black text-gray-400 uppercase tracking-widest mb-0.5`}>{lang === 'bn' ? 'তারিখ' : 'Issue date'}</p>
                         <span className={`${f11} font-black text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100 uppercase tracking-widest`}>
                           {new Date().toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })}
                         </span>

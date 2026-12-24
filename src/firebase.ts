@@ -65,7 +65,13 @@ export const signInWithGoogle = async (leaveGuest: LeaveGuest): Promise<boolean>
   }
 };
 
-export const signUpWithEmail = async (email: string, password: string, name: string) => {
+/** Firebase writes its emails, and the page they open, in the language of the app when it has it. */
+const mailInPageLanguage = () => {
+  auth.languageCode = document.documentElement.lang === 'en' ? 'en' : 'bn';
+};
+
+/** Says whether the "confirm your address" email went out: on a weak line the account can exist without it. */
+export const signUpWithEmail = async (email: string, password: string, name: string): Promise<{ mailSent: boolean }> => {
   try {
     // A guest keeps their record: the email is added to the same account.
     const current = auth.currentUser;
@@ -74,12 +80,15 @@ export const signUpWithEmail = async (email: string, password: string, name: str
       : await createUserWithEmailAndPassword(auth, email, password);
     await updateProfile(userCredential.user, { displayName: name });
     // Until the address is verified the account has the guest AI allowance.
+    let mailSent = false;
     try {
+      mailInPageLanguage();
       await sendEmailVerification(userCredential.user);
+      mailSent = true;
     } catch (error) {
       console.warn('Could not send the verification email', error);
     }
-    return userCredential.user;
+    return { mailSent };
   } catch (error) {
     console.error("Error signing up with email", error);
     throw error;
@@ -198,11 +207,13 @@ export const needsEmailVerification = (user: User | null): boolean =>
 
 /** Firebase sends the link itself. It never tells whether the address has an account. */
 export const sendPasswordReset = async (email: string): Promise<void> => {
+  mailInPageLanguage();
   await sendPasswordResetEmail(auth, email);
 };
 
 export const resendVerificationEmail = async (): Promise<void> => {
   if (!auth.currentUser) throw new Error('Not signed in.');
+  mailInPageLanguage();
   await sendEmailVerification(auth.currentUser);
 };
 
