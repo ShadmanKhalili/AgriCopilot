@@ -25,7 +25,7 @@ import {
   limit,
 } from 'firebase/firestore';
 import { db } from '../firestore';
-import { auth, isGuestUser } from '../firebase';
+import { auth, hasGuestAllowance } from '../firebase';
 import { GUEST_CONSULTATION_LIMIT, GUEST_LIMIT_CODE, nextGuestConsultationId } from '../utils/guestConsultations';
 import { sanitizeString } from '../utils/security';
 import type { FarmerProfileData } from '../utils/farmerProfiler';
@@ -414,10 +414,13 @@ export interface CreateConsultationInput {
   seed?: ExpertRequestSeed;
 }
 
-/** Where the request is stored: any new id, or one of two fixed ids for a guest (the rules enforce it). */
+/**
+ * Where the request is stored: any new id, or one of two fixed ids for a guest
+ * or an account whose email is not confirmed (the rules enforce it).
+ */
 const newConsultationRef = async (farmerId: string) => {
   const col = collection(db, 'consultations');
-  if (!isGuestUser(auth.currentUser)) return doc(col);
+  if (!hasGuestAllowance(auth.currentUser)) return doc(col);
   const mine = await getDocs(query(col, where('farmerId', '==', farmerId), limit(GUEST_CONSULTATION_LIMIT)));
   const id = nextGuestConsultationId(farmerId, mine.docs.map((d) => d.id));
   if (!id) throw Object.assign(new Error('Guest request limit reached'), { code: GUEST_LIMIT_CODE });
@@ -487,6 +490,10 @@ export const getConsultationCase = async (id: string): Promise<ConsultationCase 
   return { ...(snap.data() as ConsultationCase), id: snap.id };
 };
 
+/** Open requests an expert's inbox reads, at most. */
+const EXPERT_CONSULTATION_LIMIT = 100;
+const EXPERT_CONSULTATION_LIMIT_UNSORTED = 300;
+
 const sortConsultations = (list: Consultation[]): Consultation[] =>
   list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 
@@ -511,12 +518,16 @@ export const watchExpertConsultations = (
   expertId: string,
   cb: (items: Consultation[]) => void,
   onError?: (error: any) => void
-): (() => void) =>
-  onSnapshot(
+): (() => void) => {
+  const mine = [where('expertId', '==', expertId), where('consentRevoked', '==', false)];
+  // Newest first needs the index (expertId, consentRevoked, createdAt) in
+  // firestore.indexes.json. Until that is published the first query is refused,
+  // and a larger unsorted page is read instead.
+  const watch = (sorted: boolean): (() => void) => onSnapshot(
     query(
       collection(db, 'consultations'),
-      where('expertId', '==', expertId),
-      where('consentRevoked', '==', false)
+      ...mine,
+      ...(sorted ? [orderBy('createdAt', 'desc'), limit(EXPERT_CONSULTATION_LIMIT)] : [limit(EXPERT_CONSULTATION_LIMIT_UNSORTED)])
     ),
     // Firestore cannot apply request.time as a list-query filter. The parent
     // document is non-sensitive metadata; case details and phone numbers are
@@ -531,10 +542,17 @@ export const watchExpertConsultations = (
         )
       ),
     (err) => {
+      if (sorted && err?.code === 'failed-precondition') {
+        stop = watch(false);
+        return;
+      }
       console.warn('Consultation watch (expert) failed:', err?.code || err);
       onError?.(err);
     }
   );
+  let stop = watch(true);
+  return () => stop();
+};
 
 export const watchConsultation = (
   id: string,
@@ -694,7 +712,13 @@ export const sendMessage = async (
     // Firestore rejects undefined map values unless ignoreUndefinedProperties
     // is enabled; strip optional advisory fields that the expert left blank.
     payload.advisory = Object.fromEntries(
-      Object.entries(message.advisory).filter(([, value]) => value !== undefined)
+      Object.entries(message.advisory)
+        .filter(([, value]) => value !== undefined)
+        // The same caps as isValidAdvisory in firestore.rules.
+        .map(([key, value]) => [
+          key,
+          typeof value === 'string' ? sanitizeString(value, key === 'actions' ? 4000 : 1000) : Math.min(365, Math.max(0, Number(value) || 0)),
+        ])
     );
   }
 

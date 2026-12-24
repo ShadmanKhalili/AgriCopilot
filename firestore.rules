@@ -45,6 +45,16 @@ service cloud.firestore {
       return isSignedIn() && !isGuestAuth();
     }
 
+    // A registered account that proved who it is: Google, a phone number, or an
+    // email address that was confirmed. An unconfirmed email account can be
+    // created in bulk, so it gets a guest's limits (hasGuestAllowance in
+    // src/firebase.ts says the same).
+    function isConfirmedUser() {
+      return isRegisteredUser() &&
+        (('phone_number' in request.auth.token) ||
+         (('email_verified' in request.auth.token) && request.auth.token.email_verified == true));
+    }
+
     // CSV / spreadsheet formula-injection defence in depth: free text that an
     // admin may export must not start with = + - or @. Bangla text never does.
     function isFormulaSafe(val) {
@@ -424,13 +434,20 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/experts_public/$(expertId)).data.status == 'active';
     }
 
+    // An expert who may still work on requests. A suspended one may not, even
+    // on a request they already hold; a paused one finishes what is open.
+    function isWorkingExpert(expertId) {
+      return get(/databases/$(database)/documents/experts_public/$(expertId)).data.status in ['active', 'paused'];
+    }
+
     function isConsultationParticipant(consultationId) {
       let c = get(/databases/$(database)/documents/consultations/$(consultationId)).data;
       return isSignedIn() &&
         (c.farmerId == request.auth.uid ||
          (c.expertId == request.auth.uid &&
           c.consentRevoked == false &&
-          c.consentExpiresAtMs > request.time.toMillis()));
+          c.consentExpiresAtMs > request.time.toMillis() &&
+          isWorkingExpert(request.auth.uid)));
     }
 
     function isConsultationFarmer(consultationId) {
@@ -443,7 +460,8 @@ service cloud.firestore {
       return isSignedIn() &&
         c.expertId == request.auth.uid &&
         c.consentRevoked == false &&
-        c.consentExpiresAtMs > request.time.toMillis();
+        c.consentExpiresAtMs > request.time.toMillis() &&
+        isWorkingExpert(request.auth.uid);
     }
 
     function isValidExpertPublic(data) {
@@ -552,6 +570,10 @@ service cloud.firestore {
              data.keys().hasOnly(['symptoms', 'consentSnapshot', 'gps', 'createdAt', 'updatedAt']) &&
              isStr(data.symptoms, 1, 4000) &&
              data.consentSnapshot is map &&
+             data.consentSnapshot.keys().hasOnly(['crop', 'cropStage', 'diagnosisSummary', 'severity', 'confidence', 'photosCount', 'district', 'upazila', 'landDecimals', 'soilType', 'irrigationType', 'phone', 'previousConsultations']) &&
+             (!data.consentSnapshot.keys().hasAny(['diagnosisSummary']) || isStr(data.consentSnapshot.diagnosisSummary, 0, 1200)) &&
+             (!data.consentSnapshot.keys().hasAny(['phone']) || isStr(data.consentSnapshot.phone, 0, 24)) &&
+             (!data.consentSnapshot.keys().hasAny(['previousConsultations']) || (data.consentSnapshot.previousConsultations is list && data.consentSnapshot.previousConsultations.size() <= 3)) &&
              (!data.keys().hasAny(['gps']) ||
               (data.gps is map &&
                data.gps.lat is number && data.gps.lat >= -90 && data.gps.lat <= 90 &&
@@ -560,8 +582,20 @@ service cloud.firestore {
              isTimestamp(data.updatedAt);
     }
 
+    // What an expert may put in a written advice card (sendMessage caps the same).
+    function isValidAdvisory(advisory) {
+      return advisory is map &&
+             advisory.keys().hasOnly(['confirmation', 'actions', 'dosage', 'followUpDays', 'escalateIf']) &&
+             (!advisory.keys().hasAny(['confirmation']) || isStr(advisory.confirmation, 0, 1000)) &&
+             (!advisory.keys().hasAny(['actions']) || isStr(advisory.actions, 0, 4000)) &&
+             (!advisory.keys().hasAny(['dosage']) || isStr(advisory.dosage, 0, 1000)) &&
+             (!advisory.keys().hasAny(['escalateIf']) || isStr(advisory.escalateIf, 0, 1000)) &&
+             (!advisory.keys().hasAny(['followUpDays']) || (advisory.followUpDays is number && advisory.followUpDays >= 0 && advisory.followUpDays <= 365));
+    }
+
     function isValidMessage(data) {
       return data.keys().hasAll(['senderId', 'senderRole', 'type', 'createdAt']) &&
+             data.keys().hasOnly(['senderId', 'senderRole', 'type', 'text', 'audioUrl', 'imageUrl', 'advisory', 'createdAt']) &&
              isStr(data.senderId, 1, 128) &&
              data.senderRole in ['farmer', 'expert'] &&
              data.type in ['text', 'voice', 'photo', 'advisory', 'system'] &&
@@ -569,7 +603,7 @@ service cloud.firestore {
              (!data.keys().hasAny(['text']) || isStr(data.text, 1, 4000)) &&
              (!data.keys().hasAny(['audioUrl']) || (data.audioUrl is string && data.audioUrl.size() <= 420000)) &&
              (!data.keys().hasAny(['imageUrl']) || (data.imageUrl is string && data.imageUrl.size() <= 420000)) &&
-             (!data.keys().hasAny(['advisory']) || data.advisory is map);
+             (!data.keys().hasAny(['advisory']) || isValidAdvisory(data.advisory));
     }
 
     // A crop photo shared with the expert: compressed JPEG as base64 text,
@@ -598,6 +632,8 @@ service cloud.firestore {
 
     function isValidEvent(data) {
       return data.keys().hasAll(['type', 'actorId', 'actorRole', 'createdAt']) &&
+             data.keys().hasOnly(['type', 'actorId', 'actorRole', 'note', 'createdAt']) &&
+             (!data.keys().hasAny(['note']) || isStr(data.note, 0, 500)) &&
              isStr(data.type, 1, 64) &&
              isStr(data.actorId, 1, 128) &&
              data.actorRole in ['farmer', 'expert', 'system'] &&
@@ -606,6 +642,8 @@ service cloud.firestore {
 
     function isValidReview(data) {
       return data.keys().hasAll(['consultationId', 'expertId', 'farmerId', 'rating', 'createdAt']) &&
+             data.keys().hasOnly(['consultationId', 'expertId', 'farmerId', 'rating', 'comment', 'createdAt']) &&
+             (!data.keys().hasAny(['comment']) || isStr(data.comment, 0, 1000)) &&
              isStr(data.consultationId, 1, 128) &&
              isStr(data.expertId, 1, 128) &&
              isStr(data.farmerId, 1, 128) &&
@@ -674,7 +712,8 @@ service cloud.firestore {
                      (resource.data.farmerId == request.auth.uid ||
                       (resource.data.expertId == request.auth.uid &&
                        resource.data.consentRevoked == false &&
-                       resource.data.consentExpiresAtMs > request.time.toMillis())));
+                       resource.data.consentExpiresAtMs > request.time.toMillis() &&
+                       isWorkingExpert(request.auth.uid))));
       // NOTE: no consentExpiresAtMs check here on purpose. A list rule is
       // proven against the query's own filters, and a query cannot be filtered
       // on `request.time`, so adding the expiry would make the expert queue
@@ -686,14 +725,15 @@ service cloud.firestore {
                     (isSignedIn() &&
                      (resource.data.farmerId == request.auth.uid ||
                       (resource.data.expertId == request.auth.uid &&
-                       resource.data.consentRevoked == false)));
+                       resource.data.consentRevoked == false &&
+                       isWorkingExpert(request.auth.uid))));
       // Guests may open a consultation: the Experts screen lets a farmer start
       // as a guest and save the account later. Sizes are bounded in isValidConsultation.
       // Rules cannot count documents, so a guest's request must use one of two
       // fixed ids. A second write to an id is an update, so a guest account can
       // never open more than two (src/utils/guestConsultations.ts).
       allow create: if isSignedIn() &&
-                    (!isGuestAuth() ||
+                    (isConfirmedUser() ||
                      consultationId in [request.auth.uid + '_g1', request.auth.uid + '_g2']) &&
                     isValidConsultation(incoming()) &&
                     incoming().farmerId == request.auth.uid &&
@@ -738,6 +778,7 @@ service cloud.firestore {
                       (existing().expertId == request.auth.uid &&
                        existing().consentRevoked == false &&
                        existing().consentExpiresAtMs > request.time.toMillis() &&
+                       isWorkingExpert(request.auth.uid) &&
                        incoming().farmerId == existing().farmerId &&
                        incoming().expertId == existing().expertId &&
                        incoming().createdAt == existing().createdAt &&
