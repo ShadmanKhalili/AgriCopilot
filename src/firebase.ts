@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, linkWithPopup, signInAnonymously, sendEmailVerification, signInWithCredential, linkWithCredential, EmailAuthProvider } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, linkWithPopup, signInAnonymously, sendEmailVerification,
+  sendPasswordResetEmail, signInWithCredential, linkWithCredential, EmailAuthProvider } from 'firebase/auth';
 import type { User } from 'firebase/auth';
 import firebaseConfig from '../firebase-applet-config.json';
 import { initAppCheck } from './appCheck';
@@ -22,13 +23,16 @@ export const googleProvider = new GoogleAuthProvider();
 
 let isSigningIn = false;
 
+/** Asks the guest, and stops their phone alerts on a yes. Runs while the guest is still signed in. */
+type LeaveGuest = () => boolean | Promise<boolean>;
+
 /**
  * Google sign-in. A guest is never signed out for it: Google is added to the
  * guest account, so the record, chats and requests stay. Only when that Google
  * account has a record of its own is `leaveGuest` asked, and the guest account
  * is left behind only on a yes. True when the farmer is signed in with Google.
  */
-export const signInWithGoogle = async (leaveGuest: () => boolean): Promise<boolean> => {
+export const signInWithGoogle = async (leaveGuest: LeaveGuest): Promise<boolean> => {
   if (isSigningIn) {
     console.warn("Sign-in already in progress.");
     return false;
@@ -48,7 +52,7 @@ export const signInWithGoogle = async (leaveGuest: () => boolean): Promise<boole
       if (!isAccountTaken(error)) throw error;
       const credential = GoogleAuthProvider.credentialFromError(error);
       if (!credential) throw error;
-      if (!leaveGuest()) return false;
+      if (!(await leaveGuest())) return false;
       await signInWithCredential(auth, credential);
       return true;
     }
@@ -82,10 +86,10 @@ export const signUpWithEmail = async (email: string, password: string, name: str
   }
 };
 
-export const loginWithEmail = async (email: string, password: string, leaveGuest: () => boolean) => {
+export const loginWithEmail = async (email: string, password: string, leaveGuest: LeaveGuest) => {
   try {
     // This account exists already, so a guest record cannot move into it.
-    if (isGuestUser(auth.currentUser) && !leaveGuest()) return null;
+    if (isGuestUser(auth.currentUser) && !(await leaveGuest())) return null;
     const userCredential = await signInWithEmailAndPassword(auth, email, password);
     return userCredential.user;
   } catch (error) {
@@ -191,6 +195,11 @@ export const hasGuestAllowance = (user: User | null): boolean => {
 /** An email account that still needs to confirm its address. */
 export const needsEmailVerification = (user: User | null): boolean =>
   !!user && !isGuestUser(user) && hasGuestAllowance(user) && !!user.email;
+
+/** Firebase sends the link itself. It never tells whether the address has an account. */
+export const sendPasswordReset = async (email: string): Promise<void> => {
+  await sendPasswordResetEmail(auth, email);
+};
 
 export const resendVerificationEmail = async (): Promise<void> => {
   if (!auth.currentUser) throw new Error('Not signed in.');

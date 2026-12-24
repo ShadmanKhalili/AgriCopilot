@@ -460,6 +460,9 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
                             onClick={async () => {
                               await auth.currentUser?.reload().catch(() => undefined);
                               if (auth.currentUser?.emailVerified) {
+                                // The old sign-in pass still says "not confirmed", and the
+                                // database believes the pass. Get a new one first.
+                                await auth.currentUser.getIdToken(true).catch(() => undefined);
                                 window.location.reload();
                               } else {
                                 toast.error(lang === 'bn' ? 'এখনও যাচাই হয়নি। ইমেইলের লিংকে চাপ দিন।' : 'Not verified yet. Open the link in the email first.');

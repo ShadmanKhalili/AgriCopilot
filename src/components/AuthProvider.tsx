@@ -4,11 +4,13 @@ import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth, signInWithGoogle, logout, signUpWithEmail, loginWithEmail, signInAsGuest as startGuestSession, linkGuestWithGoogle, isGuestUser } from '../firebase';
 import { handleFirestoreError, OperationType } from '../utils/firestoreErrorHandler';
 import { clearPersonalDeviceData } from '../utils/deviceData';
+import { readSavedAdvice } from '../utils/savedAdvice';
 import {
   guestSignOutQuestion,
   isAccountTaken,
   isSignInCancelled,
   leaveGuestQuestion,
+  savedSheetsQuestion,
   pageLang,
   signInErrorText,
   unsentSignOutQuestion,
@@ -113,6 +115,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Signed out in another tab: start clean here too, so nothing of that
       // person stays on this screen.
       if (lastUid && !currentUser && !leavingPhone.current) {
+        const gone = lastUid;
+        lastUid = null;
+        leavingPhone.current = true;
+        // The account may also have been closed from outside (a changed password,
+        // a disabled account). Then nobody else tidies this phone. Records that
+        // never reached the server stay in the database's own store.
+        await import('../services/leavePhone')
+          .then((phone) => phone.forgetPerson(gone, false))
+          .catch(() => clearPersonalDeviceData());
         window.location.replace('/');
         return;
       }
@@ -278,15 +289,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
+  /** Set while a guest moves to an account that exists already: the phone is tidied once they are in. */
+  const leftGuest = useRef(false);
+
   /** Leaving a guest account for one that exists already loses the guest record, so ask. */
-  const leaveGuest = () => window.confirm(leaveGuestQuestion(pageLang()));
+  const leaveGuest = async (): Promise<boolean> => {
+    if (!window.confirm(leaveGuestQuestion(pageLang()))) return false;
+    const guest = auth.currentUser?.uid;
+    // Only the guest can switch off the guest's own alerts, so before the change.
+    await import('../services/leavePhone').then(async (phone) => {
+      await phone.stopAlerts();
+      if (guest) await phone.forgetBriefings(guest);
+    }).catch(() => undefined);
+    leftGuest.current = true;
+    return true;
+  };
+
+  /** The account's own data comes from the server; the guest's chat, sheets and place must not mix into it. */
+  const startCleanAfterGuest = (signedIn: boolean) => {
+    if (!leftGuest.current) return;
+    leftGuest.current = false;
+    if (!signedIn) return;
+    clearPersonalDeviceData();
+    window.location.replace('/');
+  };
 
   const handleGoogle = async (): Promise<boolean> => {
     try {
       const done = await signInWithGoogle(leaveGuest);
+      startCleanAfterGuest(done);
       redraw();
       return done;
     } catch (error) {
+      leftGuest.current = false;
       toast.error(signInErrorText(error, pageLang(), 'google'), { id: 'sign-in-failed', duration: 7000 });
       return false;
     }
@@ -297,8 +332,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     redraw();
   };
 
-  const handleLogin = async (email: string, password: string): Promise<boolean> =>
-    (await loginWithEmail(email, password, leaveGuest)) !== null;
+  const handleLogin = async (email: string, password: string): Promise<boolean> => {
+    try {
+      const done = (await loginWithEmail(email, password, leaveGuest)) !== null;
+      startCleanAfterGuest(done);
+      return done;
+    } finally {
+      leftGuest.current = false; // a wrong password leaves the guest where they were
+    }
+  };
 
   const handleSignInAsGuest = async () => {
     await startGuestSession();
@@ -329,6 +371,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Anonymous accounts are unrecoverable once signed out. Make that explicit
     // so a farmer cannot accidentally destroy open expert requests.
     if (isGuestUser(leaving) && !window.confirm(guestSignOutQuestion(lang))) return;
+    if (!isGuestUser(leaving) && readSavedAdvice().length > 0 && !window.confirm(savedSheetsQuestion(lang))) return;
 
     leavingPhone.current = true;
     const waiting = toast.loading(lang === 'bn' ? 'বের হচ্ছে...' : 'Signing out...');

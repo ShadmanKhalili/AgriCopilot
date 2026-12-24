@@ -57,6 +57,12 @@ export const guestSignOutQuestion = (lang: Lang): string =>
     ? 'আপনি অতিথি হিসেবে আছেন।\n\nবের হলে এই ফোনের খাতা, কথা ও বিশেষজ্ঞের অনুরোধ আর ফিরে পাবেন না। রাখতে চাইলে আগে গুগল দিয়ে অ্যাকাউন্ট করুন।\n\nতবুও বের হবেন?'
     : 'You are using the app as a guest.\n\nIf you leave, the record, chats and expert requests on this phone cannot be opened again. To keep them, add a Google account first.\n\nLeave anyway?';
 
+/** Asked when advice sheets are kept on this phone: they are nowhere else. */
+export const savedSheetsQuestion = (lang: Lang): string =>
+  lang === 'bn'
+    ? 'এই ফোনে আপনার রাখা পরামর্শপত্র আছে। বের হলে সেগুলো ফোন থেকে মুছে যাবে।\n\nদরকার হলে আগে প্রোফাইল থেকে খুলে কাউকে পাঠিয়ে রাখুন।\n\nতবুও বের হবেন?'
+    : 'You kept advice sheets on this phone. They are removed from it when you sign out.\n\nIf you need them, open them from Profile and share them first.\n\nSign out anyway?';
+
 /** Asked when some records have not reached the account yet. */
 export const unsentSignOutQuestion = (lang: Lang): string =>
   lang === 'bn'

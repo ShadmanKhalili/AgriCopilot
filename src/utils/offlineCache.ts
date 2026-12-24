@@ -286,52 +286,11 @@ export async function getCacheSummary(): Promise<CacheSummary> {
 }
 
 /**
- * Manually flushes local caches and service worker caches, then notifies active components to re-sync
+ * Asks the open screens to fetch again. Nothing is deleted: what is saved stays
+ * until something newer has really arrived, so a lost signal costs nothing.
  */
-export async function forceRefreshLocalCaches(): Promise<{ clearedCount: number; newSyncTimestamp: number }> {
-  let clearedCount = 0;
-  try {
-    const keysToRemove: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && (key.startsWith(WEATHER_CACHE_PREFIX) || key.startsWith(MARKET_CACHE_PREFIX))) {
-        keysToRemove.push(key);
-      }
-    }
-    keysToRemove.forEach(k => {
-      localStorage.removeItem(k);
-      clearedCount++;
-    });
-
-    // Reset or invalidate service worker caches for API routes
-    if (typeof window !== 'undefined' && 'caches' in window) {
-      try {
-        const cacheNames = await window.caches.keys();
-        for (const name of cacheNames) {
-          if (name.includes('weather') || name.includes('agri-')) {
-            await window.caches.delete(name);
-          }
-        }
-      } catch (cacheErr) {
-        console.warn('Could not clear browser CacheStorage:', cacheErr);
-      }
-    }
-  } catch (err) {
-    console.warn('Error clearing local caches:', err);
-  }
-
-  const now = Date.now();
-  recordGlobalSync(now);
-
-  // Dispatch custom broadcast event so active views (WeatherAdvisory, MarketConnect, etc.) immediately refresh
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('agri:force-refresh-cache', { detail: { timestamp: now } }));
-  }
-
-  return {
-    clearedCount,
-    newSyncTimestamp: now
-  };
+export function askForFreshData(): void {
+  window.dispatchEvent(new CustomEvent('agri:force-refresh-cache', { detail: { timestamp: Date.now() } }));
 }
 
 /**

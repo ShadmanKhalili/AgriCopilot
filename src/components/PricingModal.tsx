@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { PhoneCall, X } from 'lucide-react';
 import type { Language } from '../utils/translations';
 import { toBn } from '../utils/banglaNum';
-import { hasGuestAllowance } from '../firebase';
+import { hasGuestAllowance, needsEmailVerification } from '../firebase';
 import { useAuth } from './AuthProvider';
 
 interface Props {
@@ -31,7 +31,10 @@ export default function PricingModal({ isOpen, onClose, lang, onOpenAuth }: Prop
   if (!isOpen) return null;
 
   const n = (value: number) => (bn ? toBn(value) : String(value));
-  const mine = userProfile?.tier === 'premium' ? 'large' : hasGuestAllowance(user) ? 'guest' : 'own';
+  const large = userProfile?.tier === 'premium';
+  // An email account that is not confirmed gets a guest's number until it is.
+  const confirmFirst = !large && needsEmailVerification(user);
+  const mine = large ? 'large' : confirmFirst ? 'own' : hasGuestAllowance(user) ? 'guest' : 'own';
   const plans = [
     {
       id: 'guest',
@@ -74,6 +77,13 @@ export default function PricingModal({ isOpen, onClose, lang, onOpenAuth }: Prop
             <ul className="mt-1 list-disc pl-5 text-base text-stone-800 dark:text-stone-200 space-y-1">
               {plan.lines.map((line) => <li key={line}>{line}</li>)}
             </ul>
+            {plan.id === 'own' && confirmFirst && (
+              <p className="mt-2 rounded-xl bg-amber-100 dark:bg-amber-950 p-3 text-base font-bold text-amber-950 dark:text-amber-100">
+                {bn
+                  ? `ইমেইল নিশ্চিত না করা পর্যন্ত দিনে ${n(10)} বার পাবেন। ইমেইল খুলে আমাদের পাঠানো লিংকে চাপ দিন, তারপর প্রোফাইলে "যাচাই করেছি" চাপুন।`
+                  : 'Until you confirm your email you get 10 a day. Open the link we emailed you, then tap "I\'ve verified" in Profile.'}
+              </p>
+            )}
           </section>
         ))}
 

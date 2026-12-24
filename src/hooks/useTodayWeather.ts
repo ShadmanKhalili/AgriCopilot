@@ -3,6 +3,7 @@ import { fetchWithTimeout, readJsonWithTimeout } from '../utils/fetchWithTimeout
 import { todayWeatherFromFeed, type TodayWeather } from '../utils/todaySignals';
 import { sortAlerts, type WeatherAlertItem } from '../utils/weatherAlertText';
 import { dhakaDateString } from '../utils/farmTaskDates';
+import { recordGlobalSync } from '../utils/offlineCache';
 import { useOnReturn } from './useOnReturn';
 
 interface Coordinates {
@@ -28,6 +29,34 @@ interface Reading {
   alerts: WeatherAlertItem[];
 }
 const cache = new Map<string, Reading>();
+
+/** The last reading, kept on the phone so Home still has today's advice when it is opened with no signal. */
+const SAVED_KEY = 'agri.todayReading.v1';
+
+const remember = (key: string, reading: Reading): void => {
+  cache.set(key, reading);
+  recordGlobalSync(reading.at);
+  try {
+    localStorage.setItem(SAVED_KEY, JSON.stringify({ key, ...reading }));
+  } catch {
+    // No room on the phone: the reading lives until the app is closed.
+  }
+};
+
+/** The reading for a place: from memory, or the one saved on the phone. */
+const recall = (key: string): Reading | undefined => {
+  const hit = cache.get(key);
+  if (hit) return hit;
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED_KEY) || 'null');
+    if (saved?.key !== key || typeof saved.at !== 'number' || saved.at > Date.now() || typeof saved.weather?.temp !== 'number') return undefined;
+    const reading: Reading = { at: saved.at, weather: saved.weather, alerts: Array.isArray(saved.alerts) ? saved.alerts : [] };
+    cache.set(key, reading);
+    return reading;
+  } catch {
+    return undefined;
+  }
+};
 
 /** May this reading still stand as today's advice while a newer one is fetched, or when none can be? */
 export const stillToday = (at: number, now: number = Date.now()): boolean =>
@@ -57,7 +86,7 @@ const loadReading = (
     const weather = todayWeatherFromFeed(feed);
     if (!weather) throw new Error('weather feed had no current reading');
     const reading: Reading = { at: Date.now(), weather, alerts: sortAlerts(feed?.alerts) };
-    cache.set(key, reading);
+    remember(key, reading);
     return reading;
   })().finally(() => {
     if (inFlight.get(key) === started) inFlight.delete(key);
@@ -80,7 +109,7 @@ export async function getTodayReading(
   if (!location || !Number.isFinite(location.latitude) || !Number.isFinite(location.longitude)) return null;
   const key = keyFor(location);
   try {
-    const hit = cache.get(key);
+    const hit = recall(key);
     const reading = hit && Date.now() - hit.at < CACHE_MS ? hit : await loadReading(location, key, { timeoutMs: ASK_READING_TIMEOUT_MS, retries: 0 });
     return { readingAt: new Date(reading.at).toISOString(), weather: reading.weather };
   } catch (error) {
@@ -88,6 +117,16 @@ export async function getTodayReading(
     return null;
   }
 }
+
+/** Fetch today's reading again, however new the last one is. Null when it did not arrive; the old one is kept. */
+export const freshTodayReading = async (location: Coordinates): Promise<TodayWeather | null> => {
+  try {
+    return (await loadReading(location, keyFor(location), { timeoutMs: 10000, retries: 1 })).weather;
+  } catch (error) {
+    console.warn('Could not fetch the weather again:', error);
+    return null;
+  }
+};
 
 /**
  * Today's weather numbers for the Home screen's signals, and the warnings that
@@ -98,8 +137,8 @@ export async function getTodayReading(
 export function useTodayWeather(location: Coordinates | null) {
   const key = location ? keyFor(location) : null;
   const [state, setState] = useState<State>(() => {
-    const hit = key ? cache.get(key) : undefined;
-    return key && hit && Date.now() - hit.at < CACHE_MS ? readyState(key, hit) : { status: 'idle' };
+    const hit = key ? recall(key) : undefined;
+    return key && hit && stillToday(hit.at) ? readyState(key, hit) : { status: 'idle' };
   });
   const [attempt, setAttempt] = useState(0);
 
@@ -108,15 +147,18 @@ export function useTodayWeather(location: Coordinates | null) {
       setState({ status: 'idle' });
       return;
     }
-    const hit = cache.get(key);
+    const hit = recall(key);
     if (hit && Date.now() - hit.at < CACHE_MS) {
       setState(readyState(key, hit));
       return;
     }
 
     let cancelled = false;
+    // An older reading of today stays (with its time) until the new one arrives.
     const keepOr = (other: State) => (prev: State): State =>
-      prev.status === 'ready' && prev.key === key && stillToday(prev.fetchedAt) ? prev : other;
+      prev.status === 'ready' && prev.key === key && stillToday(prev.fetchedAt)
+        ? prev
+        : hit && stillToday(hit.at) ? readyState(key, hit) : other;
     setState(keepOr({ status: 'loading' }));
     (async () => {
       try {

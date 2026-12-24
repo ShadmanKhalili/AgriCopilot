@@ -28,6 +28,7 @@ import Card from './ui/Card';
 import TodayCard from './weather/TodayCard';
 import WeekStrip from './weather/WeekStrip';
 import { useOnReturn } from '../hooks/useOnReturn';
+import { usePanelActive } from '../context/PanelActive';
 
 /** A number from the feed, or undefined when it is missing or not a number. */
 const numOrUndef = (value: unknown): number | undefined =>
@@ -662,9 +663,14 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
   }, [globalLocation?.latitude, globalLocation?.longitude]);
 
   // Back in the app after a while: read the weather again, so an old forecast never stands as today's.
-  useOnReturn(() => {
-    if (globalLocation && !isLoading && (!lastUpdated || Date.now() - lastUpdated > 15 * 60 * 1000)) fetchWeatherAndAdvisory();
-  });
+  // Not while another screen is in front of it: that would only cost the farmer data.
+  const inFront = usePanelActive();
+  const readAgainIfOld = () => {
+    if (inFront && globalLocation && !isLoading && (!lastUpdated || Date.now() - lastUpdated > 15 * 60 * 1000)) fetchWeatherAndAdvisory();
+  };
+  useOnReturn(readAgainIfOld);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (lastUpdated) readAgainIfOld(); }, [inFront]);
 
   const getHumidityTooltip = (val: number | undefined) => {
     if (val === undefined) return undefined;

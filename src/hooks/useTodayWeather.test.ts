@@ -57,3 +57,25 @@ describe('stillToday', () => {
     expect(stillToday(night, night + 3_600_000)).toBe(false);
   });
 });
+
+describe('with no signal', () => {
+  it('keeps today\'s reading on the phone for the next time the app is opened', async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+    const place = { latitude: lat, longitude: 92 };
+    fetchMock.mockResolvedValue(okResponse(27));
+    await getTodayReading(place);
+    vi.resetModules(); // the app was closed: memory is gone, the phone's store is not
+    fetchMock.mockRejectedValue(new Error('offline'));
+    const again = await import('./useTodayWeather');
+    expect((await again.getTodayReading(place))?.weather.temp).toBe(27);
+    expect(await again.getTodayReading({ latitude: lat, longitude: 93 })).toBeNull();
+    expect(await again.freshTodayReading(place)).toBeNull(); // and the saved one is still there
+    expect((await again.getTodayReading(place))?.weather.temp).toBe(27);
+    vi.unstubAllGlobals();
+  });
+});

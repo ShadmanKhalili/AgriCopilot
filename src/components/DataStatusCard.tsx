@@ -1,39 +1,48 @@
 import React, { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { forceRefreshLocalCaches, formatCacheAge, getCacheSummary } from '../utils/offlineCache';
-import type { Language } from '../utils/translations';
+import { useAppSettings } from '../context/AppSettingsContext';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import { freshTodayReading } from '../hooks/useTodayWeather';
+import { fetchOfficialBulletin } from '../services/marketPrices';
+import { askForFreshData, formatCacheAge, getCacheSummary } from '../utils/offlineCache';
+import type { Language } from '../utils/translations';
 
-/** When weather and prices last reached this phone, and a button to fetch them again. */
+/**
+ * When weather and prices last reached this phone, and a button to fetch them
+ * again. What is saved stays until something newer has arrived, so pressing it
+ * with a weak signal costs nothing. It never uses one of the farmer's AI calls.
+ */
 export const DataStatusCard: React.FC<{ lang: Language }> = ({ lang }) => {
   const bn = lang === 'bn';
   const isOnline = useNetworkStatus();
+  const { location } = useAppSettings();
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState<number | null>(null);
 
+  const read = () => void getCacheSummary().then((s) => setLast(s.lastSyncTimestamp)).catch(() => undefined);
   useEffect(() => {
-    let live = true;
-    const read = () => void getCacheSummary().then((s) => live && setLast(s.lastSyncTimestamp)).catch(() => undefined);
     read();
-    window.addEventListener('agri:force-refresh-cache', read);
     window.addEventListener('storage', read);
-    return () => {
-      live = false;
-      window.removeEventListener('agri:force-refresh-cache', read);
-      window.removeEventListener('storage', read);
-    };
+    return () => window.removeEventListener('storage', read);
   }, []);
 
   const refresh = async () => {
     setBusy(true);
     try {
-      await forceRefreshLocalCaches();
-      toast.success(bn ? 'নতুন তথ্য আনা হচ্ছে।' : 'Getting new information.');
-    } catch (err) {
-      console.error('Could not refresh the saved data:', err);
-      toast.error(bn ? 'এখন আনা গেল না। আবার চেষ্টা করুন।' : 'That did not work. Please try again.');
+      const [weather, prices] = await Promise.all([
+        location ? freshTodayReading(location) : Promise.resolve(null),
+        fetchOfficialBulletin().catch(() => null),
+      ]);
+      const arrived = location ? weather !== null : prices !== null && !prices.stale;
+      if (arrived) {
+        askForFreshData(); // the Weather screen, when it is open, reads again too
+        toast.success(bn ? 'নতুন তথ্য এসেছে।' : 'New information has arrived.');
+      } else {
+        toast.error(bn ? 'এখন আনা গেল না। আগের তথ্য ফোনে রয়ে গেছে।' : 'Could not get it now. What was saved is still on the phone.');
+      }
     } finally {
+      read();
       setBusy(false);
     }
   };

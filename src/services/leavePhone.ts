@@ -44,6 +44,9 @@ export const stopAlerts = async (waitMs = SEND_WAIT_MS): Promise<void> => {
   await within(disableNotifications().then(() => undefined), waitMs, undefined);
 };
 
+/** Forget one person's saved morning briefings on this phone. */
+export const forgetBriefings = (uid: string): Promise<void> => clearBriefingCaches(uid);
+
 /**
  * After sign-out: remove what this phone kept. `allSent` false means Firestore
  * still holds records for that account that never reached the server. Those stay

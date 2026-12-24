@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { Language } from '../utils/translations';
 import { signInErrorText } from '../utils/authErrors';
 import { useAuth } from './AuthProvider';
+import { sendPasswordReset } from '../firebase';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -55,7 +56,12 @@ export default function AuthModal({ isOpen, onClose, lang }: AuthModalProps) {
     try {
       if (mode === 'signup') {
         await signUpWithEmail(email.trim(), password, name.trim());
-        toast.success(bn ? 'অ্যাকাউন্ট তৈরি হয়েছে!' : 'Account created!');
+        toast.success(
+          bn
+            ? 'অ্যাকাউন্ট হয়েছে। এখন ইমেইল খুলে আমাদের পাঠানো লিংকে চাপ দিন, তাহলে দিনে ১০০ বার এআই পাবেন।'
+            : 'Account created. Now open your email and tap the link we sent, to get 100 AI answers a day.',
+          { duration: 10000 }
+        );
       } else if (!(await loginWithEmail(email.trim(), password))) {
         return;
       }
@@ -65,6 +71,32 @@ export default function AuthModal({ isOpen, onClose, lang }: AuthModalProps) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const forgotPassword = async () => {
+    const address = email.trim();
+    if (!address.includes('@')) {
+      toast.error(bn ? 'আগে উপরে আপনার ইমেইল লিখুন।' : 'First write your email above.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await sendPasswordReset(address);
+    } catch (error: any) {
+      // "No such account" is not told apart: it would show strangers who has one.
+      if (error?.code !== 'auth/user-not-found') {
+        toast.error(signInErrorText(error, lang, 'email'), { duration: 6000 });
+        return;
+      }
+    } finally {
+      setLoading(false);
+    }
+    toast.success(
+      bn
+        ? 'এই ইমেইলে অ্যাকাউন্ট থাকলে একটি লিংক যাবে। ইমেইল খুলে সেই লিংকে চাপ দিয়ে নতুন পাসওয়ার্ড দিন।'
+        : 'If this email has an account, a link is on its way. Open it to choose a new password.',
+      { duration: 10000 }
+    );
   };
 
   return (
@@ -167,6 +199,16 @@ export default function AuthModal({ isOpen, onClose, lang }: AuthModalProps) {
                       <Loader2 className="h-6 w-6 animate-spin" aria-label={bn ? 'অপেক্ষা করুন' : 'Please wait'} />
                     ) : mode === 'login' ? (bn ? 'প্রবেশ করুন' : 'Sign in') : (bn ? 'অ্যাকাউন্ট খুলুন' : 'Create account')}
                   </button>
+                  {mode === 'login' && (
+                    <button
+                      type="button"
+                      onClick={forgotPassword}
+                      disabled={loading}
+                      className="min-h-[48px] w-full text-base font-bold text-emerald-800 underline underline-offset-4 disabled:opacity-60 dark:text-emerald-300"
+                    >
+                      {bn ? 'পাসওয়ার্ড ভুলে গেছেন?' : 'Forgot your password?'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
