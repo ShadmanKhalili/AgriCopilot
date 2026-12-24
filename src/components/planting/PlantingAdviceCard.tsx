@@ -132,7 +132,7 @@ export default function PlantingAdviceCard({ lang, globalLocation, onNavigateTab
         await Promise.all(
           seasonsNeedingTotals(seasons).map(async (s) => {
             const [expenses, sales] = await Promise.all([listExpenses(uid, s.id), listSales(uid, s.id)]);
-            const totals = seasonTotals(expenses, sales);
+            const totals = seasonTotals(expenses, sales, s);
             // Costs ahead of the sales are not a loss while part of the crop is unsold.
             const settled = unsoldMon(s.harvestMon, totals.soldMon) === 0;
             netById[s.id] = totals.profit !== null && (settled || totals.profit > 0) ? totals.profit : null;

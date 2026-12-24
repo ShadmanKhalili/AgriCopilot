@@ -179,7 +179,7 @@ export const seasonForecast = (input: SeasonForecastInput): SeasonForecast => {
   const sales = (Array.isArray(input.sales) ? input.sales : []).filter(
     (s) => positive(s?.quantityMon) && positive(s?.pricePerMon)
   );
-  const totals = seasonTotals(expenses, sales);
+  const totals = seasonTotals(expenses, sales, season);
   const decimals = positive(input.landDecimals) ? input.landDecimals : null;
   const bigha = decimals ? decimals / LAND_UNIT_DECIMALS.bigha : null;
   const harvested = isHarvested(season, today);

@@ -49,6 +49,7 @@ import {
   cleanSeasonProgress,
   isDay,
   plotDecimals,
+  costsOnlyAhead,
   seasonTotals,
   type LandUnit,
 } from './farm-record-model.ts';
@@ -144,8 +145,10 @@ export interface MoneyFacts {
   /** Null when no sale is recorded. */
   salesTotal: number | null;
   soldMon: number | null;
-  /** Recorded sales minus recorded costs; null until there is at least one of each. */
+  /** Recorded sales minus recorded costs; null until there is at least one of each (a failed crop loses its costs). */
   profit: number | null;
+  /** Costs are ahead of the sales, but the crop is not all sold: not a loss yet. */
+  cropNotAllSold?: boolean;
   /** Up to 3 biggest cost categories. */
   topCategories: Array<{ category: string; label: string; amount: number }>;
   /** True when a page limit was hit, so the totals may be too low. */
@@ -596,7 +599,9 @@ const seasonSection = (facts: FarmerFacts): Section => {
       lines.push(
         m.profit === null
           ? '- Profit so far: unknown (needs at least one sale and one cost)'
-          : `- Recorded sales minus recorded costs: ${money(m.profit)} ${m.currency} (a running figure, not a forecast)`
+          : m.cropNotAllSold && m.profit < 0
+            ? `- Recorded costs are ${money(-m.profit)} ${m.currency} more than recorded sales so far. The crop is not all sold, so this is NOT a loss: say "বিক্রির চেয়ে খরচ বেশি", never "লোকসান", "ক্ষতি" or loss`
+            : `- Recorded sales minus recorded costs: ${money(m.profit)} ${m.currency} (a running figure, not a forecast)`
       );
       if (m.incomplete) lines.push('- Note: only the first entries were read, so totals may be too low');
     }
@@ -1071,7 +1076,8 @@ const readMoney = async (
   const sold = sales.docs.filter((d) => isPositive(d.data.quantityMon) && isPositive(d.data.pricePerMon));
   const totals = seasonTotals(
     costs.map((d) => ({ amount: d.data.amount as number })),
-    sold.map((d) => ({ quantityMon: d.data.quantityMon as number, pricePerMon: d.data.pricePerMon as number }))
+    sold.map((d) => ({ quantityMon: d.data.quantityMon as number, pricePerMon: d.data.pricePerMon as number })),
+    active.data
   );
   const byCategory = new Map<string, number>();
   for (const d of costs) {
@@ -1090,6 +1096,7 @@ const readMoney = async (
     salesTotal: sold.length > 0 ? totals.revenue : null,
     soldMon: sold.length > 0 ? totals.soldMon : null,
     profit: totals.profit,
+    ...(costsOnlyAhead(totals.profit, active.data?.harvestMon, totals.soldMon) ? { cropNotAllSold: true } : {}),
     topCategories,
     ...(expenses.more || sales.more ? { incomplete: true } : {}),
   };

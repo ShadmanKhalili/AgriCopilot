@@ -38,6 +38,7 @@ import { isConsultationUnread } from '../utils/expertReadState';
 import {
   affiliationLabel,
   categoryLabel,
+  shownStatus,
   statusColor,
   statusLabel,
   SLA_CHIPS,
@@ -159,13 +160,13 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
   const activeConsultations = useMemo(
     () =>
       consultations.filter((c) =>
-        ['requested', 'accepted', 'in_progress', 'awaiting_farmer', 'escalated'].includes(c.status)
+        ['requested', 'accepted', 'in_progress', 'awaiting_farmer', 'escalated'].includes(shownStatus(c))
       ),
     [consultations]
   );
 
   const pastConsultations = useMemo(
-    () => consultations.filter((c) => ['resolved', 'closed', 'cancelled', 'expired'].includes(c.status)),
+    () => consultations.filter((c) => ['resolved', 'closed', 'cancelled', 'expired'].includes(shownStatus(c))),
     [consultations]
   );
 
@@ -278,10 +279,10 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
               </span>
               <span
                 className={`text-sm font-black px-2 py-0.5 rounded-full border ${statusColor(
-                  c.status
+                  shownStatus(c)
                 )}`}
               >
-                {statusLabel(c.status, lang)}
+                {statusLabel(shownStatus(c), lang)}
               </span>
               {unread && (
                 <span className="text-sm font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
@@ -373,7 +374,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
           </p>
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400 max-w-md mx-auto">
             {bn
-              ? 'পাসওয়ার্ড লাগবে না। অতিথি হিসেবে শুরু করুন — পরে Google যুক্ত করলে আপনার অনুরোধ ও চ্যাট একই অ্যাকাউন্টে সংরক্ষিত থাকবে।'
+              ? 'পাসওয়ার্ড লাগবে না। অতিথি হিসেবে শুরু করুন — পরে গুগল যুক্ত করলে আপনার অনুরোধ ও চ্যাট একই অ্যাকাউন্টে সংরক্ষিত থাকবে।'
               : 'No sign-in or password needed. Start as a guest — link Google later and your requests and chats stay on the same account.'}
           </p>
           {guestError && (
@@ -396,7 +397,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
               onClick={() => void signIn()}
               className="min-h-[48px] px-5 rounded-2xl bg-white dark:bg-stone-800 border-2 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 font-black text-sm active:scale-95 transition-all"
             >
-              {bn ? 'Google দিয়ে ঢুকুন' : 'Sign in with Google'}
+              {bn ? 'গুগল দিয়ে ঢুকুন' : 'Sign in with Google'}
             </button>
             <a
               href="tel:16123"
@@ -432,7 +433,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
                   </p>
                   <p className="text-sm font-medium text-amber-800 dark:text-amber-300 mt-0.5">
                     {bn
-                      ? 'ব্রাউজার ডেটা মুছলে অনুরোধ ও চ্যাট হারাতে পারে। Google যুক্ত করলে সব একই অ্যাকাউন্টে সংরক্ষিত থাকবে।'
+                      ? 'ব্রাউজার ডেটা মুছলে অনুরোধ ও চ্যাট হারাতে পারে। গুগল যুক্ত করলে সব একই অ্যাকাউন্টে সংরক্ষিত থাকবে।'
                       : 'Clearing browser data can lose your requests and chats. Link Google to keep everything on one account.'}
                   </p>
                 </div>
@@ -444,7 +445,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
                 className="min-h-[48px] px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-black shrink-0 active:scale-95 transition-all disabled:opacity-60 flex items-center justify-center gap-2"
               >
                 {savingGuest && <Loader2 className="w-4 h-4 animate-spin" />}
-                {bn ? 'Google যুক্ত করুন' : 'Link Google'}
+                {bn ? 'গুগল যুক্ত করুন' : 'Link Google'}
               </button>
             </div>
           )}

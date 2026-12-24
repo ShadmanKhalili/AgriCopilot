@@ -857,7 +857,7 @@ describe('ruleBriefing: lines', () => {
 
     it('says a loss in words, without a minus sign', () => {
       const line = moneyLines({ ...base, costTotal: 9000, salesTotal: 4000, profit: -5000 })[0];
-      expect(line).toBe('এ পর্যন্ত খরচ ৳৯,০০০, বিক্রি ৳৪,০০০। লেখা হিসাবে এখন পর্যন্ত লোকসান ৳৫,০০০।');
+      expect(line).toBe('এ পর্যন্ত খরচ ৳৯,০০০, বিক্রি ৳৪,০০০। এখন পর্যন্ত বিক্রির চেয়ে খরচ ৳৫,০০০ বেশি।');
       expect(line).not.toContain('-');
     });
 

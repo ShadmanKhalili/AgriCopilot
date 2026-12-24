@@ -25,6 +25,7 @@ import {
   affiliationLabel,
   categoryLabel,
   formatCountdown,
+  shownStatus,
   statusColor,
   statusLabel,
   type Consultation,
@@ -263,10 +264,10 @@ export default function ExpertWorkspace({ lang }: ExpertWorkspaceProps) {
                       </span>
                       <span
                         className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${statusColor(
-                          c.status
+                          shownStatus(c)
                         )}`}
                       >
-                        {statusLabel(c.status, lang)}
+                        {statusLabel(shownStatus(c), lang)}
                       </span>
                       {unread && (
                         <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">

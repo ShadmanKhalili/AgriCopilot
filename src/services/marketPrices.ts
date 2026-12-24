@@ -22,6 +22,7 @@
 import { fetchWithTimeout, readJsonWithTimeout } from '../utils/fetchWithTimeout';
 import { safeStorage } from '../utils/security';
 import { dhakaDateString } from '../utils/farmTaskDates';
+import { bulletinUnit } from '../../netlify/functions/_shared/price-trend';
 
 /** One commodity, as published in the bulletin. */
 export interface BulletinPrice {
@@ -188,7 +189,7 @@ export const bulletinPromptContext = (
   const date = bulletin.fetchedAt.slice(0, 10);
   const lines = bulletin.prices.map(
     (price) =>
-      `- ${price.name} (${price.label}): ${price.low} - ${price.high} BDT/kg${
+      `- ${price.name} (${price.label}): ${price.low} - ${price.high} BDT/${bulletinUnit(price.id) === 'hali' ? 'hali (4 eggs)' : 'kg'}${
         price.changePct !== null
           ? ` (${price.direction === 'down' ? 'down' : price.direction === 'up' ? 'up' : 'change'} ${Math.abs(price.changePct)}% on the previous day)`
           : ''
@@ -208,7 +209,7 @@ export const bulletinPromptContext = (
   return [
     `OFFICIAL REFERENCE PRICES — Department of Agricultural Marketing (DAM) daily bulletin, ${bulletin.bulletinDate ? `dated ${bulletin.bulletinDate}` : 'date not printed'}, fetched ${date}.`,
     `Source: ${bulletin.sourceUrl}`,
-    'These are the price ranges (lowest to highest) the government published for Dhaka markets, in BDT per kg.',
+    'These are the price ranges (lowest to highest) the government published for Dhaka markets, in BDT per kg (eggs: per hali, 4 eggs).',
     'They are not farm-gate prices and not a wholesale/retail split. Use them as the reference figure.',
     ...lines,
     ...(produceNote ? [produceNote] : []),

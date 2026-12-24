@@ -22,7 +22,7 @@ interface Props {
   active?: boolean;
 }
 
-type Money = { seasonId: string; totals: SeasonTotals; expenses: Expense[]; sales: Sale[] } | 'error' | null;
+type Money = { seasonId: string; expenses: Expense[]; sales: Sale[] } | 'error' | null;
 
 /**
  * "My season" on Home: the crop being grown, which day it is, how far through
@@ -58,7 +58,7 @@ export default function MySeasonCard({ lang, uid, onNavigate, active = true }: P
           import('../../services/farmRecord'),
         ]);
         const [expenses, sales] = await Promise.all([listExpenses(uid, seasonId), listSales(uid, seasonId)]);
-        if (!cancelled) setMoney({ seasonId, totals: seasonTotals(expenses, sales), expenses, sales });
+        if (!cancelled) setMoney({ seasonId, expenses, sales });
       } catch (error) {
         console.warn('Could not load the season money for Home:', error);
         if (!cancelled) setMoney((prev) => keep(prev) ?? 'error');
@@ -68,7 +68,7 @@ export default function MySeasonCard({ lang, uid, onNavigate, active = true }: P
   }, [uid, seasonId, attempt]);
 
   const current = money && money !== 'error' && money.seasonId === seasonId ? money : null;
-  const totals = current ? current.totals : null;
+  const totals = useMemo(() => (current ? seasonTotals(current.expenses, current.sales, season) : null), [current, season]);
   const loaded: 'loading' | 'none' | 'error' | 'ready' =
     state.status === 'ready' ? (money === 'error' ? 'error' : totals ? 'ready' : 'loading') : state.status;
 

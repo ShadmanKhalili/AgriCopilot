@@ -180,8 +180,8 @@ export default function FarmRecordPrint({ lang, record, score, farmerName, distr
         )}
         <p className="mt-1 text-[9pt]">
           {t(
-            'লাভ বা ক্ষতি = বিক্রির আয় - লেখা খরচ। শুধু যে মৌসুমে বিক্রি ও খরচ দুটোই লেখা আছে, তার হিসাব ধরা হয়েছে।',
-            'Profit or loss = money from sales minus the costs noted. Only seasons with both a sale and costs noted are counted.'
+            'লাভ বা ক্ষতি = বিক্রির আয় - লেখা খরচ। যে মৌসুমে বিক্রি ও খরচ দুটোই লেখা আছে, শুধু তার হিসাব ধরা হয়েছে; ফসল নষ্ট হলে (০ মণ) পুরো খরচ ক্ষতি।',
+            'Profit or loss = money from sales minus the costs noted. Only seasons with both a sale and costs noted are counted; a failed crop (0 mon) loses all its costs.'
           )}
           {totals.profit !== null && totals.incomeWithoutCosts > 0 && (
             <>

@@ -301,8 +301,8 @@ export default function LenderView({ lang, record, score, farmerName, district, 
 
               <p className="mt-2 text-sm print:text-[9pt]">
                 {t(
-                  'লাভ বা ক্ষতি = বিক্রির আয় - লেখা খরচ; শুধু যে মৌসুমে বিক্রি ও খরচ দুটোই লেখা আছে। ফলন/বিঘা = মোট ফলন ÷ জমি (৩৩ শতাংশ = ১ বিঘা)।',
-                  'Profit or loss = sales minus the costs written; only seasons with both. Yield per bigha = harvest ÷ land (33 decimals = 1 bigha).'
+                  'লাভ বা ক্ষতি = বিক্রির আয় - লেখা খরচ; যে মৌসুমে দুটোই লেখা আছে; ফসল নষ্ট হলে (০ মণ) পুরো খরচ ক্ষতি। ফলন/বিঘা = মোট ফলন ÷ জমি (৩৩ শতাংশ = ১ বিঘা)।',
+                  'Profit or loss = sales minus the costs written; only seasons with both; a failed crop (0 mon) loses all its costs. Yield per bigha = harvest ÷ land (33 decimals = 1 bigha).'
                 )}
                 {summary.totals.unsoldMon > 0 &&
                   ' ' +

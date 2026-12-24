@@ -114,7 +114,7 @@ interface Candidate {
 
 export const seasonSummary = (input: SeasonSummaryInput): SeasonSummary => {
   const { season, expenses, sales, benchmark } = input;
-  const totals = seasonTotals(expenses, sales);
+  const totals = seasonTotals(expenses, sales, season);
   const decimals =
     typeof input.landDecimals === 'number' && Number.isFinite(input.landDecimals) && input.landDecimals > 0
       ? input.landDecimals

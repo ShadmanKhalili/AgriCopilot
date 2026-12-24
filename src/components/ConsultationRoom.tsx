@@ -38,6 +38,7 @@ import {
   CONSENT_ITEMS,
   MAX_VOICE_NOTE_CHARS,
   formatCountdown,
+  shownStatus,
   statusColor,
   statusLabel,
   urgencyLabel,
@@ -472,10 +473,10 @@ export default function ConsultationRoom({ lang, consultationId, onClose, viewer
                 <h3 className="font-black text-base truncate">{counterpart || (bn ? 'কৃষক' : 'Farmer')}</h3>
                 <span
                   className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${statusColor(
-                    consultation.status
+                    shownStatus(consultation, nowTick)
                   )}`}
                 >
-                  {statusLabel(consultation.status, lang)}
+                  {statusLabel(shownStatus(consultation, nowTick), lang)}
                 </span>
                 {isActiveStatus && (
                   <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-white/15 flex items-center gap-1">

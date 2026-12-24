@@ -25,6 +25,7 @@ import {
   CROP_KEY_MAX,
   type ExpenseCategory,
 } from '../../../src/utils/seasonMath.ts';
+import { asciiDigits, saidNumbers } from './said-numbers.ts';
 import { BUYER_TYPES, BUYER_LABELS, MAX_PRICE_PER_MON, MAX_QUANTITY_MON, type BuyerType } from './farm-record-model.ts';
 import {
   MEMORY_CATEGORIES,
@@ -241,7 +242,7 @@ export const ACTION_TOOL_NAMES = ACTION_DECLARATIONS.map((d) => d.name);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Bangla digits to ASCII. */
-export const asciiDigits = (s: string): string => s.replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09e6));
+export { asciiDigits };
 
 /** True for a real calendar day written YYYY-MM-DD (2026-02-30 is not one). */
 export const isRealDay = (value: unknown): value is string => {
@@ -333,112 +334,6 @@ export const reminderDay = (args: Record<string, unknown>, today: string, said?:
 
 const nfc = (s: string) => s.normalize('NFC');
 
-/** Number words (Bangla and English). Keys are NFC so য় / ড় match in either spelling. */
-const WORD_BASES: Record<string, number> = Object.fromEntries(
-  Object.entries({
-    'এক': 1, 'দুই': 2, 'দু': 2, 'তিন': 3, 'চার': 4, 'পাঁচ': 5, 'পাচ': 5, 'ছয়': 6, 'সাত': 7, 'আট': 8, 'নয়': 9, 'দশ': 10,
-    'এগারো': 11, 'বারো': 12, 'তেরো': 13, 'চৌদ্দ': 14, 'পনেরো': 15, 'ষোলো': 16, 'সতেরো': 17, 'আঠারো': 18, 'উনিশ': 19,
-    'বিশ': 20, 'পঁচিশ': 25, 'ত্রিশ': 30, 'চল্লিশ': 40, 'পঞ্চাশ': 50, 'ষাট': 60, 'সত্তর': 70, 'আশি': 80, 'নব্বই': 90,
-    'দেড়': 1.5, 'আড়াই': 2.5,
-    one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
-    twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
-  }).map(([k, v]) => [nfc(k), v])
-);
-const WORD_MULTS: Record<string, number> = Object.fromEntries(
-  Object.entries({
-    'হাজার': 1000, 'লাখ': 100000, 'লক্ষ': 100000, 'শত': 100, 'শো': 100, 'শ': 100,
-    hundred: 100, thousand: 1000, lakh: 100000, lac: 100000,
-  }).map(([k, v]) => [nfc(k), v])
-);
-const MULT_SUFFIXES = Object.keys(WORD_MULTS).sort((a, b) => b.length - a.length);
-const SADE = nfc('সাড়ে');
-const hasKey = (o: Record<string, number>, k: string) => Object.prototype.hasOwnProperty.call(o, k);
-
-/** "নয়শো" -> ["নয়", "শো"]; a word that is not a number word stays whole. */
-const splitWord = (w: string): string[] => {
-  if (hasKey(WORD_BASES, w) || hasKey(WORD_MULTS, w) || w === SADE) return [w];
-  for (const m of MULT_SUFFIXES) {
-    if (w.length > m.length && w.endsWith(m) && hasKey(WORD_BASES, w.slice(0, -m.length))) return [w.slice(0, -m.length), m];
-  }
-  return [w];
-};
-
-/** Numbers spoken as words in `text`: "নয়শো" 900, "দেড় হাজার" 1500, "সাড়ে তিন হাজার" 3500, "nine hundred" 900. */
-export const wordNumbers = (text: string): number[] => {
-  const words = (nfc(text).toLowerCase().replace(/[\u200c\u200d]/g, '').match(/[\u0980-\u09ff]+|[a-z]+/g) ?? []).flatMap(splitWord);
-  const out: number[] = [];
-  let total = 0;
-  let last = 0;
-  let open = false;
-  const flush = () => {
-    if (open) out.push(total);
-    total = 0;
-    last = 0;
-    open = false;
-  };
-  const add = (v: number, english: boolean) => {
-    // "এক হাজার পাঁচশো" 1500, "two thousand five hundred" 2500, "twenty five" 25: a smaller term continues the number.
-    if (open && v < last && (last >= 100 || (english && last >= 20 && last % 10 === 0 && v < 10))) {
-      total += v;
-      last = v;
-    } else {
-      flush();
-      total = v;
-      last = v;
-      open = true;
-    }
-  };
-  for (let i = 0; i < words.length; ) {
-    const w = words[i];
-    let v: number;
-    let used = 1;
-    if (w === SADE && i + 1 < words.length && hasKey(WORD_BASES, words[i + 1])) {
-      v = WORD_BASES[words[i + 1]] + 0.5;
-      used = 2;
-    } else if (hasKey(WORD_BASES, w)) {
-      v = WORD_BASES[w];
-    } else if (hasKey(WORD_MULTS, w)) {
-      add(WORD_MULTS[w], /^[a-z]/.test(w));
-      i += 1;
-      continue;
-    } else {
-      flush();
-      i += 1;
-      continue;
-    }
-    const next = words[i + used];
-    if (next !== undefined && hasKey(WORD_MULTS, next)) {
-      v *= WORD_MULTS[next];
-      used += 1;
-    }
-    add(v, /^[a-z]/.test(w));
-    i += used;
-  }
-  flush();
-  return out;
-};
-
-const MULT_ALT = ['হাজার', 'লাখ', 'লক্ষ', 'শত', 'শো', 'শ', 'thousand', 'hundred', 'lakh', 'lac', 'k'].map(nfc).join('|');
-const DIGIT_NUMBER_RE = new RegExp(`(${nfc('সাড়ে')}\\s*)?(\\d+(?:\\.\\d+)?)(?:\\s*(${MULT_ALT})(?![a-z\\u0980-\\u09ff]))?`, 'gi');
-
-/** Digit numbers in `text`, Bangla digits and commas handled; "৫ হাজার" also gives 5000, "সাড়ে ৩ হাজার" 3500. */
-export const digitNumbers = (text: string): number[] => {
-  const base = asciiDigits(nfc(text)).toLowerCase();
-  const out: number[] = [];
-  // "1,200" and Bangladesh's "1,00,000" are one number; a list like "900,1200" is read both ways.
-  for (const variant of [base.replace(/(\d),(?=\d)/g, '$1'), base.replace(/,/g, ' ')]) {
-    for (const m of variant.matchAll(DIGIT_NUMBER_RE)) {
-      const n = Number(m[2]);
-      if (!Number.isFinite(n)) continue;
-      out.push(n);
-      const mult = m[3] ? (m[3] === 'k' ? 1000 : WORD_MULTS[m[3]]) : 0;
-      if (mult) out.push((n + (m[1] ? 0.5 : 0)) * mult);
-      else if (m[1]) out.push(n + 0.5);
-    }
-  }
-  return out;
-};
-
 export interface FarmerSaid {
   /** Was this number in the farmer's words? */
   has: (n: number) => boolean;
@@ -456,8 +351,7 @@ const numKey = (n: number) => Math.round(n * 1000);
  */
 export const farmerSaid = (texts: string[], today: string): FarmerSaid => {
   const joined = texts.map((t) => String(t ?? '')).join('\n');
-  // The digits are taken out first, so the হাজার of "৫ হাজার" is not read as a number of its own.
-  const nums = [...digitNumbers(joined), ...wordNumbers(asciiDigits(nfc(joined)).toLowerCase().replace(DIGIT_NUMBER_RE, ' . '))];
+  const nums = saidNumbers(joined);
   const keys = new Set(nums.map(numKey));
   const lower = nfc(joined).toLowerCase();
   const days: string[] = [];

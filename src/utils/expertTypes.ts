@@ -306,6 +306,18 @@ export const urgencyLabel = (urgency: ConsultationUrgency, lang: string): string
   return bn ? 'লক্ষ্য ২৪ ঘণ্টা' : 'Target 24 hours';
 };
 
+const OPEN: ConsultationStatus[] = ['requested', 'accepted', 'in_progress', 'awaiting_farmer', 'escalated'];
+
+/**
+ * The status to show. A request whose time ran out can no longer be read or
+ * answered by the expert, so it is "expired" even though the record still says
+ * "requested".
+ */
+export const shownStatus = (c: Pick<Consultation, 'status' | 'consentExpiresAtMs'>, now: number = Date.now()): ConsultationStatus =>
+  OPEN.includes(c.status) && typeof c.consentExpiresAtMs === 'number' && c.consentExpiresAtMs > 0 && c.consentExpiresAtMs <= now
+    ? 'expired'
+    : c.status;
+
 export const statusLabel = (status: ConsultationStatus, lang: string): string => {
   const bn = lang === 'bn';
   const map: Record<ConsultationStatus, [string, string]> = {

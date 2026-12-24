@@ -372,7 +372,7 @@ export const loadFarmRecord = async (uid: string | null): Promise<FarmRecord> =>
       // A plot that was deleted leaves the season unlinked, not pointing at nothing.
       const season = { ...raw };
       if (season.plotId && !plotIds.has(season.plotId)) delete season.plotId;
-      return { season, expenses, sales, totals: seasonTotals(expenses, sales) };
+      return { season, expenses, sales, totals: seasonTotals(expenses, sales, season) };
     })
   );
   return { plots, seasons: records };

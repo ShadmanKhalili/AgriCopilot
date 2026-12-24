@@ -283,6 +283,29 @@ describe('farmer record tools', () => {
     expect(paths.every((p) => p.startsWith('/documents/users/farmer-1/'))).toBe(true);
   });
 
+  it.each([
+    ['part of the crop is unsold', { stage: { stringValue: 'harvested' }, harvestMon: { integerValue: '40' } }, true, -3000, true],
+    ['all of it is sold', { stage: { stringValue: 'harvested' }, harvestMon: { integerValue: '5' } }, true, -3000, false],
+    ['the crop failed', { stage: { stringValue: 'harvested' }, harvestMon: { integerValue: '0' } }, false, -9000, false],
+  ])('costs above sales: %s', async (_name, fields, sold, profit, notAllSold) => {
+    const adminFetch = vi.fn(async (path: string) => {
+      if (path.startsWith('/documents/users/farmer-1/seasons?')) {
+        return json(200, { documents: [{ name: 'x/seasons/s1', fields: { crop: { stringValue: 'onion' }, ...fields } }] });
+      }
+      if (path.includes('/expenses')) {
+        return json(200, { documents: [{ name: 'e1', fields: { amount: { integerValue: '9000' }, category: { stringValue: 'seeds' } } }] });
+      }
+      if (path.includes('/sales') && sold) {
+        return json(200, { documents: [{ name: 'x1', fields: { quantityMon: { integerValue: '5' }, pricePerMon: { integerValue: '1200' } } }] });
+      }
+      return json(404, {});
+    });
+    const { runner } = make(FACTS, null, makeDeps({ adminFetch }));
+    const out: any = await runner.run('get_my_money', { crop: 'onion' }, signal);
+    expect(out.money.profit).toBe(profit);
+    expect(out.money.cropNotAllSold === true).toBe(notAllSold);
+  });
+
   it('money for a named crop prefers an open season over a newer harvested one', async () => {
     const asked: string[] = [];
     const adminFetch = vi.fn(async (path: string) => {
@@ -334,7 +357,7 @@ describe('get_market_price', () => {
       date: null,
       fetchedOn: '2026-11-28',
       stale: false,
-      prices: [{ item: 'পেঁয়াজ (দেশী)', low: 110, high: 120 }],
+      prices: [{ item: 'পেঁয়াজ (দেশী)', low: 110, high: 120, per: 'kg' }],
     });
     const en: any = await make().runner.run('get_market_price', { crop: 'Onion' }, signal);
     expect(en.prices[0].low).toBe(110);

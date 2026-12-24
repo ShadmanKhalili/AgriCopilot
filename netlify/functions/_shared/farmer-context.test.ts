@@ -224,6 +224,16 @@ describe('formatFarmerContext', () => {
     expect(text).toContain('totals may be too low');
   });
 
+  it('does not call unsold crop a loss', () => {
+    const facts = fullFacts();
+    facts.money = {
+      currency: 'BDT', costTotal: 9000, costCount: 2, salesTotal: 6000, soldMon: 5, profit: -3000, cropNotAllSold: true, topCategories: [],
+    };
+    const text = formatFarmerContext(facts, 'bn');
+    expect(text).toContain('Recorded costs are 3000 BDT more than recorded sales so far');
+    expect(text).toContain('NOT a loss');
+  });
+
   it('keeps a missing weather number as unknown, never 0', () => {
     const facts = fullFacts();
     facts.weather = { tempC: 31, rainChancePct: null, windKmh: undefined };

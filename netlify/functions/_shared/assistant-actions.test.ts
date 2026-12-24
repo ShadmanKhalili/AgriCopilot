@@ -1,3 +1,4 @@
+import { saidNumbers } from './said-numbers';
 import { describe, expect, it, vi } from 'vitest';
 import {
   ACTION_DECLARATIONS,
@@ -6,7 +7,6 @@ import {
   PROPOSAL_ID_RE,
   addDays,
   createActionCollector,
-  digitNumbers,
   farmerSaid,
   isRealDay,
   memoryTextProblem,
@@ -18,7 +18,6 @@ import {
   resolveSeason,
   stripSavedClaims,
   toNumber,
-  wordNumbers,
   type SeasonDoc,
 } from './assistant-actions.ts';
 import { canonicalCrop, createAssistantTools, type AssistantToolDeps } from './assistant-tools.ts';
@@ -613,31 +612,74 @@ describe('runAssistantTurn with the proposal tools', () => {
 
 describe('what the farmer said', () => {
   it('reads Bangla and ASCII digits, commas, ৳, decimals and "হাজার"', () => {
-    expect(digitNumbers('আজ ৯০০ টাকার ইউরিয়া')).toContain(900);
-    expect(digitNumbers('৳৯০০')).toContain(900);
-    expect(digitNumbers('১,২০০ টাকা')).toContain(1200);
-    expect(digitNumbers('1,00,000 tk')).toContain(100000);
-    expect(digitNumbers('১০.৫ মণ')).toContain(10.5);
-    expect(digitNumbers('৫ হাজার টাকা')).toEqual(expect.arrayContaining([5, 5000]));
-    expect(digitNumbers('সাড়ে ৩ হাজার')).toContain(3500);
-    expect(digitNumbers('2 lakh')).toContain(200000);
-    expect(digitNumbers('50 kg')).not.toContain(50000);
+    expect(saidNumbers('আজ ৯০০ টাকার ইউরিয়া')).toContain(900);
+    expect(saidNumbers('৳৯০০')).toContain(900);
+    expect(saidNumbers('১,২০০ টাকা')).toContain(1200);
+    expect(saidNumbers('1,00,000 tk')).toContain(100000);
+    expect(saidNumbers('১০.৫ মণ')).toContain(10.5);
+    expect(saidNumbers('৫ হাজার টাকা')).toEqual([5000]);
+    expect(saidNumbers('সাড়ে ৩ হাজার')).toContain(3500);
+    expect(saidNumbers('2 lakh')).toContain(200000);
+    expect(saidNumbers('50 kg')).not.toContain(50000);
   });
 
   it('reads simple number words, Bangla and English', () => {
-    expect(wordNumbers('নয়শো টাকা')).toEqual([900]);
-    expect(wordNumbers('দেড় হাজার টাকা')).toEqual([1500]);
-    expect(wordNumbers('পাঁচ হাজার')).toEqual([5000]);
-    expect(wordNumbers('আড়াইশো')).toEqual([250]);
-    expect(wordNumbers('সাড়ে তিন হাজার')).toEqual([3500]);
-    expect(wordNumbers('এক হাজার পাঁচশো')).toEqual([1500]);
-    expect(wordNumbers('দুই লাখ')).toEqual([200000]);
-    expect(wordNumbers('পঞ্চাশ টাকা')).toEqual([50]);
-    expect(wordNumbers('দুই মণ আলু দেড় হাজার টাকা')).toEqual([2, 1500]);
-    expect(wordNumbers('nine hundred taka')).toEqual([900]);
-    expect(wordNumbers('two thousand five hundred')).toEqual([2500]);
-    expect(wordNumbers('twenty five')).toEqual([25]);
-    expect(wordNumbers('আজ সার কিনলাম')).toEqual([]);
+    expect(saidNumbers('নয়শো টাকা')).toEqual([900]);
+    expect(saidNumbers('দেড় হাজার টাকা')).toEqual([1500]);
+    expect(saidNumbers('পাঁচ হাজার')).toEqual([5000]);
+    expect(saidNumbers('আড়াইশো')).toEqual([250]);
+    expect(saidNumbers('সাড়ে তিন হাজার')).toEqual([3500]);
+    expect(saidNumbers('এক হাজার পাঁচশো')).toEqual([1500]);
+    expect(saidNumbers('দুই লাখ')).toEqual([200000]);
+    expect(saidNumbers('পঞ্চাশ টাকা')).toEqual([50]);
+    expect(saidNumbers('দুই মণ আলু দেড় হাজার টাকা')).toEqual([2, 1500]);
+    expect(saidNumbers('nine hundred taka')).toEqual([900]);
+    expect(saidNumbers('two thousand five hundred')).toEqual([2500]);
+    expect(saidNumbers('twenty five')).toEqual([25]);
+    expect(saidNumbers('আজ সার কিনলাম')).toEqual([]);
+  });
+
+  it.each<[string, number[]]>([
+    // quarters
+    ['সোয়া দুই লাখ', [225000]],
+    ['সোয়া লাখ টাকা', [125000]],
+    ['পৌনে তিন হাজার', [2750]],
+    ['পৌনে দুইশো টাকা', [175]],
+    // every number up to 99
+    ['একুশ হাজার টাকা', [21000]],
+    ['বায়ান্ন টাকা', [52]],
+    ['পঁচাত্তর হাজার পাঁচশো', [75500]],
+    ['নিরানব্বই', [99]],
+    // sums
+    ['১ লাখ ২০ হাজার টাকা', [120000]],
+    ['৫ হাজার ৫০০ টাকা', [5500]],
+    ['৫ হাজার পাঁচশো', [5500]],
+    ['এক লাখ বিশ হাজার পাঁচশো পঞ্চাশ', [120550]],
+    ['দুইশো পঞ্চাশ টাকা', [250]],
+    ['twenty five thousand', [25000]],
+    ['12k', [12000]],
+    // two numbers stay two
+    ['১০ হাজার, ২০ হাজার', [10000, 20000]],
+    ['দশ হাজার বিশ হাজার', [10000, 20000]],
+    ['৯০০ টাকা ২০ কেজি', [900, 20]],
+    ['খরচ ২ হাজার\n৫০০', [2000, 500]],
+    // endings
+    ['পাঁচশো টাকার সার', [500]],
+    ['দশ হাজারের বেশি', [10000]],
+    ['প্রায় হাজার টাকা', [1000]],
+    ['a thousand taka', [1000]],
+    // not amounts
+    ['একটা কথা', []],
+    ['বার বার বলছি', []],
+  ])('reads %s', (text, numbers) => expect(saidNumbers(text)).toEqual(numbers));
+
+  it('a number word it does not know before হাজার gives nothing, never one thousand', () => {
+    expect(saidNumbers('ছাব্বিস হাজার টাকা')).toEqual([]);
+    expect(saidNumbers('ছাব্বিস হাজার পাঁচশো টাকা')).toEqual([]);
+  });
+
+  it('a sum before a unit can also be two numbers: both readings count', () => {
+    expect(saidNumbers('দুই হাজার তিন মণ')).toEqual(expect.arrayContaining([2000, 3, 2003]));
   });
 
   it('digits and number words both count, but the হাজার of "৫ হাজার" is not a number of its own', () => {

@@ -465,7 +465,7 @@ const formatNumber = (value: number): string => {
   return `${groupIndian(integer)}${fraction ? `.${fraction}` : ''}`;
 };
 
-/** '৳১২,৪০০' (Bangla digits for Bangla). A negative amount is shown without its sign: say loss in words. */
+/** '৳১২,৪০০' (Bangla digits for Bangla). A negative amount is shown without its sign: say what it is in words. */
 const taka = (value: number, lang: BriefingLang): string => {
   const shown = formatNumber(value);
   return `৳${lang === 'bn' ? toBnDigits(shown) : shown}`;
@@ -839,13 +839,13 @@ const moneyLine = (m: BriefingMoney, lang: BriefingLang): string => {
     else if (m.cost !== null) parts.push(`এ পর্যন্ত খরচ ${taka(m.cost, lang)}।`);
     else if (m.sales !== null) parts.push(`এ পর্যন্ত বিক্রি ${taka(m.sales, lang)}।`);
     if (m.net !== null && m.net > 0) parts.push(`লেখা হিসাবে এখন পর্যন্ত লাভ ${taka(m.net, lang)}।`);
-    else if (m.net !== null && m.net < 0) parts.push(`লেখা হিসাবে এখন পর্যন্ত লোকসান ${taka(m.net, lang)}।`);
+    else if (m.net !== null && m.net < 0) parts.push(`এখন পর্যন্ত বিক্রির চেয়ে খরচ ${taka(m.net, lang)} বেশি।`);
   } else {
     if (m.cost !== null && m.sales !== null) parts.push(`So far: costs ${taka(m.cost, lang)}, sales ${taka(m.sales, lang)}.`);
     else if (m.cost !== null) parts.push(`So far: costs ${taka(m.cost, lang)}.`);
     else if (m.sales !== null) parts.push(`So far: sales ${taka(m.sales, lang)}.`);
     if (m.net !== null && m.net > 0) parts.push(`By your records you are ${taka(m.net, lang)} ahead so far.`);
-    else if (m.net !== null && m.net < 0) parts.push(`By your records you are ${taka(m.net, lang)} behind so far.`);
+    else if (m.net !== null && m.net < 0) parts.push(`So far your costs are ${taka(m.net, lang)} more than your sales.`);
   }
   return parts.join(' ');
 };
