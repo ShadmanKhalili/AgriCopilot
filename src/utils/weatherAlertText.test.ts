@@ -7,12 +7,9 @@ const alert = (extra: Partial<WeatherAlertItem>): WeatherAlertItem => ({
 });
 
 describe('weather warnings in plain words', () => {
-  it('never tells a farmer to spray before there is disease', () => {
-    const bn = localText(alert({ kind: 'blight', facts: { humidity: 90 } }), 'bn')!;
-    const en = localText(alert({ kind: 'blight', facts: { humidity: 90 } }), 'en')!;
-    expect(bn.advice).not.toContain('স্প্রে');
-    expect(en.advice).not.toMatch(/fungicide|spray/i);
-    expect(bn.advice).toContain('১৬১২৩');
+  it('drops the old damp-air disease warning a phone may still hold', () => {
+    const old = { ...alert({ id: 'old' }), kind: 'blight' } as unknown as WeatherAlertItem;
+    expect(sortAlerts([old, alert({ id: 'rain', kind: 'heavy_rain' })]).map((a) => a.id)).toEqual(['rain']);
   });
 
   it('gives an official warning a Bangla heading', () => {

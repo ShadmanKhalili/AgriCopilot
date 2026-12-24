@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Cloud, CloudRain, Sun, Wind, Droplets, Loader2, MapPin, Navigation, Sparkles, AlertTriangle, Thermometer, HelpCircle, Layers, TestTube, History, RefreshCcw, Satellite, Zap, ShieldAlert, ShieldCheck, ArrowUpRight, ChevronDown, ChevronUp, Sliders, Database, WifiOff, Clock } from 'lucide-react';
+import { Cloud, CloudRain, Sun, Wind, Droplets, Loader2, MapPin, Navigation, Sparkles, AlertTriangle, Thermometer, HelpCircle, Layers, TestTube, History, RefreshCcw, Satellite, Zap, ShieldCheck, ArrowUpRight, ChevronDown, ChevronUp, Sliders, Database, WifiOff, Clock } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { translations, Language } from '../utils/translations';
 import toBn from '../utils/banglaNum';
@@ -102,11 +102,6 @@ function DetailsWrap({ simple, label, children }: { simple: boolean; label: stri
   );
 }
 
-const BLIGHT_RISK: Record<string, { bn: string; en: string }> = {
-  low: { bn: 'কম', en: 'Low' },
-  moderate: { bn: 'মাঝারি', en: 'Medium' },
-  high: { bn: 'বেশি', en: 'High' },
-};
 
 interface Props {
   lang: Language;
@@ -144,9 +139,6 @@ interface WeatherData {
   };
   soilMoisture?: number;
   evapotranspiration?: number;
-  soilPH?: number;
-  soilNitrogen?: number;
-  soilCarbon?: number;
   safeSprayingWindow?: string;
   safeWindowDetail?: any;
   // High-resolution AI forecast fields
@@ -160,7 +152,6 @@ interface WeatherData {
   solarRadiationDNI?: number;
   dewPoint?: number;
   dewPointDepression?: number;
-  fungalBlightRisk?: 'low' | 'moderate' | 'high';
   /** Forecast rain total for today, mm, from the feed's daily data. */
   expectedRainToday?: number;
   hourlyForecast?: HourlyForecastItem[];
@@ -362,7 +353,6 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
           solarRadiationDNI: wnData.agro_metrics?.direct_normal_irradiance_wm2,
           dewPoint: wnData.agro_metrics?.dew_point_celsius,
           dewPointDepression: wnData.agro_metrics?.dew_point_depression_celsius,
-          fungalBlightRisk: wnData.agro_metrics?.fungal_blight_risk,
           expectedRainToday: numOrUndef(wnData.daily?.precipitation_sum?.[0]),
           hourlyForecast: hourlyItems
         };
@@ -548,28 +538,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
         console.error("Failed to fetch last year's data", e);
       }
 
-      // 3. Fetch SoilGrids Data
-      let soilPH, soilNitrogen, soilCarbon;
-      try {
-        const soilRes = await fetchWithTimeout(`/api/soil-properties?lon=${globalLocation.longitude}&lat=${globalLocation.latitude}&property=phh2o&property=nitrogen&property=soc&depth=0-5cm&value=mean`, { timeoutMs: 8000, retries: 0 });
-        const soilData = await readJsonWithTimeout<any>(soilRes, 8000);
-        
-        const layers = soilData.properties?.layers || [];
-        const phLayer = layers.find((l: any) => l.name === 'phh2o');
-        const nLayer = layers.find((l: any) => l.name === 'nitrogen');
-        const cLayer = layers.find((l: any) => l.name === 'soc');
-        
-        if (phLayer && phLayer.depths[0].values.mean) soilPH = phLayer.depths[0].values.mean / 10;
-        if (nLayer && nLayer.depths[0].values.mean) soilNitrogen = nLayer.depths[0].values.mean / 100;
-        if (cLayer && cLayer.depths[0].values.mean) soilCarbon = cLayer.depths[0].values.mean / 10;
-      } catch (e) {
-        console.error("Failed to fetch soil data", e);
-      }
-
       newWeather.historicalToday = historicalToday;
-      if (soilPH !== undefined) newWeather.soilPH = soilPH;
-      if (soilNitrogen !== undefined) newWeather.soilNitrogen = soilNitrogen;
-      if (soilCarbon !== undefined) newWeather.soilCarbon = soilCarbon;
       
       // A newer request superseded this one while it was in flight. Applying
       // its result would show the wrong district's weather and spray window.
@@ -1258,37 +1227,23 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                         </p>
                       </div>
 
-                      {/* Dew Point & Blight Risk */}
+                      {/* Dew point */}
                       <div className="bg-emerald-50/60 dark:bg-emerald-950/30 p-2.5 rounded-xl border border-emerald-100 dark:border-emerald-900/40">
                         <div className="flex items-center justify-between mb-1">
                           <div className="flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
-                            <ShieldAlert className="w-3 h-3" />
+                            <Droplets className="w-3 h-3" />
                             <span className="text-[11px] font-bold uppercase tracking-wider truncate">
-                              {lang === 'bn' ? 'ছত্রাক ঝুঁকি' : 'Blight Risk'}
+                              {lang === 'bn' ? 'শিশিরাঙ্ক' : 'Dew point'}
                             </span>
                           </div>
-                          {/* Shown only when the feed assessed it; a missing value is not "low". */}
-                          {weather.fungalBlightRisk ? (
-                            <span className={`text-[11px] px-1.5 py-0.2 rounded-full font-bold uppercase ${
-                              weather.fungalBlightRisk === 'high'
-                                ? 'bg-red-100 text-red-700'
-                                : weather.fungalBlightRisk === 'moderate'
-                                ? 'bg-amber-100 text-amber-700'
-                                : 'bg-emerald-100 text-emerald-700'
-                            }`}>
-                              {BLIGHT_RISK[weather.fungalBlightRisk]?.[bn ? 'bn' : 'en']}
-                            </span>
-                          ) : (
-                            <span className="text-[11px] font-bold text-stone-500">—</span>
-                          )}
                         </div>
                         <div className="text-base sm:text-lg font-bold text-gray-900 dark:text-gray-100 tabular-nums">
                           {weather.dewPoint !== undefined ? `${nb(weather.dewPoint.toFixed(1))}°C` : '—'}
                         </div>
                         <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5 truncate">
                           {weather.dewPointDepression !== undefined 
-                            ? (lang === 'bn' ? `শিশিরাঙ্ক ${nb(weather.dewPointDepression.toFixed(1))}°C` : `Depr: ${weather.dewPointDepression.toFixed(1)}°C`)
-                            : (lang === 'bn' ? 'তথ্য নেই' : 'Depression: N/A')}
+                            ? (lang === 'bn' ? `বাতাসের চেয়ে ${nb(weather.dewPointDepression.toFixed(1))}°C কম`.normalize() : `${weather.dewPointDepression.toFixed(1)}°C below the air`)
+                            : (lang === 'bn' ? 'তথ্য নেই' : 'No data')}
                         </p>
                       </div>
 
@@ -1368,7 +1323,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                 )}
 
                 {/* Soil & Hydrology Insights Section (Squeezed) */}
-                {(weather.soilMoisture !== undefined || weather.soilPH !== undefined || weather.safeSprayingWindow) && (
+                {(weather.soilMoisture !== undefined || weather.safeSprayingWindow) && (
                   <div className="pt-2 border-t border-stone-100 dark:border-stone-800">
                     <h4 className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 mb-2 flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
@@ -1385,20 +1340,6 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                             <p className="text-stone-600 dark:text-stone-400 mt-0.5">
                               <span className="font-bold">{nb(weather.soilMoisture)} m³/m³</span>
                               {weather.evapotranspiration !== undefined && ` • বাষ্পীভবন: ${nb(weather.evapotranspiration)} mm/দিন`}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                      {weather.soilPH !== undefined && (
-                        <div className="flex items-start gap-2 bg-stone-50 dark:bg-stone-800/50 p-2.5 rounded-xl border border-stone-200/60 dark:border-stone-700/60">
-                          <Thermometer className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                          <div>
-                            <p className="font-semibold text-stone-800 dark:text-stone-200">
-                              {lang === 'bn' ? 'মাটির গুণমান' : 'Soil Properties'}
-                            </p>
-                            <p className="text-stone-600 dark:text-stone-400 mt-0.5">
-                              pH: <span className="font-bold">{nb(weather.soilPH)}</span> | 
-                              নাইট্রোজেন: <span className="font-bold">{nb(weather.soilNitrogen)} g/kg</span>
                             </p>
                           </div>
                         </div>
