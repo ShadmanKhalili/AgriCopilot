@@ -5,6 +5,7 @@ import { detectUserLocation } from '../../utils/geolocation';
 import { sortByName } from '../../utils/sortByName';
 import ListenButton from '../ui/ListenButton';
 import { areaLocation, type Spot } from '../../utils/areaPoint';
+import { savedAreaIds } from '../../utils/savedArea';
 
 export const AREA_TEXT = {
   areaTitle: { bn: 'আপনার এলাকা কোথায়?', en: 'Where is your farm?' },
@@ -19,9 +20,9 @@ export const AREA_TEXT = {
   },
   or: { bn: 'অথবা নিজে বেছে নিন', en: 'Or choose it yourself' },
   district: { bn: 'জেলা', en: 'District' },
-  upazila: { bn: 'উপজেলা', en: 'Upazila' },
+  upazila: { bn: 'উপজেলা বা সিটি', en: 'Upazila or city' },
   chooseDistrict: { bn: 'জেলা বেছে নিন', en: 'Choose district' },
-  chooseUpazila: { bn: 'উপজেলা বেছে নিন', en: 'Choose upazila' },
+  chooseUpazila: { bn: 'এখানে চাপ দিয়ে বেছে নিন', en: 'Tap here to choose' },
   gpsKept: {
     bn: 'আপনার জিপিএস অবস্থান অনুযায়ী আবহাওয়া দেখানো হবে।',
     en: 'The weather will be for your GPS position.',
@@ -71,7 +72,13 @@ export default function AreaPicker({ lang, onSave, saveLabel, footer, currentNam
     let cancelled = false;
     import('../../utils/geoData')
       .then((m) => {
-        if (!cancelled) setGeo(m);
+        if (cancelled) return;
+        setGeo(m);
+        // The saved area is already filled in, so a farmer who only has the
+        // district sees the upazila list straight away.
+        const ids = savedAreaIds(m, saved);
+        setDistrictId((now) => now || ids.districtId);
+        setUpazilaId((now) => now || ids.upazilaId);
       })
       .catch(() => {
         if (!cancelled) setGeoFailed(true);
@@ -79,6 +86,7 @@ export default function AreaPicker({ lang, onSave, saveLabel, footer, currentNam
     return () => {
       cancelled = true;
     };
+    // Only the area saved when the picker opens is filled in.
   }, []);
 
   const districts = geo?.geoData ?? (geoFailed ? [] : null);

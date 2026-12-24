@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { toBn } from '../utils/banglaNum';
 import { MapPin, Navigation, Search, Check, X, Loader2, Compass } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { geoData, savedFarmSpot, District, Upazila } from '../utils/geoData';
+import { geoData, findNearestLocation, savedFarmSpot, District, Upazila } from '../utils/geoData';
+import { savedAreaIds } from '../utils/savedArea';
 import { areaLocation } from '../utils/areaPoint';
 import { detectGpsLocation, gpsFailureMessage } from '../utils/geolocation';
 import { Language } from '../utils/translations';
@@ -31,12 +32,14 @@ export default function RegionModal({
   onPlaceChosen
 }: Props) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedDistrictId, setSelectedDistrictId] = useState<string>(geoData[0]?.id || '1');
+  const [pickedDistrictId, setSelectedDistrictId] = useState<string>('');
   const [isDetecting, setIsDetecting] = useState(false);
   const [detectError, setDetectError] = useState<string | null>(null);
   const simple = useUiMode() === 'simple';
   const { place } = useAppSettings();
   const saved = { location: globalLocation, place };
+  // The saved district is open first, so its upazilas are in view.
+  const selectedDistrictId = pickedDistrictId || savedAreaIds({ geoData, findNearestLocation }, saved).districtId || geoData[0].id;
 
   if (!isOpen) return null;
 
