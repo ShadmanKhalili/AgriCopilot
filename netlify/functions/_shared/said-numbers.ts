@@ -2,9 +2,10 @@
  * The numbers in what a farmer typed or said: digits ("১,২০০", "৫ হাজার"),
  * words ("সোয়া দুই লাখ", "বায়ান্ন") and sums of both ("১ লাখ ২০ হাজার").
  *
- * It guards what the assistant may put on a money card, so it is strict: when a
- * word before "হাজার" is not understood, the number is left out (the assistant
- * then asks again) and never read as one thousand. Pure.
+ * It guards what the assistant may put on a money card, so it is strict: a guess
+ * ("দুই-তিন হাজার", "হাজার পাঁচেক") or a word before "হাজার" that may be a number
+ * it does not know is left out (the assistant then asks for the exact figure) and
+ * never read as one thousand. Pure.
  */
 
 /** Bangla digits as 0-9. */
@@ -45,7 +46,7 @@ const QUARTERS = new Map<string, number>(
 
 const ENDINGS = ['টাকার', 'টাকা', 'টার', 'টির', 'টা', 'টি', 'ের', 'ে', 'র'].map(nfc);
 const UNIT = /^(?:মণ|মন|কেজি|বিঘা|শতক|শতাংশ|একর|লিটার|বস্তা|হালি|ডজন|টি|টা(?!কা)|জন|দিন|kg|kilos?|mons?|maunds?|bighas?|decimals?|acres?|lit(?:re|er)s?|bags?|days?|people|pieces?)/;
-/** Words after which a bare "হাজার" really is one thousand. */
+/** Everyday words that stand before a bare "হাজার" and look a little like a number word ("সার", "আর", "চারা"). */
 const BEFORE_BARE = new Set(
   (
     'প্রায় মোট খরচ দাম দামে বিক্রি টাকা লাগছে লেগেছে গেছে গেল দিলাম দিয়েছি দিছি পেলাম পেয়েছি আরও আরো আর ও এবং মাত্র আজ কাল গতকাল সার বীজ চারা সেচ মজুরি শ্রমিক কামলা ওষুধ বিষ ভাড়া ' +
@@ -53,9 +54,28 @@ const BEFORE_BARE = new Set(
   ).split(' ').map(nfc)
 );
 
+/** "how many", "several": the thousand after it is not one thousand. */
+const VAGUE = new Set('কয়েক কয় কত কতো এত এতো অনেক গোটা কিছু কম বেশি several few some many couple'.split(' ').map(nfc));
+/** "পাঁচেক", "দুয়েক", "খানেক": about that many. */
+const ABOUT = /(?:েক|খানিক)$/u;
+
+/** True when the two words differ by one letter at most ("পাছ" for "পাঁচ"). */
+const nearly = (a: string, b: string): boolean => {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i += 1;
+  let j = 0;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j += 1;
+  return a.length - i - j <= 1 && b.length - i - j <= 1;
+};
+const NUMBER_WORDS = [...BASES.keys()].filter((w) => w.length >= 3);
+/** A word before "হাজার" that may be a number this file does not know, or a vague one. */
+const maybeNumber = (w: string): boolean =>
+  !BEFORE_BARE.has(w) && (VAGUE.has(w) || ABOUT.test(w) || NUMBER_WORDS.some((n) => nearly(w, n)));
+
 type Token =
   | { kind: 'num'; value: number; digits: boolean; english: boolean; needsScale: boolean }
-  | { kind: 'scale'; value: number }
+  | { kind: 'scale'; value: number; bangla: boolean }
   | { kind: 'quarter'; value: number }
   | { kind: 'other'; text: string };
 
@@ -63,7 +83,7 @@ const known = (w: string): Token | null => {
   const base = BASES.get(w);
   if (base !== undefined) return { kind: 'num', value: base, digits: false, english: /^[a-z]/.test(w), needsScale: NEEDS_SCALE.has(w) };
   const scale = SCALES.get(w);
-  if (scale !== undefined) return { kind: 'scale', value: scale };
+  if (scale !== undefined) return { kind: 'scale', value: scale, bangla: !/^[a-z]/.test(w) };
   const quarter = QUARTERS.get(w);
   return quarter !== undefined ? { kind: 'quarter', value: quarter } : null;
 };
@@ -92,20 +112,47 @@ const tokensOf = (text: string): Token[] => {
   const parts = text.match(/\d+(?:\.\d+)?|[\u0980-\u09ff]+|[a-z]+|\n|[^\s]/g) ?? [];
   return parts.flatMap((part, i): Token[] => {
     if (/^\d/.test(part)) return [{ kind: 'num', value: Number(part), digits: true, english: false, needsScale: false }];
-    if (part === 'k' && /^\d/.test(parts[i - 1] ?? '')) return [{ kind: 'scale', value: 1000 }];
+    if (part === 'k' && /^\d/.test(parts[i - 1] ?? '')) return [{ kind: 'scale', value: 1000, bangla: false }];
     return /^[\u0980-\u09ffa-z]/.test(part) ? wordTokens(part) : [{ kind: 'other', text: part }];
   });
 };
 
-const readTokens = (tokens: Token[]): number[] => {
+const JOINS = new Set(['-', '–', '—', '~', 'থেকে', 'বা', 'কি', 'to', 'or'].map(nfc));
+
+/** "দুই-তিন হাজার" is a guess, not an amount: it is taken out, so the assistant asks for the exact figure. */
+const withoutGuesses = (tokens: Token[]): Token[] => {
+  const out = [...tokens];
+  const nothing: Token = { kind: 'other', text: '' };
+  for (let i = 0; i < out.length - 2; i++) {
+    const a = out[i];
+    if (a.kind !== 'num') continue;
+    const join = out[i + 1];
+    const j = join.kind === 'other' && JOINS.has(join.text) ? i + 2 : i + 1;
+    const b = out[j];
+    if (b?.kind !== 'num' || out[j + 1]?.kind !== 'scale') continue;
+    // "twenty five thousand" is one number.
+    if (j === i + 1 && a.english && b.english && a.value >= 20 && a.value % 10 === 0 && b.value < 10) continue;
+    let end = j + 1;
+    while (out[end + 1]?.kind === 'scale') end += 1;
+    out.fill(nothing, i, end + 1);
+  }
+  return out;
+};
+
+const readTokens = (all: Token[]): number[] => {
+  const tokens = withoutGuesses(all);
   const out: number[] = [];
   let total = 0; // the thousands and lakhs so far
   let group: number | null = null; // what stands before the next thousand
   let lastScale = 0; // the last big scale used in `total`
   let hundreds = false; // the group ended in "শো"
   let doubtful = false; // a word before "হাজার" was not understood
+  let bare = false; // a Bangla "হাজার" or "শ" with nothing before it
   const flush = () => {
-    if ((total > 0 || group !== null) && !doubtful) out.push(total + (group ?? 0));
+    // "হাজার পাঁচ" is about five thousand, "দুই লাখ পঞ্চাশ" usually two lakh fifty thousand: ask.
+    const loose = !hundreds && group !== null && group < 100 && total > 0 && (bare || lastScale >= 100_000);
+    if ((total > 0 || group !== null) && !doubtful && !loose) out.push(total + (group ?? 0));
+    bare = false;
     total = 0;
     group = null;
     lastScale = 0;
@@ -160,10 +207,16 @@ const readTokens = (tokens: Token[]): number[] => {
     // A scale: hundred, thousand, lakh, crore.
     if (group === null) {
       const before = tokens[i - 1];
-      const understood = i === 0 || (before?.kind === 'other' && (!/^[\u0980-\u09ffa-z]/.test(before.text) || BEFORE_BARE.has(before.text)));
+      const after = tokens[i + 1];
+      const understood =
+        (i === 0 || (before?.kind === 'other' && !maybeNumber(before.text))) &&
+        !(after?.kind === 'other' && (ABOUT.test(after.text) || VAGUE.has(after.text)));
       flush();
       group = 1;
       doubtful = !understood;
+      bare = token.bangla;
+      // "শ দুই": about two hundred.
+      if (token.value === 100 && token.bangla && after?.kind === 'num' && after.value < 100) doubtful = true;
     }
     if (token.value === 100) {
       if (group >= 100) {

@@ -83,12 +83,13 @@ export interface LenderSummary {
 
 /**
  * A season counts as finished once it is harvested. Vegetables are sold while the
- * crop still grows, so a sale alone does not finish a season marked as growing.
+ * crop still grows, so a sale alone does not finish a season marked as growing,
+ * and a harvest of 0 there means "nothing yet".
  */
 export const isFinishedSeason = (s: LenderSeasonInput): boolean =>
   s.season.stage === 'harvested' ||
   isDay(s.season.harvestDate) ||
-  typeof s.season.harvestMon === 'number' ||
+  (typeof s.season.harvestMon === 'number' && (s.season.harvestMon > 0 || (s.season.stage !== 'growing' && s.season.stage !== 'planned'))) ||
   (s.sales.length > 0 && s.season.stage !== 'growing' && s.season.stage !== 'planned');
 
 const days = (s: LenderSeasonInput): string[] =>

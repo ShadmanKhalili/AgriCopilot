@@ -189,7 +189,7 @@ export interface SeasonTotals {
 
 /** The season is over and the farmer wrote that nothing was harvested. */
 export const cropFailed = (season?: { stage?: unknown; harvestDate?: unknown; harvestMon?: unknown } | null): boolean =>
-  !!season && season.harvestMon === 0 && (season.stage === 'harvested' || isDay(season.harvestDate));
+  !!season && season.harvestMon === 0 && ((season.stage !== 'growing' && season.stage !== 'planned') || isDay(season.harvestDate));
 
 export const seasonTotals = (
   expenses: Array<{ amount: number }>,

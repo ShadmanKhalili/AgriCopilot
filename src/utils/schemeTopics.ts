@@ -11,6 +11,8 @@ const GENERIC = new Set(
 );
 
 const SAME_WORD: Record<string, string> = {
+  center: 'centre',
+  rice: 'paddy',
   mechanisation: 'machinery',
   mechanization: 'machinery',
   machine: 'machinery',

@@ -7,6 +7,7 @@ import {
   MAX_QUANTITY_MON,
   SALE_LIMIT,
   SEASON_STAGES,
+  cropFailed,
   type Plot,
   type SaleInput,
   type Sale,
@@ -220,6 +221,13 @@ export default function SeasonCard({ lang, record, plots, onProgress, onAddSale,
               onValue={setHarvest}
               suffix={bn ? 'মণ' : 'mon'}
             />
+            {harvest === 0 && !cropFailed(season) && (
+              <p className="mt-2 text-base text-stone-800 dark:text-stone-200">
+                {bn
+                  ? 'ফসল নষ্ট হয়ে কিছুই না পেলে উপরে "কাটা হয়েছে" বেছে নিন। তখন খরচটা ক্ষতি হিসেবে ধরা হবে।'
+                  : 'If the crop failed and gave nothing, choose "Harvested" above. The costs are then counted as a loss.'}
+              </p>
+            )}
             {harvestChanged && (
               <button
                 type="button"

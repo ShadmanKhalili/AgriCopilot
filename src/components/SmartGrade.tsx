@@ -228,7 +228,7 @@ Market type (AI suggestion): ${result.bestMarket}
                   <div className="bg-white p-4 sm:p-5 rounded-full text-blue-600 shadow-xl group-hover:scale-110 transition-transform border border-blue-50">
                     <Camera className="w-8 h-8 sm:w-10 sm:h-10" />
                   </div>
-                  <div className={`${fxs} font-bold text-blue-700 bg-white/95 backdrop-blur-md px-5 sm:px-6 py-2 min-h-[48px] flex items-center rounded-full shadow-sm border border-blue-100`}>
+                  <div className={`${fxs} font-bold text-blue-700 dark:text-blue-200 bg-white/95 dark:bg-blue-950 backdrop-blur-md px-5 sm:px-6 py-2 min-h-[48px] flex items-center rounded-full shadow-sm border border-blue-100`}>
                     {image
                       ? (lang === 'bn' ? 'ছবি পরিবর্তন করুন' : 'Change photo')
                       : (lang === 'bn' ? 'ক্যামেরা চালু করুন বা ছবি নির্বাচন করুন' : 'Take photo or upload produce')}
@@ -391,7 +391,7 @@ Market type (AI suggestion): ${result.bestMarket}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                         <motion.div
                           whileHover={{ y: -2 }}
-                          className="bg-gradient-to-br from-white to-blue-50/30 p-3.5 sm:p-4 rounded-xl sm:rounded-2xl border border-blue-100 shadow-xs"
+                          className="bg-gradient-to-br from-white to-blue-50/30 dark:from-[#0c1c13] dark:to-[#0d2438] p-3.5 sm:p-4 rounded-xl sm:rounded-2xl border border-blue-100 shadow-xs"
                         >
                           <p className={`${f11} font-black text-gray-400 uppercase tracking-widest mb-2 md:mb-3 flex items-center`}>
                             <Calendar className="w-3 h-3 mr-2 text-blue-500" />
@@ -401,7 +401,7 @@ Market type (AI suggestion): ${result.bestMarket}
                         </motion.div>
                         <motion.div
                           whileHover={{ y: -3 }}
-                          className="bg-gradient-to-br from-white to-indigo-50/30 p-4 md:p-5 rounded-[24px] border border-indigo-100 shadow-sm"
+                          className="bg-gradient-to-br from-white to-indigo-50/30 dark:from-[#0c1c13] dark:to-[#0d2438] p-4 md:p-5 rounded-[24px] border border-indigo-100 shadow-sm"
                         >
                           <p className={`${f11} font-black text-gray-400 uppercase tracking-widest mb-2 md:mb-3 flex items-center`}>
                             <Award className="w-3 h-3 mr-2 text-indigo-500" />

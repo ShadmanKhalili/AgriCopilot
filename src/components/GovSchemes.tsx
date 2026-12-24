@@ -255,7 +255,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
     <motion.div 
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="space-y-4 md:space-y-6 w-full px-4"
+      className="easy-read space-y-4 md:space-y-6 w-full px-4"
     >
       {simple ? (
       <div className="rounded-3xl bg-white dark:bg-[#0c1c13] border border-stone-200 dark:border-emerald-900/50 p-4 shadow-sm flex items-center gap-3">

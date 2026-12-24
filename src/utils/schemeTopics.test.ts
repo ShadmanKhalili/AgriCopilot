@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { onePerTopic } from './schemeTopics';
+import { onePerTopic, schemeTopic } from './schemeTopics';
 
 const list = (...titles: string[]) => titles.map((en, i) => ({ id: `s${i}`, title: { en } }));
 const titles = (schemes: { title: { en: string } }[]) => schemes.map((s) => s.title.en);
@@ -49,5 +49,10 @@ describe('onePerTopic', () => {
       "Farmers' Card"
     );
     expect(onePerTopic(all, new Set())).toHaveLength(all.length);
+  });
+
+  it('knows the same helpline and the same paddy buying under another spelling', () => {
+    expect(schemeTopic('Krishi Call Center 16123')).toBe(schemeTopic('Krishi Call Centre (16123)'));
+    expect(schemeTopic('Paddy Procurement')).toBe(schemeTopic('Government Paddy/Rice Procurement'));
   });
 });
