@@ -65,6 +65,7 @@ import { INVESTOR_DEMO_PRESETS, DemoPreset } from '../data/investorDemoPresets';
 import type { PrescriptionData } from './DigitalPrescriptionModal';
 import { stableRxId } from '../utils/prescriptionData';
 import { withoutDosesIn } from '../utils/doseFilter';
+import { stepKinds } from '../../netlify/functions/_shared/step-kinds.ts';
 
 const DigitalPrescriptionModal = lazy(() => import('./DigitalPrescriptionModal'));
 
@@ -188,6 +189,8 @@ export default function LiveVideoCopilot({
     summary: string;
     crop?: string;
     keyFacts: string[];
+    /** What the talk said about the crop itself; not the call's own record. */
+    signs?: string[];
     actionSteps?: string[];
     duration?: number;
   } | null>(null);
@@ -1642,7 +1645,7 @@ Return a JSON object with this exact structure:
   "comprehensiveSummary": "A clear, professional synthesized 2-3 sentence summary labeled as preliminary AI guidance. DO NOT include verbatim dialogue.",
   "keyFacts": ["Array of 3-5 concise factual bullet points labeled with origin [Self-reported] or [AI-generated, unverified]"],
   "insightForCreditProfile": "Farm management observation in ${lang === 'bn' ? 'Bangla' : 'English'}",
-  "actionSteps": "Array of exactly 2-3 extremely short imperative action steps for TODAY/THIS WEEK in ${lang === 'bn' ? 'Bangla' : 'English'} (max 8 words each, priority order, based only on what was discussed; at most ONE chemical step and only if clearly needed, phrased with a safety caution; never include banned chemicals)"
+  "actionSteps": "Array of exactly 2-3 extremely short imperative action steps for TODAY/THIS WEEK in ${lang === 'bn' ? 'Bangla' : 'English'} (max 8 words each, priority order, based only on what was discussed; NO spraying, pesticide or fertiliser step: say to ask the agriculture office instead)"
 }`;
 
       try {
@@ -1677,9 +1680,12 @@ Return a JSON object with this exact structure:
           const summary = parsed.comprehensiveSummary || (lang === 'bn' 
             ? 'এআই-এর সাথে লাইভ ভিডিওতে কথা হয়েছে। সারসংক্ষেপ তৈরি করা যায়নি।'
             : 'You talked with the AI on live video. No summary could be made.');
+          const signs: string[] = Array.isArray(parsed.keyFacts)
+            ? parsed.keyFacts.filter((fact: unknown): fact is string => typeof fact === 'string' && fact.trim().length > 0)
+            : [];
           const keyFacts: string[] = [
-            ...(Array.isArray(parsed.keyFacts) && parsed.keyFacts.length > 0
-              ? parsed.keyFacts
+            ...(signs.length > 0
+              ? signs
               : [
                   `কলের ব্যাপ্তি: ${Math.max(1, Math.round(duration))} সেকেন্ড [সিস্টেম রেকর্ড]`,
                   `পদ্ধতি: লাইভ ক্যামেরা ভিজ্যুয়াল মূল্যায়ন [AI-generated, unverified]`,
@@ -1693,7 +1699,8 @@ Return a JSON object with this exact structure:
             ? parsed.actionSteps
                 .slice(0, 3)
                 .map((s: any) => String(s).trim())
-                .filter((s: string) => s.length > 0)
+                // The advice sheet lists these as care without chemicals.
+                .filter((s: string) => s.length > 0 && !stepKinds(s).some((kind) => kind !== 'irrigate'))
             : [];
 
           await recordFarmerInteractionEvent({
@@ -1715,6 +1722,7 @@ Return a JSON object with this exact structure:
             summary,
             crop,
             keyFacts,
+            signs,
             actionSteps: actionSteps.length > 0 ? actionSteps : defaultActionSteps,
             duration: Math.max(1, Math.round(duration))
           });
@@ -2063,7 +2071,7 @@ Return a JSON object with this exact structure:
       confidence: null,
       chemicalGated: true,
       // Only what this talk recorded: never a sign nobody saw.
-      symptoms: lastSavedSession?.keyFacts ?? [],
+      symptoms: lastSavedSession?.signs ?? [],
       investigationSteps: [
         lang === 'bn' ? 'গাছের সমস্যার জায়গা থেকে একটি তাজা নমুনা নিয়ে উপজেলা কৃষি অফিসে দেখান।' : 'Take a fresh sample of the affected part to the upazila agriculture office.',
         lang === 'bn' ? 'পাতার নিচের দিক ও কাণ্ড কাছ থেকে দেখুন।' : 'Look closely at the underside of the leaves and at the stem.'
@@ -2698,8 +2706,8 @@ Return a JSON object with this exact structure:
               <p className="text-xs sm:text-sm text-gray-300 mt-1.5 leading-relaxed">
                 {isExtendedThinking
                   ? (lang === 'bn' 
-                      ? 'ক্যামেরা আক্রান্ত পাতার দিকে স্থির রাখুন। এআই গভীর প্যাথলজি বিশ্লেষণ ও সুনির্দিষ্ট প্রেসক্রিপশন দেবে।' 
-                      : 'Hold camera steady at diseased plant parts for deep clinical pathology & precision IPM solutions.')
+                      ? 'ক্যামেরা আক্রান্ত পাতার দিকে স্থির রাখুন। এআই ছবি দেখে সমস্যাটি কী হতে পারে তা বলবে ও যত্নের পরামর্শ দেবে।' 
+                      : 'Hold the camera steady on the affected leaves. The AI says what the problem may be and how to care for the plant.')
                   : (lang === 'bn' 
                       ? 'ফোন ক্যামেরা ছাদ বাগান, বারান্দার টব, ইনডোর গাছ বা ফসলের দিকে ধরুন এবং সরাসরি কথা বলুন।' 
                       : 'Point camera at rooftop pots, balcony gardens, indoor houseplants or crops and speak freely.')}

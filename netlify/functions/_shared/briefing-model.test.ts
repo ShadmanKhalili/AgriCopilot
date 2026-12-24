@@ -7,6 +7,7 @@ import {
   NAME_MAX,
   PUSH_BODY_MAX,
   acceptAiBriefing,
+  checkAiBriefing,
   briefingFacts,
   briefingPrompt,
   briefingPush,
@@ -1455,14 +1456,67 @@ describe('briefingPrompt and the response schema', () => {
 // acceptAiBriefing
 // ---------------------------------------------------------------------------
 
-describe('acceptAiBriefing', () => {
+describe('acceptAiBriefing: only the app\'s own sentences', () => {
+  const STOP = bfOf({ rules: SPRAY_STOP });
+  const accept = (raw: unknown, bf: BriefingFacts = STOP, lang: BriefingLang = 'bn') => acceptAiBriefing(raw, bf, lang, TODAY, 'm', NOW);
+  const NO = 'আজ স্প্রে করবেন না, বৃষ্টি হতে পারে।';
+
+  it('takes the app\'s own text as it is, in every language and for every verdict', () => {
+    for (const lang of ['bn', 'en'] as const) {
+      for (const rules of [SPRAY_STOP, STOP_ALL, GO_ALL, []]) {
+        const own = ruleOf({ rules }, lang);
+        expect(accept({ headline: own.headline, lines: own.lines }, bfOf({ rules }, lang), lang), `${lang} ${JSON.stringify(rules)}`).not.toBeNull();
+      }
+    }
+  });
+
+  it('lets the AI choose and reorder whole sentences', () => {
+    const b = accept({ headline: `শুভ সকাল, রহিম। ${NO}`, lines: ['এ পর্যন্ত খরচ ৳১২,৪০০, বিক্রি ৳১৮,০০০।', 'আপনার আলুর বয়স 46 দিন।'] });
+    expect(b?.lines).toEqual(['এ পর্যন্ত খরচ ৳১২,৪০০, বিক্রি ৳১৮,০০০।', 'আপনার আলুর বয়স ৪৬ দিন।']);
+  });
+
+  it.each([
+    'বৃষ্টি হবে না।',
+    'বৃষ্টি হতে পারে, তাই আজই করুন।',
+    'আগাছা পরিষ্কার ও স্প্রে আজই।',
+    'বাতাস নেই।',
+    'আজই করুন।',
+    'এ পর্যন্ত খরচ ৳১৮,০০০, বিক্রি ৳১২,৪০০।',
+    'আলুতে ছত্রাকনাশক ব্যবহার করুন।',
+    'লিটার প্রতি ৩ গ্রাম করে স্প্রে করুন।',
+  ])('refuses known words put together into something else: %s', (line) => {
+    expect(accept({ headline: NO, lines: [line] })).toBeNull();
+  });
+
+  it.each(['There is no rain today.', 'But spraying is good this morning.', 'Do it after the rain today.'])('refuses in English: %s', (line) => {
+    const en = bfOf({ rules: SPRAY_STOP }, 'en');
+    expect(accept({ headline: ruleOf({ rules: SPRAY_STOP }, 'en').headline, lines: [line] }, en, 'en')).toBeNull();
+  });
+
+  it('under a WAIT nothing may say that now is a good time', () => {
+    const wait = bfOf({ rules: [rule('spray', 'wait', 'rain_possible')] });
+    const own = ruleOf({ rules: [rule('spray', 'wait', 'rain_possible')] });
+    expect(accept({ headline: own.headline, lines: own.lines }, wait)).not.toBeNull();
+    for (const line of ['আজ স্প্রে।', 'আজ স্প্রে করতে ভালো সময়।']) expect(accept({ headline: own.headline, lines: [line] }, wait), line).toBeNull();
+  });
+
+  it('keeps the calendar step together with its day', () => {
+    const season = { cropAction: 'হালকা সেচ দিন।' };
+    expect(accept({ headline: NO, lines: [season.cropAction] })).toBeNull();
+  });
+
+  it('the prompt carries the app\'s own text and says to copy it', () => {
+    const p = briefingPrompt(STOP, 'bn');
+    expect(p.system).toContain("THE APP'S OWN TEXT, copied exactly");
+    for (const line of ruleBriefing(STOP, 'bn', TODAY, NOW).lines) expect(p.user).toContain(line);
+  });
+});
+
+describe('checkAiBriefing: form, numbers and STOP verdicts', () => {
   // Spray is STOP (the others are not, so a text needs only the spray "do not"); day 46, ৳১২,৪০০ ...
   const bf = bfOf({ rules: SPRAY_STOP });
   const accept = (raw: unknown, over: Partial<{ bf: BriefingFacts; lang: BriefingLang; date: string; model: string }> = {}) =>
-    acceptAiBriefing(raw, over.bf ?? bf, over.lang ?? 'bn', over.date ?? TODAY, over.model ?? 'gemini-test', NOW);
-  /** The same digest with the words of `raw` known to it, for the checks that are not about which words are used. */
-  const knowing = (facts: BriefingFacts, raw: unknown): BriefingFacts =>
-    ({ ...facts, words: JSON.stringify(raw).replace(/[\\"]/g, ' ') }) as BriefingFacts;
+    checkAiBriefing(raw, over.bf ?? bf, over.lang ?? 'bn', over.date ?? TODAY, over.model ?? 'gemini-test', NOW);
   const good = () => ({
     headline: 'শুভ সকাল, রহিম। আজ স্প্রে করবেন না, বৃষ্টি হতে পারে।',
     lines: ['আপনার আলুর বয়স ৪৬ দিন।', 'এ পর্যন্ত খরচ ৳১২,৪০০, বিক্রি ৳১৮,০০০।'],
@@ -1518,7 +1572,7 @@ describe('acceptAiBriefing', () => {
 
   describe('limits (too long is refused, never cut)', () => {
     // No verdict is STOP here, so these texts need no "do not".
-    const free = (raw: unknown) => accept(raw, { bf: knowing(bfOf({ rules: [] }), raw) });
+    const free = (raw: unknown) => accept(raw, { bf: bfOf({ rules: [] }) });
 
     it('accepts a headline of exactly 140 and refuses 141', () => {
       expect(free({ headline: 'ক'.repeat(HEADLINE_MAX), lines: ['আজ।'] })).not.toBeNull();
@@ -1570,7 +1624,7 @@ describe('acceptAiBriefing', () => {
         'আজ ১ ডিসেম্বর।',
       ]) {
         const raw = { headline: 'আজ স্প্রে করবেন না।', lines: [line] };
-        expect(accept(raw, { bf: knowing(bf, 'দাম ডিসেম্বর') }), line).not.toBeNull();
+        expect(accept(raw, { bf: bf }), line).not.toBeNull();
       }
     });
 
@@ -1600,7 +1654,7 @@ describe('acceptAiBriefing', () => {
 
     it('with no facts, allows only the date', () => {
       const empty = briefingFacts({}, { lang: 'bn', now: NOW });
-      expect(accept({ headline: 'আজ ১ ডিসেম্বর।', lines: ['আজ।'] }, { bf: knowing(empty, 'ডিসেম্বর') })).not.toBeNull();
+      expect(accept({ headline: 'আজ ১ ডিসেম্বর।', lines: ['আজ।'] }, { bf: empty })).not.toBeNull();
       expect(accept({ headline: 'আজ ৫ দিন।', lines: ['আজ।'] }, { bf: empty })).toBeNull();
     });
 
@@ -1630,7 +1684,7 @@ describe('acceptAiBriefing', () => {
     });
 
     it('allows a few Latin words in Bangla text, but needs mostly Bangla letters', () => {
-      expect(accept({ headline: 'আজ স্প্রে করবেন না, বৃষ্টি হতে পারে।', lines: ['দাম প্রতি kg ২৫ থেকে ৩০ টাকা।'] }, { bf: knowing(bf, 'দাম kg') })).not.toBeNull();
+      expect(accept({ headline: 'আজ স্প্রে করবেন না, বৃষ্টি হতে পারে।', lines: ['দাম প্রতি kg ২৫ থেকে ৩০ টাকা।'] }, { bf: bf })).not.toBeNull();
       expect(accept({ headline: 'আজ spray today and tomorrow weather rain.', lines: ['আজ।'] })).toBeNull();
     });
 
@@ -1648,7 +1702,7 @@ describe('acceptAiBriefing', () => {
   describe('a spray "stop" must not be followed by text that says to spray', () => {
     // The headline already says "do not spray": only the probe line can make the text wrong.
     const say = (text: string, over: Parameters<typeof accept>[1] = {}) =>
-      accept({ headline: 'আজ স্প্রে করবেন না।', lines: [text] }, { ...over, bf: knowing(over?.bf ?? bf, text) });
+      accept({ headline: 'আজ স্প্রে করবেন না।', lines: [text] }, { ...over, bf: over?.bf ?? bf });
 
     it.each([
       'আজ স্প্রে করুন।',
@@ -1697,7 +1751,7 @@ describe('acceptAiBriefing', () => {
 
     it('refuses English that says to spray, and accepts the "do not" forms', () => {
       const en = { bf: bfOf({ rules: SPRAY_STOP }, 'en'), lang: 'en' as const };
-      const sayEn = (text: string) => accept({ headline: 'Do not spray today.', lines: [text] }, { ...en, bf: knowing(en.bf, text) });
+      const sayEn = (text: string) => accept({ headline: 'Do not spray today.', lines: [text] }, { ...en, bf: en.bf });
       for (const text of [
         'You can spray today.',
         'It is a good day to spray.',
@@ -1748,8 +1802,8 @@ describe('acceptAiBriefing', () => {
   describe('a fertilising or irrigating "stop" is held the same way', () => {
     const fertStop = bfOf({ rules: [rule('spray', 'go', 'low_risk'), rule('irrigate', 'wait', 'check_soil'), rule('fertilise', 'stop', 'rain_likely')] });
     const irrStop = bfOf({ rules: [rule('spray', 'go', 'low_risk'), rule('irrigate', 'stop', 'soil_wet'), rule('fertilise', 'wait', 'rain_possible')] });
-    const sayFert = (text: string) => accept({ headline: 'আজ সার দেবেন না।', lines: [text] }, { bf: knowing(fertStop, text) });
-    const sayIrr = (text: string) => accept({ headline: 'আজ সেচ লাগবে না।', lines: [text] }, { bf: knowing(irrStop, `${text} লাগবে`) });
+    const sayFert = (text: string) => accept({ headline: 'আজ সার দেবেন না।', lines: [text] }, { bf: fertStop });
+    const sayIrr = (text: string) => accept({ headline: 'আজ সেচ লাগবে না।', lines: [text] }, { bf: irrStop });
 
     it.each([
       'আজ সার দিন।',
@@ -1799,8 +1853,8 @@ describe('acceptAiBriefing', () => {
     it('does the same in English', () => {
       const fertEn = { bf: bfOf({ rules: [rule('spray', 'go', 'low_risk'), rule('fertilise', 'stop', 'rain_likely')] }, 'en'), lang: 'en' as const };
       const irrEn = { bf: bfOf({ rules: [rule('spray', 'go', 'low_risk'), rule('irrigate', 'stop', 'soil_wet')] }, 'en'), lang: 'en' as const };
-      const f = (text: string) => accept({ headline: 'Do not apply fertiliser today.', lines: [text] }, { ...fertEn, bf: knowing(fertEn.bf, text) });
-      const i = (text: string) => accept({ headline: 'No need to irrigate today.', lines: [text] }, { ...irrEn, bf: knowing(irrEn.bf, `${text} No need`) });
+      const f = (text: string) => accept({ headline: 'Do not apply fertiliser today.', lines: [text] }, { ...fertEn, bf: fertEn.bf });
+      const i = (text: string) => accept({ headline: 'No need to irrigate today.', lines: [text] }, { ...irrEn, bf: irrEn.bf });
       for (const text of ['Apply fertiliser today.', 'You can fertilise now.', 'Fertilise early.', 'You should apply urea.']) expect(f(text), text).toBeNull();
       for (const text of ['Fertiliser would be washed away.', "Don't fertilise today."]) expect(f(text), text).not.toBeNull();
       for (const text of ['Irrigate today.', 'You should irrigate now.', 'Water the field today.']) expect(i(text), text).toBeNull();
@@ -1817,48 +1871,6 @@ describe('acceptAiBriefing', () => {
     it('does not count the farmer\'s own task title ("আলুতে সার দেওয়া") as telling them to fertilise', () => {
       const stop = bfOf({ rules: [rule('fertilise', 'stop', 'rain_likely')] });
       expect(accept({ headline: 'আজ সার দেবেন না।', lines: ['আপনার কাজ: আলুতে সার দেওয়া।'] }, { bf: stop })).not.toBeNull();
-    });
-  });
-
-  describe('nothing may be added to the facts', () => {
-    const say = (text: string, over: Partial<{ bf: BriefingFacts; lang: BriefingLang }> = {}) =>
-      accept({ headline: 'আজ স্প্রে করবেন না।', lines: [text] }, over);
-
-    it.each([
-      'আলুতে ছত্রাকনাশক ব্যবহার করুন।',
-      'আলু গুদামে রাখুন।',
-      'ভাইরাস নিয়ে সতর্ক থাকুন।',
-      'আলুর পাতায় ম্যানকোজেব দিন।',
-      'আজ জোরে বাতাস বইবে।',
-      'আজ আগাছা তুলুন।',
-    ])('refuses a new fact or a new piece of work: %s', (text) => {
-      expect(say(text)).toBeNull();
-    });
-
-    it.each(['আপনার আলুর বয়স এখনো ৪৬ দিন, আর আজ বৃষ্টি হতে পারে।', 'এ পর্যন্ত বিক্রি ৳১৮,০০০ আর খরচ ৳১২,৪০০।', 'আলুতে সার দেওয়া আজকের কাজ।'])(
-      'accepts the same facts in another order: %s',
-      (text) => expect(say(text)).not.toBeNull()
-    );
-
-    it('refuses an amount of medicine or fertiliser even in known words and numbers', () => {
-      const dosed = bfOf({ rules: [rule('spray', 'go', 'low_risk')], tasks: [{ title: 'গ্রাম লিটার পানিতে', dueDate: TODAY, overdue: false }] });
-      expect(accept({ headline: 'আজ স্প্রে করা যাবে।', lines: ['লিটার প্রতি ৩ গ্রাম করে স্প্রে করুন।'] }, { bf: dosed })).toBeNull();
-    });
-
-    it('under a WAIT only the app\'s own words may say to do it', () => {
-      const wait = bfOf({ rules: [rule('spray', 'wait', 'rain_possible'), rule('fertilise', 'wait', 'rain_possible')], season: null });
-      expect(accept({ headline: 'আজ স্প্রে থামিয়ে রাখুন, আকাশ দেখুন।', lines: ['আজ সার দিতে এক দিন অপেক্ষা করুন।'] }, { bf: wait })).not.toBeNull();
-      expect(accept({ headline: 'আজ স্প্রে করুন।', lines: ['আকাশ দেখুন।'] }, { bf: wait })).toBeNull();
-      expect(accept({ headline: 'আজ সার দিন।', lines: ['আকাশ দেখুন।'] }, { bf: wait })).toBeNull();
-      const hot = bfOf({ rules: [rule('spray', 'wait', 'too_hot')], season: null });
-      expect(accept({ headline: 'আজ ভোরে বা বিকেলে স্প্রে করুন, দুপুরে খুব গরম।', lines: ['আজ।'] }, { bf: hot })).not.toBeNull();
-      expect(accept({ headline: 'আজ দুপুরে স্প্রে করুন।', lines: ['আজ।'] }, { bf: hot })).toBeNull();
-    });
-
-    it('the prompt carries the app\'s own text and the rule about words', () => {
-      const p = briefingPrompt(bf, 'bn');
-      expect(p.system).toContain("THE APP'S OWN TEXT");
-      for (const line of ruleBriefing(bf, 'bn', TODAY, NOW).lines) expect(p.user).toContain(line);
     });
   });
 
@@ -1893,7 +1905,7 @@ describe('acceptAiBriefing', () => {
       'স্প্রে বন্ধ রাখুন।',
       'স্প্রে করা থেকে বিরত থাকুন।',
     ])('knows the spray "do not": %s', (text) => {
-      expect(accept({ headline: text, lines: ['আজ।'] }, { bf: knowing(bfOf({ rules: [rule('spray', 'stop', 'rain_likely')] }), text) })).not.toBeNull();
+      expect(accept({ headline: text, lines: ['আজ।'] }, { bf: bfOf({ rules: [rule('spray', 'stop', 'rain_likely')] }) })).not.toBeNull();
     });
 
     it('wants the English negatives too', () => {
@@ -2063,12 +2075,12 @@ describe('acceptAiBriefing', () => {
       const old = bfOf({ rules: SPRAY_STOP, price: { item: 'Potato', low: 25, high: 30, date: '2026-11-28', stale: true } }, 'en');
       expect(say("Today's price of potato is 25 to 30 taka.", old, 'en')).toBeNull();
       const latest = 'The latest government price of potato is 25 to 30 taka.';
-      expect(say(latest, knowing(old, latest), 'en')).not.toBeNull();
+      expect(say(latest, old, 'en')).not.toBeNull();
     });
   });
 
   describe('other things refused', () => {
-    const say = (text: string) => accept({ headline: 'আজ স্প্রে করবেন না।', lines: [text] }, { bf: knowing(bf, text) });
+    const say = (text: string) => accept({ headline: 'আজ স্প্রে করবেন না।', lines: [text] }, { bf: bf });
 
     it('a gendered greeting', () => {
       expect(accept({ headline: 'শুভ সকাল রহিম ভাই। আজ স্প্রে করবেন না।', lines: ['আজ।'] })).toBeNull();
@@ -2102,7 +2114,7 @@ describe('acceptAiBriefing', () => {
     });
 
     it('tidies line breaks and extra spaces inside a line', () => {
-      const b = accept({ headline: 'আজ   স্প্রে\nকরবেন না।', lines: ['ধান   ভালো।'] }, { bf: knowing(bf, 'ধান') })!;
+      const b = accept({ headline: 'আজ   স্প্রে\nকরবেন না।', lines: ['ধান   ভালো।'] }, { bf: bf })!;
       expect(b.headline).toBe('আজ স্প্রে করবেন না।');
       expect(b.lines).toEqual(['ধান ভালো।']);
     });
@@ -2203,7 +2215,7 @@ describe('isBriefing', () => {
 
 describe('Firestore round trip', () => {
   const rules = (): Briefing => ruleOf();
-  const ai = (): Briefing => acceptAiBriefing({ headline: 'আজ স্প্রে করবেন না।', lines: ['আলুর বয়স ৪৬ দিন।'] }, bfOf({ rules: SPRAY_STOP }), 'bn', TODAY, 'gemini-3.5-flash-lite', NOW)!;
+  const ai = (): Briefing => checkAiBriefing({ headline: 'আজ স্প্রে করবেন না।', lines: ['আলুর বয়স ৪৬ দিন।'] }, bfOf({ rules: SPRAY_STOP }), 'bn', TODAY, 'gemini-3.5-flash-lite', NOW)!;
 
   it('stores plain fields with createdAt as a Date, no undefined, and a model only for an AI briefing', () => {
     const doc = toFirestoreBriefing(rules());

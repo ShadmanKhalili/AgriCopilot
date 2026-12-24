@@ -25,6 +25,7 @@ import {
   isSeverityUnknown,
   type PrescriptionData,
 } from '../utils/prescriptionData';
+import { severityWord } from '../utils/severity';
 
 // The Rx payload and the rules for filling it live in one place so the
 // farmer-facing card and the admin audit registry can never disagree about
@@ -251,7 +252,7 @@ export default function DigitalPrescriptionModal({
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
 🌾 ${lang === 'bn' ? 'ফসল' : 'Crop'}: ${data.crop} (${data.cropStage || 'Field'})
 📍 ${lang === 'bn' ? 'এলাকা' : 'Location'}: ${data.location}
-🔬 ${lang === 'bn' ? 'রোগ নির্ণয়' : 'Diagnosis'}: ${data.diseaseName} (${severityUnknown ? (lang === 'bn' ? 'তীব্রতা জানা নেই — কৃষি অফিসারকে দেখান' : 'Severity unknown — show an agriculture officer') : data.severity})
+🔬 ${lang === 'bn' ? 'রোগ নির্ণয়' : 'Diagnosis'}: ${data.diseaseName} (${severityUnknown ? (lang === 'bn' ? 'তীব্রতা জানা নেই — কৃষি অফিসারকে দেখান' : 'Severity unknown — show an agriculture officer') : severityWord(data.severity, lang)})
 📊 ${lang === 'bn' ? 'এআই-এর নিজের অনুমান' : "The AI's own estimate"}: ${data.confidence !== null && data.confidence !== undefined ? `${lang === 'bn' ? toBn(data.confidence) : data.confidence}%` : (lang === 'bn' ? 'মূল্যায়ন করা হয়নি' : 'Not assessed')}
 
 💊 ${data.chemicalGated ? (lang === 'bn' ? 'রাসায়নিক চিকিৎসা স্থগিত — কৃষি কর্মকর্তার অনুমোদন ছাড়া স্প্রে করবেন না' : 'Chemical treatment withheld — do not spray without an agriculture officer\'s approval') : (lang === 'bn' ? 'এআই পরামর্শ — বোতলের লেবেল মিলিয়ে নিন' : 'AI suggestion — check the product label')}:
@@ -397,7 +398,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
               onClick={onClose}
               aria-label={lang === 'bn' ? 'পরামর্শপত্র বন্ধ করুন' : 'Close advice sheet'}
               title={lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-100 rounded-xl hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer shrink-0"
+              className="min-h-[48px] min-w-[48px] flex items-center justify-center text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-100 rounded-xl hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
@@ -507,7 +508,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
                   </h3>
                   {data.pathogen && (
                     <p className="text-xs font-mono italic text-emerald-200">
-                      Causal Pathogen: {data.pathogen}
+                      {lang === 'bn' ? 'জীবাণু' : 'Causal pathogen'}: {data.pathogen}
                     </p>
                   )}
                 </div>
@@ -529,7 +530,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
                   }`}>
                     {severityUnknown
                       ? (lang === 'bn' ? 'তীব্রতা জানা নেই — কৃষি অফিসারকে দেখান' : 'Severity unknown — show an agriculture officer')
-                      : (lang === 'bn' ? `তীব্রতা: ${data.severity}` : `Severity: ${data.severity}`)}
+                      : (lang === 'bn' ? `তীব্রতা: ${severityWord(data.severity, lang)}` : `Severity: ${data.severity}`)}
                   </div>
                   {/* Confidence or Not Assessed */}
                   {data.confidence !== null && data.confidence !== undefined ? (
@@ -783,7 +784,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-bold text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 rounded-xl"
+            className="min-h-[48px] px-4 text-base font-bold text-stone-800 dark:text-stone-100 bg-stone-100 dark:bg-stone-800 rounded-xl"
           >
             {lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
           </button>
@@ -791,10 +792,10 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
             type="button"
             onClick={handleDownloadImage}
             disabled={isExporting}
-            className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 rounded-xl flex items-center gap-1.5 shadow-sm"
+            className="min-h-[48px] px-4 text-base font-bold text-white bg-emerald-700 rounded-xl flex items-center gap-1.5 shadow-sm"
           >
             <Download className="w-4 h-4" />
-            <span>{lang === 'bn' ? 'পরামর্শপত্র ডাউনলোড' : 'Download advice sheet'}</span>
+            <span>{lang === 'bn' ? 'ডাউনলোড' : 'Download'}</span>
           </button>
         </div>
 

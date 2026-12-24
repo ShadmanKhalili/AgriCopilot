@@ -91,6 +91,41 @@ describe('withoutDoses', () => {
     'Leave 3 plants. A good sign.',
   ])('leaves ordinary numbers alone: %s', (text) => expect(withoutDoses(text)).toBe(text));
 
+  it.each([
+    ['প্রতি বিঘায় ২০ কেজি ইউরিয়া দিন, ফলন বাড়বে।', '২০'],
+    ['Apply 20 kg urea per bigha for a better yield.', '20'],
+    ['Apply 20 kg urea now.', '20'],
+    ['এখন ২০ কেজি ইউরিয়া দিন।', '২০'],
+    ['৩৩ শতাংশ জমিতে ৮ কেজি ইউরিয়া দিন।', '৮ কেজি'],
+    ['ত্রিশ কেজি পটাশ ছিটান।', 'ত্রিশ'],
+    ['১০ লিটার পানিতে ২০ মিলি মিশিয়ে দিন, খরচ হবে ৫০ টাকা।', '২০'],
+    ['Mix 20 ml in 10 litres of water; it costs about 50 taka.', '20'],
+    ['দুইশ গ্রাম ওষুধ মেশান।', 'দুইশ'],
+    ['২০ এম.এল. ওষুধ মেশান।', '২০'],
+    ['ট্যাংকে ২ সি.সি. দিন।', '২'],
+    ['এক কর্ক ওষুধ পানিতে মেশান।', 'এক'],
+    ['দুই সপ্তাহ ফসল তুলবেন না।', 'দুই'],
+    ['Do not harvest for 2 weeks after spraying.', '2'],
+    ['PHI is 14.', '14'],
+  ])('also takes out: %s', (text, amount) => {
+    expect(withoutDoses(text)).not.toContain(amount);
+  });
+
+  it.each([
+    'বেগুন প্রতি গাছে ৩ কেজি পর্যন্ত হয়।',
+    'Every plant gave about 2 kg of tomatoes.',
+    '৩ দিন আগে আপনি ওষুধ স্প্রে করেছেন, তাই এখন ফসল তুলবেন না।',
+    'You sprayed 3 days ago, so do not pick the crop yet.',
+    'প্রতি গর্তে ২টি বীজ দিন, ৫ গ্রাম ওজনের।',
+    'আপনি ২০ কেজি ইউরিয়া কিনেছেন ৫৪০ টাকায়।',
+    'খাতায় ২০ কেজি ইউরিয়া লিখে দিন।',
+    'বৃষ্টি হবে, তাই ৩ দিন ফসল কাটবেন না।',
+    'বিঘায় ৫ কেজি বীজ দিন।',
+    'আলু ৯০ দিন পর তুলুন।',
+    'গত বছর বিঘায় ২০ মণ ধান হয়েছিল।',
+    'তিন দিন পর আবার দেখুন।',
+  ])('leaves an ordinary answer alone: %s', (text) => expect(withoutDoses(text)).toBe(text));
+
   it('works through a whole answer', () => {
     expect(withoutDosesIn({ score: 80, list: ['Use 2 ml.', { t: 'ok' }], none: null })).toEqual({
       score: 80, list: ['Use the amount on the label.', { t: 'ok' }], none: null,

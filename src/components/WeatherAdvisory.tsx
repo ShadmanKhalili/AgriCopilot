@@ -1378,7 +1378,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                           <Droplets className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
                           <div>
                             <p className="font-semibold text-stone-800 dark:text-stone-200">
-                              {lang === 'bn' ? 'মাটির আর্দ্রতা (০-৭ সেমি)' : 'Soil Moisture (0-7cm)'}
+                              {lang === 'bn' ? 'মাটির আর্দ্রতা, আনুমানিক (০-৭ সেমি)' : 'Soil moisture, estimated (0-7 cm)'}
                             </p>
                             <p className="text-stone-600 dark:text-stone-400 mt-0.5">
                               <span className="font-bold">{nb(weather.soilMoisture)} m³/m³</span>

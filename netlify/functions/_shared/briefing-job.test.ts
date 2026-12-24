@@ -692,11 +692,11 @@ describe('Firestore and account helpers', () => {
     expect(await markBriefingPushed(async () => Promise.reject(new Error('x')), 'u1', TODAY)).toBe(false);
   });
 
-  it('reads BRIEFING_AI_DAILY_MAX with a default of 500', () => {
-    expect(briefingAiDailyMax(undefined)).toBe(500);
-    expect(briefingAiDailyMax('')).toBe(500);
-    expect(briefingAiDailyMax('abc')).toBe(500);
-    expect(briefingAiDailyMax('-1')).toBe(500);
+  it('reads BRIEFING_AI_DAILY_MAX with a default of 0', () => {
+    expect(briefingAiDailyMax(undefined)).toBe(0);
+    expect(briefingAiDailyMax('')).toBe(0);
+    expect(briefingAiDailyMax('abc')).toBe(0);
+    expect(briefingAiDailyMax('-1')).toBe(0);
     expect(briefingAiDailyMax('0')).toBe(0);
     expect(briefingAiDailyMax('120')).toBe(120);
   });

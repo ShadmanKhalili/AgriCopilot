@@ -85,10 +85,13 @@ export const PUSH_TIMEOUT_MS = 6_000;
 export const MARK_TIMEOUT_MS = 1_500;
 /** Uids per account lookup (the Identity Toolkit takes 100 at a time). */
 export const ACCOUNT_CHUNK = 100;
-/** AI-worded briefings per Dhaka day when `BRIEFING_AI_DAILY_MAX` is not set. */
-export const DEFAULT_AI_DAILY_MAX = 500;
+/**
+ * AI-arranged briefings per Dhaka day when `BRIEFING_AI_DAILY_MAX` is not set: none. The AI may only
+ * reorder the app's own sentences, which is not worth a paid call for every farmer.
+ */
+export const DEFAULT_AI_DAILY_MAX = 0;
 
-/** `BRIEFING_AI_DAILY_MAX` (0 turns the AI wording off), default 500. */
+/** `BRIEFING_AI_DAILY_MAX` (0, the default, leaves the app's own text). */
 export const briefingAiDailyMax = (raw: string | undefined = process.env.BRIEFING_AI_DAILY_MAX): number => {
   if (raw === undefined || String(raw).trim() === '') return DEFAULT_AI_DAILY_MAX;
   const n = Number(raw);
