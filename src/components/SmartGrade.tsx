@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Camera, Loader2, Award, FileCheck, Sparkles, HelpCircle, Calendar } from 'lucide-react';
+import { Camera, Loader2, Award, FileCheck, Sparkles, Calendar } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { gradeProduce } from '../services/ai';
 import { collection, addDoc } from 'firebase/firestore';
@@ -15,7 +15,7 @@ import { resizeImage } from '../utils/imageOptimizer';
 import { motion, AnimatePresence } from 'motion/react';
 import toast from 'react-hot-toast';
 import { copyText } from '../utils/clipboard';
-import Tooltip from './Tooltip';
+import toBn from '../utils/banglaNum';
 import { recordFarmerInteractionEvent } from '../utils/farmerProfiler';
 import { useUiMode } from '../context/useUiMode';
 import Disclosure from './ui/Disclosure';
@@ -261,97 +261,26 @@ Market type (AI suggestion): ${result.bestMarket}
               </select>
             </div>
 
-            {simple ? (
-              <Disclosure label={bn ? 'আরও বিকল্প' : 'More options'}>
-                <div className="space-y-4">
-                <div className="flex items-center justify-between bg-gradient-to-r from-blue-50 to-white p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-blue-100 shadow-inner">
-                  <div className="flex items-center space-x-3">
-                    <div className="relative inline-block w-10 h-6 transition duration-200 ease-in-out rounded-full cursor-pointer">
-                      <input
-                        type="checkbox"
-                        id="advancedGrade"
-                        checked={isAdvanced}
-                        onChange={(e) => setIsAdvanced(e.target.checked)}
-                        disabled={tier !== 'premium'}
-                        className="absolute w-6 h-6 transition duration-200 ease-in-out transform bg-white border-2 border-gray-300 rounded-full appearance-none cursor-pointer checked:translate-x-4 checked:border-blue-500 focus:outline-none disabled:opacity-50"
-                      />
-                      <label htmlFor="advancedGrade" className={`block h-6 overflow-hidden bg-gray-200 rounded-full cursor-pointer ${isAdvanced ? 'bg-blue-400' : ''}`}></label>
-                    </div>
-                    <label htmlFor="advancedGrade" className={`${fxs} sm:text-sm font-black uppercase tracking-widest flex items-center ${tier === 'premium' ? 'text-gray-700' : 'text-gray-400'}`}>
-                      <Sparkles className="w-4 h-4 mr-1.5 text-yellow-500" />
-                      {t.advancedAnalysis}
-                    </label>
-                  </div>
-                  <Tooltip content={t.tooltips.advanced}>
-                    <HelpCircle className="w-4 h-4 text-gray-300 cursor-help" />
-                  </Tooltip>
-                </div>
-
-                <div className="pt-1">
-                  <div className="flex justify-between items-center mb-1.5">
-                    <div className="flex items-center space-x-1">
-                      <span className={`${f11} font-black text-gray-400 uppercase tracking-widest`}>{t.usage} (Daily)</span>
-                      <Tooltip content={t.tooltips.usage}>
-                        <HelpCircle className="w-3 h-3 text-gray-300" />
-                      </Tooltip>
-                    </div>
-                    <span className={`${f11} font-black text-blue-600 uppercase tracking-widest`}>{currentUsage} / {limit}</span>
-                  </div>
-                  <div className="w-full bg-blue-100/50 rounded-full h-2 overflow-hidden shadow-inner">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${(currentUsage / limit) * 100}%` }}
-                      className="bg-gradient-to-r from-blue-500 to-indigo-500 h-full rounded-full"
-                    />
-                  </div>
-                </div>
-                </div>
-              </Disclosure>
-            ) : (
-              <>
-            <div className="flex items-center justify-between bg-gradient-to-r from-blue-50 to-white p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-blue-100 shadow-inner">
-              <div className="flex items-center space-x-3">
-                <div className="relative inline-block w-10 h-6 transition duration-200 ease-in-out rounded-full cursor-pointer">
-                  <input
-                    type="checkbox"
-                    id="advancedGrade"
-                    checked={isAdvanced}
-                    onChange={(e) => setIsAdvanced(e.target.checked)}
-                    disabled={tier !== 'premium'}
-                    className="absolute w-6 h-6 transition duration-200 ease-in-out transform bg-white border-2 border-gray-300 rounded-full appearance-none cursor-pointer checked:translate-x-4 checked:border-blue-500 focus:outline-none disabled:opacity-50"
-                  />
-                  <label htmlFor="advancedGrade" className={`block h-6 overflow-hidden bg-gray-200 rounded-full cursor-pointer ${isAdvanced ? 'bg-blue-400' : ''}`}></label>
-                </div>
-                <label htmlFor="advancedGrade" className={`${fxs} sm:text-sm font-black uppercase tracking-widest flex items-center ${tier === 'premium' ? 'text-gray-700' : 'text-gray-400'}`}>
-                  <Sparkles className="w-4 h-4 mr-1.5 text-yellow-500" />
-                  {t.advancedAnalysis}
-                </label>
-              </div>
-              <Tooltip content={t.tooltips.advanced}>
-                <HelpCircle className="w-4 h-4 text-gray-300 cursor-help" />
-              </Tooltip>
-            </div>
-
-            <div className="pt-1">
-              <div className="flex justify-between items-center mb-1.5">
-                <div className="flex items-center space-x-1">
-                  <span className={`${f11} font-black text-gray-400 uppercase tracking-widest`}>{t.usage} (Daily)</span>
-                  <Tooltip content={t.tooltips.usage}>
-                    <HelpCircle className="w-3 h-3 text-gray-300" />
-                  </Tooltip>
-                </div>
-                <span className={`${f11} font-black text-blue-600 uppercase tracking-widest`}>{currentUsage} / {limit}</span>
-              </div>
-              <div className="w-full bg-blue-100/50 rounded-full h-2 overflow-hidden shadow-inner">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${(currentUsage / limit) * 100}%` }}
-                  className="bg-gradient-to-r from-blue-500 to-indigo-500 h-full rounded-full"
+            {tier === 'premium' && (
+              <label className="flex items-center gap-3 min-h-12 bg-blue-50/50 p-3 rounded-xl border border-blue-100 text-base font-bold text-gray-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isAdvanced}
+                  onChange={(e) => setIsAdvanced(e.target.checked)}
+                  className="w-6 h-6 accent-blue-700 shrink-0"
                 />
-              </div>
-            </div>
+                {t.advancedAnalysis}
+              </label>
+            )}
 
-              </>
+            <p className="text-sm font-bold text-gray-600">
+              {bn ? `আজ ব্যবহার: ${toBn(currentUsage)}/${toBn(limit)}` : `Used today: ${currentUsage} of ${limit}`}
+            </p>
+
+            {!image && !isLoading && (
+              <p id="grade-needs-photo" className="text-base font-bold text-blue-900">
+                {bn ? 'আগে ফসলের একটি ছবি দিন।' : 'First add a photo of the produce.'}
+              </p>
             )}
 
             <motion.button
@@ -359,6 +288,7 @@ Market type (AI suggestion): ${result.bestMarket}
               whileTap={{ scale: 0.98 }}
               onClick={handleGrade}
               disabled={!image || isLoading || !isOnline}
+              aria-describedby={!image ? 'grade-needs-photo' : undefined}
               className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-black py-3.5 sm:py-4 px-5 rounded-xl sm:rounded-2xl hover:shadow-lg hover:shadow-blue-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2.5 transition-all text-base sm:text-lg tracking-tight min-h-[56px] cursor-pointer"
             >
               {isLoading ? (

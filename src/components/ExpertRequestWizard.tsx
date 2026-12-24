@@ -780,8 +780,8 @@ export default function ExpertRequestWizard({
                     </p>
                     <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
                       {bn
-                        ? 'বিনামূল্যে সরকারি কৃষি কল সেন্টারে ফোন করুন: ১৬১২৩ (সকাল ৮টা – রাত ৮টা)'
-                        : 'Call the free government Krishi Call Centre: 16123 (8 AM – 8 PM)'}
+                        ? 'সরকারি কৃষি কল সেন্টারে ফোন করুন: ১৬১২৩'
+                        : 'Call the government Krishi Call Centre: 16123'}
                     </p>
                     <a
                       href="tel:16123"

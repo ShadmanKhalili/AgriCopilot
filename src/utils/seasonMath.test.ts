@@ -30,7 +30,7 @@ describe('normaliseSeasonInput', () => {
   it('accepts a valid plan and rounds the numbers', () => {
     expect(normaliseSeasonInput(validSeason)).toEqual({
       crop: 'paddy_boro',
-      landSize: 2.4,
+      landSize: 2.36,
       landUnit: 'decimal',
       expectedYieldMon: 12.3,
       expectedPricePerMon: 1235,

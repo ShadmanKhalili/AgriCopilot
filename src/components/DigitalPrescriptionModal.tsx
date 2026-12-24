@@ -770,7 +770,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
                       : 'This is an AI-generated advisory. Confirm with your local agriculture officer before applying any chemical.'}
                   </p>
                   <p className="text-[11px] text-emerald-800 font-semibold mt-1">
-                    📞 Helpline: 16123 (Krishi Call Centre) • Free Farmer Support
+                    📞 Helpline: 16123 (Krishi Call Centre)
                   </p>
                 </div>
               </div>

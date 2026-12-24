@@ -278,8 +278,8 @@ export default function UserGuide({ lang }: Props) {
               </h3>
               <p className="text-emerald-100/80 text-xs md:text-sm mt-1 max-w-xl font-medium">
                 {lang === 'bn' 
-                  ? 'যেকোনো মোবাইল অপারেটর থেকে সম্পূর্ণ বিনামূল্যে সরাসরি সরকারি কৃষি বিশেষজ্ঞের সাথে পরামর্শ করুন।' 
-                  : 'Get free, direct agricultural consultation with government agronomists from any operator.'}
+                  ? 'যেকোনো মোবাইল থেকে সরকারি কৃষি কর্মকর্তার পরামর্শ নিন। কলের খরচ লাগতে পারে।' 
+                  : 'Get advice from government agriculture officers from any mobile. Your phone company may charge for the call.'}
               </p>
             </div>
           </div>

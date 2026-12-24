@@ -156,18 +156,18 @@ export const CURRENT_PDF_SCHEMES = [
     id: "krishi-call-centre",
     eligibilityTags: tags({ provider: 'government' }),
     title: { en: "Krishi Call Centre (16123)", bn: "কৃষি কল সেন্টার (১৬১২৩)" },
-    description: { en: "Immediate expert advice via phone on crops, pests, and farming techniques available 8 AM to 8 PM.", bn: "ফসল, পোকা এবং চাষাবাদ কৌশলের উপর ফোনের মাধ্যমে তাৎক্ষণিক বিশেষজ্ঞ পরামর্শ (সকাল ৮টা - রাত ৮টা)।" },
+    description: { en: "Advice by phone on crops, pests and farming.", bn: "ফসল, পোকা ও চাষাবাদ নিয়ে ফোনে পরামর্শ।" },
     provider: "Agricultural Information Service (AIS)",
     status: "Live",
     benefits: {
-      en: "Free expert consultation and quick solutions to pest attacks.",
-      bn: "বিনামূল্যে বিশেষজ্ঞ পরামর্শ এবং পোকা দমনে দ্রুত সমাধান।"
+      en: "Advice from government agriculture officers.",
+      bn: "সরকারি কৃষি কর্মকর্তাদের পরামর্শ।"
     },
-    deadline: { en: "Active Daily (8 AM - 8 PM)", bn: "প্রতিদিন সক্রিয় (সকাল ৮টা - রাত ৮টা)" },
+    deadline: { en: "No last date", bn: "কোনো শেষ তারিখ নেই" },
     contactInfo: { en: "Dial 16123", bn: "১৬১২৩ নম্বরে ডায়াল করুন" },
     tags: ["Assistance", "Support", "Helpline"],
     eligibility: { en: "Any farmer or citizen.", bn: "যেকোনো কৃষক বা নাগরিক।" },
-    howToApply: { en: "Call 16123 from any mobile phone (charge 25 paisa/min).", bn: "যেকোনো মোবাইল ফোন থেকে ১৬১২৩ নম্বরে কল করুন (চার্জ ২৫ পয়সা/মিনিট)।" },
+    howToApply: { en: "Call 16123 from any mobile phone. Your phone company may charge for the call.", bn: "যেকোনো মোবাইল ফোন থেকে ১৬১২৩ নম্বরে কল করুন। কলের খরচ লাগতে পারে।" },
     crops: ["all"],
     districts: ["all"],
     sourceLinks: ["https://ais.gov.bd/"]

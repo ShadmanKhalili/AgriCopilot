@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { TrendingUp, TrendingDown, Minus, ChevronRight, X, ExternalLink, RefreshCw } from 'lucide-react';
 import { toBn } from '../utils/banglaNum';
+import { bulletinUnit } from '../../netlify/functions/_shared/price-trend';
 import { Language } from '../utils/translations';
 import { audioFeedback } from '../utils/audioFeedback';
 import { fetchOfficialBulletin, OfficialBulletin, BulletinPrice } from '../services/marketPrices';
@@ -49,8 +50,11 @@ const formatChange = (price: BulletinPrice, lang: Language) => {
   return `${sign}${num(pct, lang)}%`;
 };
 
+/** The bulletin prices eggs per hali (4), everything else per kg. */
+const UNIT_NAME: Record<string, { bn: string; en: string }> = { kg: { bn: 'কেজি', en: 'kg' }, hali: { bn: 'হালি', en: '4 eggs' } };
+
 const rangeText = (p: BulletinPrice, lang: Language) =>
-  `৳${num(p.low, lang)}–${num(p.high, lang)}/${lang === 'bn' ? 'কেজি' : 'kg'}`;
+  `৳${num(p.low, lang)}–${num(p.high, lang)}/${UNIT_NAME[bulletinUnit(p.id)][lang]}`;
 
 const itemName = (p: BulletinPrice, lang: Language) => (lang === 'bn' ? p.name || p.label : p.label || p.name);
 

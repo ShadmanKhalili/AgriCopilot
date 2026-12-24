@@ -223,16 +223,14 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
 
           {/* Quick Helpline Hotline */}
           <div className="bg-white/10 backdrop-blur-md border border-white/20 p-4 rounded-2xl self-start md:self-auto space-y-1.5 shrink-0">
-            <div className="flex items-center space-x-2 text-xs font-bold text-emerald-200">
-              <PhoneCall className="w-4 h-4 text-emerald-400" />
-              <span>{lang === 'bn' ? 'কৃষি জরুরি হেল্পলাইন' : 'Agri Emergency Helpline'}</span>
-            </div>
-            <div className="text-2xl font-black text-white font-mono tracking-wider">
-              16123 / 333
-            </div>
-            <p className="text-[11px] text-emerald-200/80 font-medium">
-              {lang === 'bn' ? 'সকাল ৯টা - বিকাল ৫টা (বিনামূল্যে)' : 'Toll-Free Agricultural Support'}
-            </p>
+            <p className="text-sm font-bold text-emerald-100">{bn ? 'কৃষি কল সেন্টার (সরকারি)' : 'Krishi Call Centre (government)'}</p>
+            <a
+              href="tel:16123"
+              className="inline-flex min-h-12 items-center gap-2 px-4 rounded-xl bg-white text-emerald-950 text-lg font-black"
+            >
+              <PhoneCall className="w-5 h-5" aria-hidden="true" />
+              {bn ? '১৬১২৩ কল করুন' : 'Call 16123'}
+            </a>
           </div>
         </div>
       </div>

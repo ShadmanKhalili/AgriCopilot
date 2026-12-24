@@ -110,6 +110,8 @@ export default function KrishiProfitCalculator({ lang, initialCrop, onCropSelect
 
   // Cost items state (calculated based on benchmark * land ratio, but editable)
   const [customCosts, setCustomCosts] = useState<Record<string, number>>({});
+  /** A saved plan keeps only its total cost, so an opened plan cannot say whether the land is rented. */
+  const [rentUnknown, setRentUnknown] = useState(false);
   const [customYieldMon, setCustomYieldMon] = useState<number | null>(null);
   const [customPricePerMon, setCustomPricePerMon] = useState<number | null>(null);
 
@@ -139,6 +141,7 @@ export default function KrishiProfitCalculator({ lang, initialCrop, onCropSelect
   }, [currentBenchmark, landRatio, customCosts]);
 
   const updateCostItem = (key: keyof typeof currentBenchmark.perBighaCosts, val: number) => {
+    if ((key as string) === 'lease') setRentUnknown(false);
     setCustomCosts(prev => ({
       ...prev,
       [key]: Math.max(0, val)
@@ -172,6 +175,7 @@ export default function KrishiProfitCalculator({ lang, initialCrop, onCropSelect
 
   const resetToDefaults = () => {
     setCustomCosts({});
+    setRentUnknown(false);
     setCustomYieldMon(null);
     setCustomPricePerMon(null);
     toast.success(lang === 'bn' ? 'সাধারণ হিসাবে ফেরানো হয়েছে' : 'Reset to typical figures');
@@ -208,6 +212,7 @@ export default function KrishiProfitCalculator({ lang, initialCrop, onCropSelect
     setLandSize(plan.landSize);
     setLandUnit(plan.landUnit);
     setCustomCosts(costItemsForTotal(CROP_BENCHMARKS[key], ratio, plan.plannedCost));
+    setRentUnknown(true);
     setCustomYieldMon(plan.expectedYieldMon);
     setCustomPricePerMon(plan.expectedPricePerMon);
     setEditingId(plan.id);
@@ -221,15 +226,14 @@ export default function KrishiProfitCalculator({ lang, initialCrop, onCropSelect
   };
 
   const copySummarySlip = async () => {
-    const tenureNote = costs.lease > 0 
+    const tenureNote = rentUnknown ? '' : costs.lease > 0 
       ? (lang === 'bn' ? `📑 জমির ধরন: বর্গা/ইজারা (লিজ ফি: ৳${costs.lease.toLocaleString()} টাকা)` : `📑 Land Tenure: Leased/Sharecrop (Rent: ৳${costs.lease.toLocaleString()} BDT)`)
       : (lang === 'bn' ? `📑 জমির ধরন: নিজস্ব জমি` : `📑 Land Tenure: Owner-Operated`);
 
     const text = lang === 'bn'
       ? `🌾 ফসল উৎপাদন খরচ ও নিট লাভ হিসাব (${currentBenchmark.nameBn})
 📐 জমির পরিমাণ: ${landSize} ${landUnit === 'decimal' ? 'শতাংশ' : landUnit === 'bigha' ? 'বিঘা' : landUnit === 'acre' ? 'একর' : 'কাঠা'}
-${tenureNote}
-💰 মোট উৎপাদন খরচ: ৳${totalCost.toLocaleString()} টাকা
+${tenureNote ? `${tenureNote}\n` : ''}💰 মোট উৎপাদন খরচ: ৳${totalCost.toLocaleString()} টাকা
 ⚖️ প্রতি মণ উৎপাদন খরচ (ব্রেক-ইভেন): ৳${breakEvenCostPerMon.toLocaleString()} / মণ (৳${breakEvenCostPerKg}/কেজি)
 📦 আনুমানিক মোট ফলন: ${totalYieldMon} মণ (${Math.round(totalYieldMon * 40)} কেজি)
 💵 প্রত্যাশিত বিক্রয়মূল্য: ৳${pricePerMon.toLocaleString()} / মণ
@@ -237,8 +241,7 @@ ${tenureNote}
 💡 পরামর্শ: ফড়িয়ার কাছে ৳${breakEvenCostPerMon} টাকার নিচে বিক্রি করবেন না।`
       : `🌾 Crop Production Cost & Profit Statement (${currentBenchmark.nameEn})
 📐 Land Area: ${landSize} ${landUnit} (${normalizedDecimals.toFixed(1)} Decimals)
-${tenureNote}
-💰 Total Production Cost: ৳${totalCost.toLocaleString()} BDT
+${tenureNote ? `${tenureNote}\n` : ''}💰 Total Production Cost: ৳${totalCost.toLocaleString()} BDT
 ⚖️ Break-Even Cost per Mon: ৳${breakEvenCostPerMon.toLocaleString()} / Mon (৳${breakEvenCostPerKg}/kg)
 📦 Estimated Harvest: ${totalYieldMon} Mon (${Math.round(totalYieldMon * 40)} kg)
 💵 Selling Market Price: ৳${pricePerMon.toLocaleString()} / Mon
@@ -586,7 +589,7 @@ ${tenureNote}
                     type="button"
                     onClick={() => updateCostItem('lease' as any, 0)}
                     className={`text-[11px] font-medium px-2 py-0.5 rounded border transition-colors cursor-pointer ${
-                      costs.lease === 0 ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300' : 'bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400'
+                      costs.lease === 0 && !rentUnknown ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300' : 'bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400'
                     }`}
                   >
                     {lang === 'bn' ? 'নিজ জমি (৳০)' : 'Own Land (৳0)'}

@@ -120,7 +120,8 @@ export const normaliseSeasonInput = (input: Partial<SeasonInput>): SeasonInput |
   if (expectedYieldMon === null || expectedPricePerMon === null || plannedCost === null) return null;
   return {
     crop,
-    landSize: round1(landSize),
+    // Two places: a plot of 0.33 bigha must not become 0.3.
+    landSize: Math.round(landSize * 100) / 100,
     landUnit,
     expectedYieldMon: round1(expectedYieldMon),
     expectedPricePerMon: Math.round(expectedPricePerMon),

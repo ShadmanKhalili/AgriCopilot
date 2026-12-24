@@ -1068,7 +1068,7 @@ export default function Layout() {
           <OfflineBanner lang={lang} />
 
           {/* ================= SCROLLABLE MAIN CONTENT ================= */}
-          <main className={`flex-1 min-w-0 p-3 sm:p-4 md:p-6 overflow-y-auto overflow-x-hidden custom-scrollbar w-full relative bg-[#F7F8F6] dark:bg-[#090d16] ${simple ? 'pb-28' : 'pb-28 md:pb-6'} transition-colors duration-200`}>
+          <main className={`${activeTab === 'admin-dashboard' ? '' : 'phone-text'} flex-1 min-w-0 p-3 sm:p-4 md:p-6 overflow-y-auto overflow-x-hidden custom-scrollbar w-full relative bg-[#F7F8F6] dark:bg-[#090d16] ${simple ? 'pb-28' : 'pb-28 md:pb-6'} transition-colors duration-200`}>
             
             {/* FinTech Ambient Mesh Glow & Texture Grid */}
             <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">

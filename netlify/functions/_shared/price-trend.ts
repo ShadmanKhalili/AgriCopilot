@@ -351,3 +351,6 @@ export const sellHint = ({
     `${sentence.en} The price gives no strong reason to rush or to wait; decide by your own needs.`
   );
 };
+
+/** The unit the government bulletin prices a commodity in: eggs per hali (4 eggs), everything else per kg. */
+export const bulletinUnit = (commodityId: string): 'kg' | 'hali' => (commodityId === 'dhaka_egg' ? 'hali' : 'kg');
