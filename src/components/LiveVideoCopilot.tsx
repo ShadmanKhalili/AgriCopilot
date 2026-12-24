@@ -2068,7 +2068,7 @@ Return a JSON object with this exact structure:
         lang === 'bn' ? 'ইউরিয়া সারের অতিরিক্ত প্রয়োগ সাময়িক স্থগিত রাখুন।' : 'Temporarily suspend high-nitrogen urea fertilizer.'
       ],
       organicSteps: [
-        lang === 'bn' ? 'প্রাথমিক জৈব সুরক্ষা হিসেবে নিম তেলের নির্যাস (৫ মিলি/লিটার সাবান পানিসহ) ব্যবহার করতে পারেন।' : 'Apply botanical Neem oil spray (5ml/L with mild soapy water) as safe organic protection.'
+        lang === 'bn' ? 'প্রাথমিক জৈব সুরক্ষা হিসেবে নিম তেল ব্যবহার করতে পারেন। মাত্রা বোতলের লেবেল দেখে নিন।' : 'You can use neem oil as organic protection. Take the amount from the label.'
       ],
       chemicalSteps: [
         lang === 'bn' ? '🔒 রাসায়নিক চিকিৎসা স্থগিত: মাঠ পর্যায়ের অনুমোদিত কৃষি কর্মকর্তা বা উদ্ভিদ রোগতত্ত্ববিদের সরেজমিন যাচাই ও প্রেসক্রিপশন ব্যতিরেকে কোনো রাসায়নিক কীটনাশক প্রয়োগ করবেন না।' : '🔒 Chemical Rx Withheld: Direct field verification by an authorised agricultural extension officer or plant pathologist is required before chemical application.'

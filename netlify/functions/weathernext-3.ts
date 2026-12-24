@@ -444,7 +444,7 @@ export const handler: Handler = async (event) => {
               description: `Humidity is ${Math.round(Number(currentHumidity))}% and the air is very damp, so fungal diseases like blight can spread fast.`,
               effective: new Date().toISOString(),
               expires: new Date(Date.now() + 86400000).toISOString(),
-              agroImpact: "Check potato and boro rice seedbeds today. Spray a fungicide before the disease shows.",
+              agroImpact: "Check potato and boro rice seedbeds today. If you see signs of disease, ask your local agriculture officer or call 16123.",
               dataSource: {
                 name: "Google Maps Weather API & Agronomic Pathology Engine",
                 authorityUri: "https://developers.google.com/maps/documentation/weather"
@@ -776,7 +776,7 @@ export const handler: Handler = async (event) => {
           description: `Humidity is ${Math.round(Number(currentHumidity))}% and the air is very damp, so fungal diseases like blight can spread fast.`,
           effective: new Date().toISOString(),
           expires: new Date(Date.now() + 86400000).toISOString(),
-          agroImpact: "Check potato and boro rice seedbeds today. Spray a fungicide before the disease shows.",
+          agroImpact: "Check potato and boro rice seedbeds today. If you see signs of disease, ask your local agriculture officer or call 16123.",
           dataSource: {
             name: "Agro-Meteorological Pathology Model",
             authorityUri: "https://open-meteo.com"

@@ -657,7 +657,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
               </li>
               <li className="flex items-start space-x-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-sky-600 shrink-0 mt-0.5" />
-                <span>{lang === 'bn' ? 'প্রতি লিটার পানিতে ২০ গ্রাম ইউরিয়া ও ১০ গ্রাম পটাশ গুলে পাতায় স্প্রে করুন।' : 'Foliar spray 20g Urea + 10g MOP per liter to revive shocked roots.'}</span>
+                <span>{lang === 'bn' ? 'কোন সার কতটুকু দেবেন, তা আগে কৃষি কর্মকর্তার কাছে জেনে নিন।' : 'Ask your agriculture officer which fertiliser to give, and how much, before applying any.'}</span>
               </li>
               <li className="flex items-start space-x-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-sky-600 shrink-0 mt-0.5" />
@@ -679,7 +679,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
               </li>
               <li className="flex items-start space-x-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0 mt-0.5" />
-                <span>{lang === 'bn' ? 'বিঘায় ৮-১০ কেজি জিপসাম প্রয়োগ করুন যাতে ক্যালসিয়াম সোডিয়ামকে প্রতিস্থাপন করে।' : 'Apply 8-10kg Gypsum per Bigha to displace toxic sodium ions.'}</span>
+                <span>{lang === 'bn' ? 'মাটি পরীক্ষা করান। জিপসাম লাগবে কি না ও কতটুকু, তা কৃষি কর্মকর্তার কাছে জেনে নিন।' : 'Get the soil tested. Ask your agriculture officer whether gypsum is needed, and how much.'}</span>
               </li>
               <li className="flex items-start space-x-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0 mt-0.5" />
@@ -705,7 +705,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
               </li>
               <li className="flex items-start space-x-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                <span>{lang === 'bn' ? 'গাছের তাপ চাপ কমাতে ০.৫% পটাশিয়াম নাইট্রেট বা বোরন স্প্রে করুন।' : 'Foliar spray 0.5% Potassium Nitrate/Boron to minimize heat shock.'}</span>
+                <span>{lang === 'bn' ? 'গরমে গাছ নেতিয়ে পড়লে কী করবেন, তা কৃষি কর্মকর্তা বা ১৬১২৩ নম্বরে জেনে নিন।' : 'If plants wilt in the heat, ask your agriculture officer or call 16123 before spraying anything.'}</span>
               </li>
             </ul>
           </div>

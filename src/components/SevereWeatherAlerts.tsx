@@ -82,12 +82,12 @@ function localText(alert: WeatherAlertItem, lang: Language): LocalText | null {
         ? {
             title: 'রোগের ঝুঁকি বেশি (ব্লাইট)',
             explain: `${isNum(f.humidity) ? `বাতাসে আর্দ্রতা ${n(f.humidity)}%। ` : ''}এমন আবহাওয়ায় আলু ও ধানে ছত্রাকের রোগ দ্রুত ছড়ায়।`,
-            advice: 'আজই আলু ও বোরো বীজতলা দেখুন। রোগ দেখা দেওয়ার আগে ছত্রাকনাশক স্প্রে করুন।',
+            advice: 'আজই আলু ও বোরো বীজতলা দেখুন। রোগের লক্ষণ দেখলে কৃষি কর্মকর্তাকে দেখান বা ১৬১২৩ নম্বরে ফোন করুন।',
           }
         : {
             title: 'High risk of blight disease',
             explain: `${isNum(f.humidity) ? `Air humidity is ${n(f.humidity)}%. ` : ''}In this weather, fungal diseases spread fast in potato and rice.`,
-            advice: 'Check potato and boro seedbeds today. Spray a fungicide before the disease shows.',
+            advice: 'Check potato and boro seedbeds today. If you see signs of disease, show your agriculture officer or call 16123.',
           };
     case 'heat':
       return bn
