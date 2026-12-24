@@ -1,7 +1,9 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useReducer, useState } from 'react';
+import toast from 'react-hot-toast';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth, signInWithGoogle, logout, signUpWithEmail, loginWithEmail, signInAsGuest as startGuestSession, linkGuestWithGoogle, isGuestUser } from '../firebase';
 import { handleFirestoreError, OperationType } from '../utils/firestoreErrorHandler';
+import { isAccountTaken, isSignInCancelled, leaveGuestQuestion, pageLang, signInErrorText } from '../utils/authErrors';
 
 export interface UserProfile {
   uid: string;
@@ -38,13 +40,18 @@ interface AuthContextType {
   isExpert: boolean;
   /** True while the signed-in user is an anonymous guest (no email/Google yet). */
   isGuest: boolean;
-  signIn: () => Promise<void>;
+  /**
+   * Google sign-in. A guest keeps their record (Google is added to it). Shows its
+   * own message when it fails and never throws; true when signed in.
+   */
+  signIn: () => Promise<boolean>;
   /** One-tap anonymous session — no email, password or Google account. */
   signInAsGuest: () => Promise<void>;
-  /** Convert the current guest into a Google account without losing data. */
-  saveGuestAccount: () => Promise<void>;
+  /** Convert the current guest into a Google account without losing data. Shows its own messages; true when saved. */
+  saveGuestAccount: () => Promise<boolean>;
   signUpWithEmail: (email: string, password: string, name: string) => Promise<void>;
-  loginWithEmail: (email: string, password: string) => Promise<void>;
+  /** False when a guest chose to stay with the guest record. */
+  loginWithEmail: (email: string, password: string) => Promise<boolean>;
   signOut: () => Promise<void>;
 }
 
@@ -57,11 +64,11 @@ const AuthContext = createContext<AuthContextType>({
   isAdmin: false,
   isExpert: false,
   isGuest: false,
-  signIn: async () => {},
+  signIn: async () => false,
   signInAsGuest: async () => {},
-  saveGuestAccount: async () => {},
+  saveGuestAccount: async () => false,
   signUpWithEmail: async () => {},
-  loginWithEmail: async () => {},
+  loginWithEmail: async () => false,
   signOut: async () => {},
 });
 
@@ -73,6 +80,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [isUserKnown, setIsUserKnown] = useState(false);
   const [isAuthReady, setIsAuthReady] = useState(false);
+  // Adding Google or an email to a guest changes the same user object in place.
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
     let unsubSnapshot: (() => void) | null = null;
@@ -248,28 +257,48 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const handleSignUp = async (email: string, password: string, name: string) => {
+  /** Leaving a guest account for one that exists already loses the guest record, so ask. */
+  const leaveGuest = () => window.confirm(leaveGuestQuestion(pageLang()));
+
+  const handleGoogle = async (): Promise<boolean> => {
     try {
-      await signUpWithEmail(email, password, name);
+      const done = await signInWithGoogle(leaveGuest);
+      redraw();
+      return done;
     } catch (error) {
-      throw error;
+      toast.error(signInErrorText(error, pageLang(), 'google'), { id: 'sign-in-failed', duration: 7000 });
+      return false;
     }
   };
 
-  const handleLogin = async (email: string, password: string) => {
-    try {
-      await loginWithEmail(email, password);
-    } catch (error) {
-      throw error;
-    }
+  const handleSignUp = async (email: string, password: string, name: string) => {
+    await signUpWithEmail(email, password, name);
+    redraw();
   };
+
+  const handleLogin = async (email: string, password: string): Promise<boolean> =>
+    (await loginWithEmail(email, password, leaveGuest)) !== null;
 
   const handleSignInAsGuest = async () => {
     await startGuestSession();
   };
 
-  const handleSaveGuest = async () => {
-    await linkGuestWithGoogle();
+  const handleSaveGuest = async (): Promise<boolean> => {
+    const bn = pageLang() === 'bn';
+    try {
+      await linkGuestWithGoogle();
+      redraw();
+      toast.success(bn ? 'অ্যাকাউন্ট সংরক্ষিত হয়েছে।' : 'Account saved.');
+      return true;
+    } catch (error) {
+      if (isSignInCancelled(error)) return false;
+      const text = signInErrorText(error, pageLang(), 'google');
+      toast.error(
+        isAccountTaken(error) ? `${text} ${bn ? 'অন্য গুগল অ্যাকাউন্ট ব্যবহার করুন।' : 'Use another Google account.'}` : text,
+        { duration: 7000 }
+      );
+      return false;
+    }
   };
 
   const handleSignOut = async () => {
@@ -309,7 +338,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isAdmin: userRole === 'admin',
       isExpert: userRole === 'expert' || userRole === 'org_admin',
       isGuest: isGuestUser(user),
-      signIn: signInWithGoogle, 
+      signIn: handleGoogle,
       signInAsGuest: handleSignInAsGuest,
       saveGuestAccount: handleSaveGuest,
       signUpWithEmail: handleSignUp,

@@ -418,21 +418,7 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
                       onClick={async () => {
                         setSavingGuest(true);
                         try {
-                          await saveGuestAccount();
-                          toast.success(lang === 'bn' ? 'অ্যাকাউন্ট সংরক্ষিত হয়েছে।' : 'Account saved.');
-                        } catch (error: any) {
-                          const code = String(error?.code || '');
-                          if (code.includes('popup-closed-by-user') || code.includes('cancelled-popup-request')) return;
-                          if (code.includes('credential-already-in-use') || code.includes('email-already-in-use')) {
-                            toast.error(
-                              lang === 'bn'
-                                ? 'এই Google অ্যাকাউন্ট আগেই ব্যবহার করা হয়েছে। অন্য Google অ্যাকাউন্ট ব্যবহার করুন।'
-                                : 'That Google account is already in use. Try another Google account.',
-                              { duration: 7000 }
-                            );
-                            return;
-                          }
-                          toast.error(error?.message || (lang === 'bn' ? 'অ্যাকাউন্ট সংরক্ষণ করা যায়নি।' : 'Could not save the account.'));
+                          await saveGuestAccount(); // it shows its own messages
                         } finally {
                           setSavingGuest(false);
                         }

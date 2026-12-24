@@ -583,7 +583,7 @@ export default function AssistantScreen({
           </button>
           <button
             type="button"
-            onClick={() => signIn().catch(() => {})}
+            onClick={() => void signIn()}
             className="w-full min-h-[56px] rounded-2xl border-2 border-emerald-700 text-emerald-800 dark:text-emerald-300 text-lg font-bold active:scale-[0.98] transition-transform"
           >
             {bn ? 'গুগল দিয়ে প্রবেশ করুন' : 'Sign in with Google'}

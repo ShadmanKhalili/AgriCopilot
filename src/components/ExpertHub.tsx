@@ -18,6 +18,7 @@ import {
   Users,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { signInErrorText } from '../utils/authErrors';
 import { useAuth } from './AuthProvider';
 import ConsultationRoom from './ConsultationRoom';
 import ExpertOnboarding from './ExpertOnboarding';
@@ -86,19 +87,6 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
   const [guestError, setGuestError] = useState<string | null>(null);
   const [savingGuest, setSavingGuest] = useState(false);
 
-  const guestErrorText = (error: any) => {
-    const code = String(error?.code || '');
-    if (code.includes('operation-not-allowed') || code.includes('admin-restricted-operation')) {
-      return bn
-        ? 'গেস্ট মোড এখন পাওয়া যাচ্ছে না। Google দিয়ে সাইন ইন করুন।'
-        : 'Guest mode is unavailable right now. Please sign in with Google.';
-    }
-    if (code.includes('network-request-failed')) {
-      return bn ? 'ইন্টারনেট সংযোগ নেই। আবার চেষ্টা করুন।' : 'No internet connection. Please retry.';
-    }
-    return error?.message || (bn ? 'গেস্ট মোড শুরু করা যায়নি।' : 'Could not start guest mode.');
-  };
-
   const handleGuestStart = async () => {
     setGuestBusy(true);
     setGuestError(null);
@@ -106,7 +94,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
       await signInAsGuest();
     } catch (error: any) {
       console.error('Guest sign-in failed:', error?.code || error);
-      setGuestError(guestErrorText(error));
+      setGuestError(signInErrorText(error, lang, 'guest'));
     } finally {
       setGuestBusy(false);
     }
@@ -115,21 +103,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
   const handleSaveGuest = async () => {
     setSavingGuest(true);
     try {
-      await saveGuestAccount();
-      toast.success(bn ? 'অ্যাকাউন্ট সংরক্ষিত হয়েছে।' : 'Account saved.');
-    } catch (error: any) {
-      const code = String(error?.code || '');
-      if (code.includes('popup-closed-by-user') || code.includes('cancelled-popup-request')) return;
-      if (code.includes('credential-already-in-use') || code.includes('email-already-in-use')) {
-        toast.error(
-          bn
-            ? 'এই Google অ্যাকাউন্ট আগেই ব্যবহার করা হয়েছে। অন্য Google অ্যাকাউন্ট ব্যবহার করুন, অথবা সেটি দিয়ে সাইন ইন করুন।'
-            : 'That Google account is already in use. Use another Google account, or sign in with it.',
-          { duration: 7000 }
-        );
-        return;
-      }
-      toast.error(error?.message || (bn ? 'অ্যাকাউন্ট সংরক্ষণ করা যায়নি।' : 'Could not save the account.'));
+      await saveGuestAccount(); // it shows its own messages
     } finally {
       setSavingGuest(false);
     }
@@ -419,7 +393,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
           <div className="flex items-center justify-center gap-3 flex-wrap">
             <button
               type="button"
-              onClick={() => signIn().catch(() => {})}
+              onClick={() => void signIn()}
               className="min-h-[48px] px-5 rounded-2xl bg-white dark:bg-stone-800 border-2 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 font-black text-sm active:scale-95 transition-all"
             >
               {bn ? 'Google দিয়ে সাইন ইন' : 'Sign in with Google'}
