@@ -25,8 +25,16 @@ import {
   limit,
 } from 'firebase/firestore';
 import { db } from '../firestore';
-import { auth, hasGuestAllowance } from '../firebase';
-import { GUEST_CONSULTATION_LIMIT, GUEST_LIMIT_CODE, nextGuestConsultationId } from '../utils/guestConsultations';
+import { auth, hasGuestAllowance, needsEmailVerification } from '../firebase';
+import {
+  CONSULTATION_LIMIT,
+  CONSULTATION_LIMIT_CODE,
+  GUEST_CONSULTATION_LIMIT,
+  GUEST_LIMIT_CODE,
+  nextApplicationId,
+  nextConsultationId,
+  nextGuestConsultationId,
+} from '../utils/guestConsultations';
 import { sanitizeString } from '../utils/security';
 import type { FarmerProfileData } from '../utils/farmerProfiler';
 import {
@@ -57,6 +65,16 @@ const MESSAGE_PAGE_LIMIT = 200;
 export const describeError = (error: any, lang: string): string => {
   const code = String(error?.code || '');
   const bn = lang === 'bn';
+  if (code === CONSULTATION_LIMIT_CODE) {
+    return bn
+      ? 'এই অ্যাকাউন্ট থেকে আর অনুরোধ পাঠানো যাবে না। আগের অনুরোধে লিখে জানান, অথবা ১৬১২৩ নম্বরে ফোন করুন।'
+      : 'This account cannot send more requests. Write in an earlier request, or call 16123.';
+  }
+  if (code === GUEST_LIMIT_CODE && needsEmailVerification(auth.currentUser)) {
+    return bn
+      ? 'ইমেইল নিশ্চিত না করলে ২টির বেশি অনুরোধ পাঠানো যায় না। ইমেইলে পাঠানো লিংকে চাপ দিন, তারপর প্রোফাইলে জানান।'
+      : 'Without a confirmed email you can send at most 2 requests. Open the link in the email we sent, then confirm in Profile.';
+  }
   if (code === GUEST_LIMIT_CODE) {
     return bn
       ? 'অতিথি হিসেবে ২টির বেশি অনুরোধ পাঠানো যায় না। আরও পাঠাতে অ্যাকাউন্টে ঢুকুন।'
@@ -64,8 +82,8 @@ export const describeError = (error: any, lang: string): string => {
   }
   if (code.includes('permission-denied')) {
     return bn
-      ? 'সার্ভারে অনুমতি পাওয়া যায়নি। ফায়ারস্টোর নিয়ম (rules) আপডেট করা হয়েছে কি না দেখুন।'
-      : 'Permission denied — make sure the Firestore rules include the expert collections.';
+      ? 'এই কাজের অনুমতি নেই। অ্যাপ বন্ধ করে আবার খুলে চেষ্টা করুন।'
+      : 'This is not allowed for your account. Close the app, open it again and try once more.';
   }
   if (code.includes('unavailable') || code.includes('offline')) {
     return bn ? 'ইন্টারনেট সংযোগ পাওয়া যাচ্ছে না। আবার চেষ্টা করুন।' : 'Network unavailable — please retry.';
@@ -165,8 +183,12 @@ export const applyAsExpert = async (
     createdAt,
     updatedAt: createdAt,
   };
-  const ref = await addDoc(collection(db, 'expert_applications'), payload);
-  return ref.id;
+  // Fixed ids, so one account cannot fill the admin's list (see firestore.rules).
+  const mine = await getDocs(query(collection(db, 'expert_applications'), where('applicantId', '==', applicantId)));
+  const id = nextApplicationId(applicantId, mine.docs.map((d) => d.id));
+  if (!id) throw Object.assign(new Error('Application limit reached'), { code: 'permission-denied' });
+  await setDoc(doc(db, 'expert_applications', id), payload);
+  return id;
 };
 
 export const getMyApplication = async (uid: string): Promise<ExpertApplication | null> => {
@@ -181,7 +203,7 @@ export const getMyApplication = async (uid: string): Promise<ExpertApplication |
 };
 
 export const listApplications = async (): Promise<ExpertApplication[]> => {
-  const snap = await getDocs(collection(db, 'expert_applications'));
+  const snap = await getDocs(query(collection(db, 'expert_applications'), limit(300)));
   return snap.docs
     .map((d) => ({ ...(d.data() as ExpertApplication), id: d.id }))
     .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
@@ -415,12 +437,17 @@ export interface CreateConsultationInput {
 }
 
 /**
- * Where the request is stored: any new id, or one of two fixed ids for a guest
- * or an account whose email is not confirmed (the rules enforce it).
+ * Where the request is stored: the next of 40 fixed ids, or one of two for a
+ * guest or an account whose email is not confirmed (the rules enforce it).
  */
 const newConsultationRef = async (farmerId: string) => {
   const col = collection(db, 'consultations');
-  if (!hasGuestAllowance(auth.currentUser)) return doc(col);
+  if (!hasGuestAllowance(auth.currentUser)) {
+    const all = await getDocs(query(col, where('farmerId', '==', farmerId), limit(CONSULTATION_LIMIT * 3)));
+    const next = nextConsultationId(farmerId, all.docs.map((d) => d.id));
+    if (!next) throw Object.assign(new Error('Request limit reached'), { code: CONSULTATION_LIMIT_CODE });
+    return doc(col, next);
+  }
   const mine = await getDocs(query(col, where('farmerId', '==', farmerId), limit(GUEST_CONSULTATION_LIMIT)));
   const id = nextGuestConsultationId(farmerId, mine.docs.map((d) => d.id));
   if (!id) throw Object.assign(new Error('Guest request limit reached'), { code: GUEST_LIMIT_CODE });
@@ -490,8 +517,8 @@ export const getConsultationCase = async (id: string): Promise<ConsultationCase 
   return { ...(snap.data() as ConsultationCase), id: snap.id };
 };
 
-/** Open requests an expert's inbox reads, at most. */
-const EXPERT_CONSULTATION_LIMIT = 100;
+/** Requests an expert's inbox reads, at most: the newest whose consent has not run out (7 days). */
+const EXPERT_CONSULTATION_LIMIT = 200;
 const EXPERT_CONSULTATION_LIMIT_UNSORTED = 300;
 
 const sortConsultations = (list: Consultation[]): Consultation[] =>
@@ -520,14 +547,18 @@ export const watchExpertConsultations = (
   onError?: (error: any) => void
 ): (() => void) => {
   const mine = [where('expertId', '==', expertId), where('consentRevoked', '==', false)];
-  // Newest first needs the index (expertId, consentRevoked, createdAt) in
+  // Newest first needs the index (expertId, consentRevoked, consentExpiresAtMs) in
   // firestore.indexes.json. Until that is published the first query is refused,
-  // and a larger unsorted page is read instead.
+  // and a larger unsorted page is read instead. The order goes by the end of the
+  // consent (7 days after the request) because the rules can check that number
+  // against the server's clock; `createdAt` is any text the sender writes.
   const watch = (sorted: boolean): (() => void) => onSnapshot(
     query(
       collection(db, 'consultations'),
       ...mine,
-      ...(sorted ? [orderBy('createdAt', 'desc'), limit(EXPERT_CONSULTATION_LIMIT)] : [limit(EXPERT_CONSULTATION_LIMIT_UNSORTED)])
+      ...(sorted
+        ? [where('consentExpiresAtMs', '>', Date.now()), orderBy('consentExpiresAtMs', 'desc'), limit(EXPERT_CONSULTATION_LIMIT)]
+        : [limit(EXPERT_CONSULTATION_LIMIT_UNSORTED)])
     ),
     // Firestore cannot apply request.time as a list-query filter. The parent
     // document is non-sensitive metadata; case details and phone numbers are

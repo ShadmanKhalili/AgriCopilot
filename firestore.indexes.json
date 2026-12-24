@@ -14,7 +14,7 @@
       "fields": [
         { "fieldPath": "expertId", "order": "ASCENDING" },
         { "fieldPath": "consentRevoked", "order": "ASCENDING" },
-        { "fieldPath": "createdAt", "order": "DESCENDING" }
+        { "fieldPath": "consentExpiresAtMs", "order": "DESCENDING" }
       ]
     },
     {
