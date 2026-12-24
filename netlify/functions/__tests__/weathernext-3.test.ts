@@ -91,4 +91,45 @@ describe('weathernext-3 handler', () => {
     expect(res.body).not.toContain('secret-internal-detail');
     expect(res.body).not.toContain('details');
   });
+
+  describe('missing readings from Google', () => {
+    const hour = (i: number, extra: object) => ({
+      interval: { startTime: new Date(Date.UTC(2026, 11, 24, 3 + i)).toISOString() },
+      temperature: { degrees: 24 },
+      relativeHumidity: 60,
+      wind: { speed: { value: 5 } },
+      isDaytime: true,
+      ...extra,
+    });
+    const google = (current: object, hourExtra: object) => {
+      process.env.GOOGLE_MAPS_API_KEY = 'server-key';
+      axiosGet.mockImplementation(async (url: string) => {
+        if (url.includes('currentConditions')) return { data: { currentTime: '2026-12-24T03:00:00Z', isDaytime: true, ...current } };
+        if (url.includes('forecast/hours')) return { data: { forecastHours: Array.from({ length: 12 }, (_, i) => hour(i, hourExtra)) } };
+        if (url.includes('publicAlerts')) return { data: {} };
+        throw new Error('open-meteo down');
+      });
+    };
+
+    it('never turns a missing chance of rain into 0% and a safe day to spray', async () => {
+      google({ temperature: { degrees: 24 }, wind: { speed: { value: 5 } } }, {});
+      const res = await call({ latitude: '24.11', longitude: '89.11' });
+      const body = JSON.parse(res.body);
+      expect(res.statusCode).toBe(200);
+      expect(body.source).toBe('google_weather_api');
+      expect(body.hourly.precipitation_probability.every((p: unknown) => p === null)).toBe(true);
+      expect(body.current.relative_humidity_2m).toBeNull();
+      expect(body.agro_metrics.fungal_blight_risk).toBeNull();
+      expect(body.agro_metrics.safe_spraying_window_detail).toBeNull();
+      expect(body.farm_actions.today[0]).toMatchObject({ kind: 'spray', status: 'wait', reason: 'no_data' });
+    });
+
+    it('uses the other forecast when Google has no temperature, not a made-up 28 degrees', async () => {
+      google({ relativeHumidity: 70 }, {});
+      const res = await call({ latitude: '24.21', longitude: '89.21' });
+      expect(urlsCalled().some((u) => u.includes('open-meteo.com'))).toBe(true);
+      expect(res.statusCode).toBe(500); // both feeds without a reading: an honest failure
+      expect(res.body).not.toContain('28');
+    });
+  });
 });

@@ -5,6 +5,7 @@ import {
   FARM_THRESHOLDS,
   farmActions,
   farmActionsFromFeed,
+  feedDayOf,
   fertiliseAction,
   irrigateAction,
   isSafeSprayHour,
@@ -381,5 +382,41 @@ describe('dayConditionsFromFeed', () => {
       temp: 18, windSpeed: 4, rainChance: todayConditionsFromFeed(dawn)!.rainChanceToday,
       rainChanceSoon: todayConditionsFromFeed(dawn)!.rainChanceNext12h, humidity: 90,
     }));
+  });
+});
+
+describe('a Google feed: UTC hours with Dhaka days', () => {
+  // 05:30 in Dhaka on the 24th is still the 23rd in UTC.
+  const dawn = {
+    current: { time: '2026-12-23T23:30:00.123Z', temperature_2m: 17, wind_speed_10m: 3, relative_humidity_2m: 90 },
+    hourly: {
+      time: ['2026-12-24T00:00:00Z', '2026-12-24T08:00:00Z', '2026-12-24T17:00:00Z', '2026-12-24T19:00:00Z'],
+      precipitation_probability: [5, 10, 40, 90], // 06:00, 14:00, 23:00 on the 24th, then 01:00 on the 25th
+    },
+    daily: {
+      time: ['2026-12-24', '2026-12-25'],
+      temperature_2m_max: [35, 30],
+      wind_speed_10m_max: [28, 9],
+      precipitation_probability_max: [40, 90],
+    },
+  };
+
+  it('reads the Bangladesh day of a time with or without a zone', () => {
+    expect(feedDayOf('2026-12-23T23:30:00Z')).toBe('2026-12-24');
+    expect(feedDayOf('2026-12-24T05:30:00+06:00')).toBe('2026-12-24');
+    expect(feedDayOf('2026-12-24T05:30')).toBe('2026-12-24');
+    expect(feedDayOf('2026-12-24')).toBe('2026-12-24');
+    expect(feedDayOf('nonsense')).toBe('');
+    expect(feedDayOf(undefined)).toBe('');
+  });
+
+  it("the morning briefing judges the whole Dhaka day, so a windy afternoon stops the spray", () => {
+    const day = dayConditionsFromFeed(dawn)!;
+    expect(day).toMatchObject({ temp: 35, windSpeed: 28 });
+    expect(sprayAction({ temp: day.temp, windSpeed: day.windSpeed, rainChance: day.rainChanceToday })).toMatchObject({ status: 'stop', reason: 'wind_strong' });
+  });
+
+  it("counts tonight's rain as today and leaves out tomorrow's", () => {
+    expect(todayConditionsFromFeed(dawn)!.rainChanceToday).toBe(40);
   });
 });

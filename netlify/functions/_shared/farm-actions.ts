@@ -190,6 +190,25 @@ export function farmActions(input: ActionInput): FarmAction[] {
   return [sprayAction(input), irrigateAction(input), fertiliseAction(input)];
 }
 
+const HAS_ZONE = /(?:Z|[+-]\d{2}:?\d{2})$/;
+const dhakaDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/**
+ * The Bangladesh calendar day ('YYYY-MM-DD') of a feed time, or '' when
+ * unreadable. The two feeds write time differently: Google's hours are UTC
+ * ('2026-12-23T23:30:00Z', already the 24th in Dhaka) while Open-Meteo's are
+ * local without a zone. The days in `daily.time` are always local days, so a
+ * UTC time must be converted before it is compared with them.
+ */
+export function feedDayOf(time: unknown): string {
+  if (typeof time !== 'string' || time.length < 10) return '';
+  if (time.length > 10 && HAS_ZONE.test(time)) {
+    const d = new Date(time);
+    return Number.isNaN(d.getTime()) ? '' : dhakaDay.format(d);
+  }
+  return time.slice(0, 10);
+}
+
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const numOrNull = (v: unknown): number | null => (isNum(v) ? v : null);
 
@@ -215,9 +234,9 @@ export function todayConditionsFromFeed(feed: unknown): TodayConditions | null {
   // so in the evening it would still warn about rain that fell in the morning.
   // When the hourly data covers the hours left today, use those instead.
   const dailyChance = numOrNull(f?.daily?.precipitation_probability_max?.[0]) ?? undefined;
-  const todayKey = String(current.time || '').slice(0, 10);
+  const todayKey = feedDayOf(current.time);
   const restOfToday = todayKey.length === 10
-    ? probs.filter((p, i) => i >= start && typeof times[i] === 'string' && (times[i] as string).slice(0, 10) === todayKey).filter(isNum)
+    ? probs.filter((p, i) => i >= start && feedDayOf(times[i]) === todayKey).filter(isNum)
     : [];
   const rainChanceToday = restOfToday.length > 0 ? Math.max(...restOfToday) : dailyChance;
   const soil = f?.agro_metrics?.soil_moisture_0_7cm;
@@ -248,7 +267,7 @@ export function dayConditionsFromFeed(feed: unknown): TodayConditions | null {
   const f = feed as any;
   const daily = f?.daily;
   const dates = arr(daily?.time);
-  const todayKey = String(f?.current?.time || '').slice(0, 10);
+  const todayKey = feedDayOf(f?.current?.time);
   // The row for the feed's own today; a feed without dates is taken to start today.
   const i =
     dates.length === 0
