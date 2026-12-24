@@ -1099,7 +1099,7 @@ export const briefingPrompt = (bf: BriefingFacts, lang: BriefingLang): { system:
   if (s) {
     const name = nameIn(s.name, lang) ?? s.name.en ?? s.crop;
     const parts = [`crop ${quoted(name)}`];
-    if (s.day !== null) parts.push(`day ${s.day} of the crop (day 1 is the sowing day)`);
+    if (s.day !== null) parts.push(`day ${s.day} of the crop (day 1 is the day it went into the field)`);
     const stage = s.stage ? nameIn(s.stage, lang) : null;
     if (stage) parts.push(`current stage: ${quoted(stage)}`);
     const nextName = s.next ? nameIn(s.next.name, lang) : null;

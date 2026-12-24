@@ -34,6 +34,7 @@
  * formatter is also used in the browser. It decodes Firestore REST values itself.
  */
 
+import { isTransplanted } from './planting-words.ts';
 import {
   FARM_THRESHOLDS,
   type ActionKind,
@@ -422,8 +423,8 @@ const REASON_TEXT: Record<string, string> = {
 
 const NOTE_TEXT: Record<CalendarNote, string> = {
   no_calendar: 'no stage calendar for this crop',
-  no_sowing_date: 'no sowing date recorded, so the day and stage cannot be worked out',
-  not_sown_yet: 'the recorded sowing date is still ahead',
+  no_sowing_date: 'no planting date recorded, so the day and stage cannot be worked out',
+  not_sown_yet: 'the recorded planting date is still ahead',
   after_expected_end: 'past the usual length of this crop',
 };
 
@@ -546,12 +547,15 @@ const seasonSection = (facts: FarmerFacts): Section => {
     const progress = s.progress ? `, marked "${s.progress}" by the farmer` : '';
     const cropId = knownName ? txt(s.crop, 40) : quoted(txt(s.crop, 40));
     lines.push(`- Crop: ${cropName === cropId ? cropName : `${cropName} (${cropId})`}${plot}${land}${progress}`);
+    const planted = isTransplanted(s.crop) ? 'Transplanted' : 'Planted';
     if (s.sowingDate && isNum(s.dayNumber)) {
-      lines.push(`- Sown: ${s.sowingDate}; today is day ${s.dayNumber} of the crop (day 1 = sowing day)`);
+      lines.push(
+        `- ${planted}: ${s.sowingDate}; today is day ${s.dayNumber} of the crop (day 1 = ${isTransplanted(s.crop) ? 'the day the seedlings went into the field' : 'the planting day'})`
+      );
     } else if (s.sowingDate) {
-      lines.push(`- Sown: ${s.sowingDate}`);
+      lines.push(`- ${planted}: ${s.sowingDate}`);
     } else {
-      lines.push('- Sown: unknown (sowing date not recorded)');
+      lines.push(`- ${planted}: unknown (date not recorded)`);
     }
     if (s.calendarStage) lines.push(`- Stage now (general crop calendar): ${txt(s.calendarStage, 80)}`);
     if (s.nextStep) {

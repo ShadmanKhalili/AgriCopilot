@@ -18,6 +18,7 @@
  * conversation after the farmer answers (Bangla numerals in Bangla).
  */
 
+import { plantingWords } from '../../netlify/functions/_shared/planting-words';
 import type { AssistantLang, AssistantProposal, AssistantProposalKind } from '../constants/assistant';
 import { EXPENSE_CATEGORY_LABELS } from '../utils/seasonMath';
 import { cleanProposal, proposalDateProblem } from '../utils/assistantProposal';
@@ -265,7 +266,7 @@ const subject = (p: AssistantProposal, lang: AssistantLang): string => {
     case 'log_sale':
       return bn ? 'ফসল বিক্রি' : 'Crop sale';
     case 'set_sowing_date':
-      return bn ? 'বপনের তারিখ' : 'Sowing date';
+      return plantingWords(p.crop).label[bn ? 'bn' : 'en'];
     case 'add_reminder':
       return bn ? 'মনে করিয়ে দেওয়া' : 'Reminder';
     case 'remember_fact':

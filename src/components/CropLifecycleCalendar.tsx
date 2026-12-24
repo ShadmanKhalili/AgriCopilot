@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Calendar, Sprout, ShieldAlert, Droplets, CheckCircle2, Clock } from 'lucide-react';
 import { motion } from 'motion/react';
 import toast from 'react-hot-toast';
+import { plantingWords } from '../../netlify/functions/_shared/planting-words';
 import { Language } from '../utils/translations';
 import { toBn } from '../utils/banglaNum';
 import { CROP_SCHEDULES } from '../data/cropCalendars';
@@ -140,10 +141,10 @@ export default function CropLifecycleCalendar({
           </label>
 
           <label className="flex items-center space-x-2 bg-gray-50 p-1.5 rounded-xl sm:rounded-2xl border border-gray-200 flex-1 sm:flex-none">
-            <span className="text-sm font-bold text-gray-600 pl-2">{bn ? 'রোপণ:' : 'Sown:'}</span>
+            <span className="text-sm font-bold text-gray-600 pl-2">{plantingWords(plan.cropKey).label[lang]}:</span>
             <input
               type="date"
-              aria-label={bn ? 'রোপণ তারিখ' : 'Sowing date'}
+              aria-label={plantingWords(plan.cropKey).label[lang]}
               value={plan.sowingDate}
               onChange={(e) => changeDate(e.target.value)}
               className="bg-white border border-gray-200 rounded-lg sm:rounded-xl px-3 min-h-12 text-sm font-black text-gray-800 outline-none cursor-pointer flex-1 sm:flex-none"

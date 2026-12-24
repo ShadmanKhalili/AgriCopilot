@@ -191,11 +191,11 @@ export const ACTION_DECLARATIONS: ToolDeclaration[] = [
   {
     name: 'propose_set_sowing_date',
     description:
-      'Propose setting the sowing (planting) date of the farmer\'s season. Does NOT save: shown as a yes/no card, saved only after they tap yes.',
+      'Propose setting the planting date (day 1 of the crop calendar) of the farmer\'s season. For rice, tomato, onion, brinjal and chilli this is the day the seedlings were TRANSPLANTED into the field (রোপণ), never the seedbed day: if the farmer only says they sowed seed (বুনেছি, বীজতলা), ask when they transplanted instead of proposing. Does NOT save: shown as a yes/no card, saved only after they tap yes.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        date: { type: 'STRING', description: 'The sowing day the farmer said: "today", "yesterday" or YYYY-MM-DD. Never a future day.' },
+        date: { type: 'STRING', description: 'The planting day the farmer said: "today", "yesterday" or YYYY-MM-DD. Never a future day.' },
         crop: { type: 'STRING', description: CROP_HELP },
       },
       required: ['date'],
@@ -452,12 +452,12 @@ const numKey = (n: number) => Math.round(n * 1000);
 
 /**
  * The numbers and day words in the farmer's latest message and their last 2 earlier messages (never the
- * assistant's own text). Digits when there are any; with no digits at all, small number words.
+ * assistant's own text), in digits and in words: "৫ মণ, দাম বারোশো" has both.
  */
 export const farmerSaid = (texts: string[], today: string): FarmerSaid => {
   const joined = texts.map((t) => String(t ?? '')).join('\n');
-  let nums = digitNumbers(joined);
-  if (nums.length === 0) nums = wordNumbers(joined);
+  // The digits are taken out first, so the হাজার of "৫ হাজার" is not read as a number of its own.
+  const nums = [...digitNumbers(joined), ...wordNumbers(asciiDigits(nfc(joined)).toLowerCase().replace(DIGIT_NUMBER_RE, ' . '))];
   const keys = new Set(nums.map(numKey));
   const lower = nfc(joined).toLowerCase();
   const days: string[] = [];

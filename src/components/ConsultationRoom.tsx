@@ -937,11 +937,15 @@ export default function ConsultationRoom({ lang, consultationId, onClose, viewer
 
         {isActiveStatus && !consentActive && isFarmerView && (
           <div className="p-3 border-t border-stone-200 dark:border-stone-800 bg-amber-50 dark:bg-amber-950/40 shrink-0">
-            <p className="text-[11px] font-bold text-amber-900 dark:text-amber-200 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
+            <p className="text-base font-bold text-amber-900 dark:text-amber-200 flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
               {bn
-                ? 'আপনি সম্মতি প্রত্যাহার করেছেন — বিশেষজ্ঞ এখন আর উত্তর দিতে পারবেন না। নতুন অনুরোধ করলে আবার দেখা যাবে।'
-                : 'You revoked consent — the expert can no longer reply. Start a new request to share again.'}
+                ? consultation.consentRevoked
+                  ? 'আপনি সম্মতি তুলে নিয়েছেন, তাই বিশেষজ্ঞ আর উত্তর দিতে পারবেন না। আবার দেখাতে চাইলে নতুন অনুরোধ করুন।'
+                  : 'সম্মতির সময় শেষ হয়ে গেছে, তাই বিশেষজ্ঞ আর উত্তর দিতে পারবেন না। আবার দেখাতে চাইলে নতুন অনুরোধ করুন।'
+                : consultation.consentRevoked
+                  ? 'You took back your consent, so the expert can no longer reply. Make a new request to share again.'
+                  : 'The time you allowed has ended, so the expert can no longer reply. Make a new request to share again.'}
             </p>
           </div>
         )}

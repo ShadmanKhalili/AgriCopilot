@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { toAsciiDigits } from '../utils/prescriptionData';
 import { useAuth } from './AuthProvider';
 import {
   buildConsentSnapshot,
@@ -754,7 +755,7 @@ export default function ExpertRequestWizard({
                     </span>
                     <input
                       value={phoneNumber}
-                      onChange={(e) => setPhoneNumber(e.target.value.replace(/[^0-9+\- ]/g, ''))}
+                      onChange={(e) => setPhoneNumber(toAsciiDigits(e.target.value).replace(/[^0-9+\- ]/g, '').slice(0, 20))}
                       inputMode="tel"
                       className="mt-1.5 w-full min-h-[48px] px-4 rounded-2xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                       placeholder="01XXXXXXXXX"

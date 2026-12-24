@@ -640,9 +640,12 @@ describe('what the farmer said', () => {
     expect(wordNumbers('আজ সার কিনলাম')).toEqual([]);
   });
 
-  it('digits win: number words are used only when there is no digit at all', () => {
+  it('digits and number words both count, but the হাজার of "৫ হাজার" is not a number of its own', () => {
     expect(farmerSaid(['নয়শো টাকা'], TODAY).has(900)).toBe(true);
-    expect(farmerSaid(['নয়শো টাকা, ২০ কেজি'], TODAY).has(900)).toBe(false);
+    expect(farmerSaid(['নয়শো টাকা, ২০ কেজি'], TODAY).has(900)).toBe(true);
+    expect(farmerSaid(['নয়শো টাকা, ২০ কেজি'], TODAY).has(20)).toBe(true);
+    expect(farmerSaid(['৫ হাজার টাকা'], TODAY).has(5000)).toBe(true);
+    expect(farmerSaid(['৫ হাজার টাকা'], TODAY).has(1000)).toBe(false);
   });
 });
 

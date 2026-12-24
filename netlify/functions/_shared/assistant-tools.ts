@@ -791,7 +791,7 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
           nextStep: s.nextStep ?? null,
           calendarNote: s.calendarNote ?? null,
         },
-        note: 'Day 1 is the sowing day. Stage and next step come from the general crop calendar (pending agronomist review).',
+        note: 'Day 1 is the day the crop went into the field (for rice, tomato, onion, brinjal and chilli: the transplanting day). Stage and next step come from the general crop calendar (pending agronomist review).',
       };
     },
 
