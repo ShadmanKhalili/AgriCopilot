@@ -29,7 +29,10 @@ const loadFirestore = async () => {
 
 /** Send whatever is still waiting on this phone. True when the account has it all. */
 export const sendWhatIsWaiting = async (uid: string, waitMs = SEND_WAIT_MS): Promise<boolean> => {
-  window.dispatchEvent(new Event(BEFORE_SIGN_OUT_EVENT));
+  const work: Promise<boolean>[] = [];
+  window.dispatchEvent(new CustomEvent(BEFORE_SIGN_OUT_EVENT, { detail: work }));
+  const saved = await within(Promise.all(work).then((done) => done.every(Boolean)), waitMs, false);
+  if (!saved) return false;
   await withDeviceRecordMoved(uid, waitMs);
   if (hasDeviceRecord()) return false;
   const sent = loadFirestore().then(async ({ db, waitForPendingWrites }) => {

@@ -68,6 +68,18 @@ describe('leaving a shared phone', () => {
     expect(await sendWhatIsWaiting('u1', 20)).toBe(false);
   });
 
+  it('waits for a change that is still being saved, and says so when it could not be', async () => {
+    let answer = Promise.resolve(true);
+    const saver = (e: Event) => void (e as CustomEvent<Promise<boolean>[]>).detail.push(answer);
+    page.addEventListener(BEFORE_SIGN_OUT_EVENT, saver);
+    expect(await sendWhatIsWaiting('u1', 50)).toBe(true);
+    answer = Promise.resolve(false);
+    expect(await sendWhatIsWaiting('u1', 50)).toBe(false);
+    answer = new Promise(() => {});
+    expect(await sendWhatIsWaiting('u1', 20)).toBe(false);
+    page.removeEventListener(BEFORE_SIGN_OUT_EVENT, saver);
+  });
+
   it('turns the alerts of this phone off', async () => {
     await stopAlerts();
     expect(s.calls).toEqual(['alerts off']);

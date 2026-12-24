@@ -209,7 +209,7 @@ async function startServer() {
           // AdSense's invalid-traffic check (sodar) runs in a frame here.
           "https://ep2.adtrafficquality.google"
         ],
-        "frame-ancestors": ["'self'", "https://*.google.com", "https://*.googleusercontent.com", "https://*.web.app", "https://*.firebaseapp.com"],
+        "frame-ancestors": ["'self'"],
       },
     },
     crossOriginEmbedderPolicy: false,

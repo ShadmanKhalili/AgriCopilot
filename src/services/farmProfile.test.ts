@@ -177,6 +177,14 @@ describe('mergeFarmProfile', () => {
     expect(mergeFarmProfile(changedHere, other, { base })).toMatchObject({ mainCrop: 'Potato', place: bogura });
   });
 
+  it('a value cleared on purpose stays cleared, on this phone and on the other', () => {
+    const base = toFarmProfileDoc({ mainCrop: 'Rice', place: dhaka, cropPlan: plan });
+    const cleared = toFarmProfileDoc({ mainCrop: 'Rice', cropPlan: plan });
+    expect(mergeFarmProfile(cleared, base, { base }).place).toBeNull(); // cleared here
+    expect(mergeFarmProfile(base, cleared, { base }).place).toBeNull(); // cleared there
+    expect(mergeFarmProfile(cleared, base, { base }).cropPlan).not.toBeNull();
+  });
+
   it('handles a crop plan without a main crop on either side', () => {
     const planOnly = toFarmProfileDoc({ cropPlan: plan });
     const cropOnly = toFarmProfileDoc({ mainCrop: 'Jute' });

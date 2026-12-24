@@ -192,6 +192,7 @@ export interface MergeOptions {
  * Pure: combine the device's profile with the server's, field by field
  * (mainCrop, place, location, cropPlan, landDecimals, landTenure). The device value wins when both have
  * one, the server fills the gaps; with `serverWins` it is the other way round.
+ * With `base` the side that changed since the last sync wins, a clearing included.
  * Fields are independent, so a crop plan without a main crop is fine.
  */
 export function mergeFarmProfile(
@@ -205,8 +206,11 @@ export function mergeFarmProfile(
   const pick = <K extends Field>(key: K): NonNullable<FarmProfileDoc[K]> | null => {
     const d = (device[key] ?? null) as NonNullable<FarmProfileDoc[K]> | null;
     const s = (server[key] ?? null) as NonNullable<FarmProfileDoc[K]> | null;
-    const unchangedHere = !!base && JSON.stringify(d) === JSON.stringify(base[key] ?? null);
-    return serverWins || unchangedHere ? s ?? d : d ?? s;
+    if (serverWins) return s ?? d;
+    // With a common past, the side that moved away from it wins, also when it
+    // moved to "nothing": a place cleared on purpose must not come back.
+    if (base) return JSON.stringify(d) === JSON.stringify(base[key] ?? null) ? s : d;
+    return d ?? s;
   };
   const merged: FarmProfileDoc = {
     schemaVersion: FARM_PROFILE_SCHEMA_VERSION,

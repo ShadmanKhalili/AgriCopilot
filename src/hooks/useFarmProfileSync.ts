@@ -3,7 +3,7 @@ import { useAuth } from '../components/AuthProvider';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { useCropPlan } from './useCropPlan';
 import { useLandAnswers } from './useLandAnswers';
-import { BEFORE_SIGN_OUT_EVENT } from '../utils/deviceData';
+import { BEFORE_SIGN_OUT_EVENT, type BeforeSignOutEvent } from '../utils/deviceData';
 import {
   farmProfileKey,
   hasOnboardingAnswers,
@@ -42,8 +42,9 @@ const urlHasLang = (): boolean => {
  *   the gaps and is copied into the app). If a different account last synced
  *   on this device, the server wins instead. The merged profile is written back.
  * - After that, any change to language, place, position, main crop, crop
- *   plan or the land answers (not for guests) is written (full document, 2 s debounce) when it differs from what
- *   was last read or written.
+ *   plan or the land answers (not for guests) is saved (2 s debounce) when it differs from what
+ *   was last read or written. The account is read again first, so a phone that was left open
+ *   does not write its old values over newer ones from the farmer's other phone.
  * - Never writes before the server read has succeeded, so a failed read can
  *   not wipe a profile that exists. Offline: waits and retries on 'online'.
  *
@@ -79,23 +80,64 @@ export function useFarmProfileSync(): void {
   latest.current = { doc, lang, setLang, setPlace, setLocation, setMainCrop, setCropPlan, location, syncLand, setLandAnswers };
   const firstLang = useRef(lang);
 
-  // The write waiting for the debounce, with the uid it is meant for.
-  const pending = useRef<{ uid: string; doc: FarmProfileDoc; key: string } | null>(null);
-  const flush = useCallback(() => {
-    const job = pending.current;
-    if (!job) return;
-    pending.current = null;
-    if (!isOnline()) return; // 'online' re-runs the write effect, which sets it again
-    writeFarmProfile(job.uid, job.doc)
-      .then(() => {
-        if (serverKey.current?.uid === job.uid) serverKey.current = { uid: job.uid, key: job.key };
-        writeSyncedDoc(job.uid, job.doc);
-      })
-      .catch((error) => {
-        // Left unmarked, so the next change or reconnect tries again.
-        console.warn('[farm profile] could not save the profile', error?.code || error);
-      });
+  /** Put a merged profile into the app, touching only what differs. */
+  const applyToDevice = useCallback((merged: FarmProfileDoc) => {
+    const now = latest.current;
+    const differs = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
+    // The location goes first because setLocation clears the place.
+    const locationChanged = !!merged.location && differs(merged.location, now.doc.location);
+    if (locationChanged && merged.location) now.setLocation(merged.location);
+    if (locationChanged || differs(merged.place, now.doc.place)) now.setPlace(merged.place);
+    if (differs(merged.mainCrop, now.doc.mainCrop)) now.setMainCrop(merged.mainCrop);
+    if (differs(merged.cropPlan, now.doc.cropPlan)) now.setCropPlan(merged.cropPlan);
+    if (merged.lang !== now.lang) now.setLang(merged.lang);
+    if (now.syncLand && (differs(merged.landDecimals, now.doc.landDecimals) || differs(merged.landTenure, now.doc.landTenure))) {
+      now.setLandAnswers({ landDecimals: merged.landDecimals ?? null, landTenure: merged.landTenure ?? null });
+    }
   }, []);
+
+  const currentUid = useRef(uid);
+  currentUid.current = uid;
+
+  type Job = { uid: string; doc: FarmProfileDoc; key: string };
+
+  /**
+   * Save a change. The farmer's other phone may have written since this one last
+   * looked, so the account is read again first and only what changed HERE since
+   * then goes over it. True when the account has it.
+   */
+  const send = useCallback(async (job: Job): Promise<boolean> => {
+    try {
+      const server = await readFarmProfile(job.uid);
+      const base = readSyncedDoc(job.uid);
+      const merged = server
+        ? mergeFarmProfile(job.doc, server, { base, deviceLangChosen: !base || base.lang !== job.doc.lang })
+        : job.doc;
+      const key = farmProfileKey(merged);
+      if (!server || farmProfileKey(server) !== key) await writeFarmProfile(job.uid, merged);
+      if (currentUid.current !== job.uid) return true; // somebody else is here now: leave their phone alone
+      if (serverKey.current?.uid === job.uid) serverKey.current = { uid: job.uid, key };
+      writeSyncedDoc(job.uid, merged);
+      // Anything the farmer changed while this was on its way stays as it is.
+      const now = latest.current.doc;
+      applyToDevice(mergeFarmProfile(now, merged, { base: job.doc, deviceLangChosen: now.lang !== job.doc.lang }));
+      return true;
+    } catch (error: any) {
+      // Left unmarked, so the next change or reconnect tries again.
+      console.warn('[farm profile] could not save the profile', error?.code || error);
+      return false;
+    }
+  }, [applyToDevice]);
+
+  // The write waiting for the debounce, with the uid it is meant for.
+  const pending = useRef<Job | null>(null);
+  const flush = useCallback((): Promise<boolean> => {
+    const job = pending.current;
+    if (!job) return Promise.resolve(true);
+    if (!isOnline()) return Promise.resolve(false); // stays waiting; 'online' re-runs the write effect
+    pending.current = null;
+    return send(job);
+  }, [send]);
 
   useEffect(() => {
     const retry = () => setOnlineTick((n) => n + 1);
@@ -126,23 +168,7 @@ export function useFarmProfileSync(): void {
             picked || (hasOnboardingAnswers(now.doc) && !serverWins && !(base && base.lang === now.lang));
           const merged = mergeFarmProfile(now.doc, server, { serverWins, deviceLangChosen, base });
 
-          // The location goes first because setLocation clears the place.
-          const locationChanged = !!merged.location && JSON.stringify(merged.location) !== JSON.stringify(now.doc.location);
-          if (locationChanged && merged.location) now.setLocation(merged.location);
-          if (merged.place && (locationChanged || JSON.stringify(merged.place) !== JSON.stringify(now.doc.place))) {
-            now.setPlace(merged.place);
-          }
-          if (merged.mainCrop && merged.mainCrop !== now.doc.mainCrop) now.setMainCrop(merged.mainCrop);
-          if (merged.cropPlan && JSON.stringify(merged.cropPlan) !== JSON.stringify(now.doc.cropPlan)) {
-            now.setCropPlan(merged.cropPlan);
-          }
-          if (merged.lang !== now.lang) now.setLang(merged.lang);
-          if (
-            now.syncLand &&
-            (merged.landDecimals !== now.doc.landDecimals || merged.landTenure !== now.doc.landTenure)
-          ) {
-            now.setLandAnswers({ landDecimals: merged.landDecimals ?? null, landTenure: merged.landTenure ?? null });
-          }
+          applyToDevice(merged);
         }
         writeSyncedUid(uid);
         if (server) writeSyncedDoc(uid, server);
@@ -167,10 +193,9 @@ export function useFarmProfileSync(): void {
       if (pending.current?.uid === uid) pending.current = null; // changed back: nothing to send
       return;
     }
-    if (!isOnline()) return; // the 'online' event bumps onlineTick and re-runs this
-
     pending.current = { uid, doc, key: docKey };
-    const timer = setTimeout(flush, FARM_PROFILE_DEBOUNCE_MS);
+    if (!isOnline()) return; // the 'online' event bumps onlineTick and re-runs this
+    const timer = setTimeout(() => void flush(), FARM_PROFILE_DEBOUNCE_MS);
 
     // Only the timer goes; the pending write stays so a flush can still send it.
     return () => clearTimeout(timer);
@@ -180,17 +205,31 @@ export function useFarmProfileSync(): void {
   // account's sync ends (uid change or unmount), instead of dropping it.
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === 'hidden') flush();
+      if (document.visibilityState === 'hidden') void flush();
     };
-    window.addEventListener('pagehide', flush);
-    window.addEventListener(BEFORE_SIGN_OUT_EVENT, flush);
+    const onClose = () => void flush();
+    // Signing out empties the phone, so say whether the account has everything.
+    const onSignOut = (event: Event) => {
+      const work = (event as BeforeSignOutEvent).detail;
+      if (!uid || !Array.isArray(work)) return;
+      if (loadedUid === uid) {
+        work.push(flush());
+        return;
+      }
+      // The account was never read (no signal since the app opened).
+      const base = readSyncedDoc(uid);
+      const now = latest.current.doc;
+      work.push(Promise.resolve(base ? farmProfileKey(base) === farmProfileKey(now) : !hasOnboardingAnswers(now)));
+    };
+    window.addEventListener('pagehide', onClose);
+    window.addEventListener(BEFORE_SIGN_OUT_EVENT, onSignOut);
     document.addEventListener('visibilitychange', onHide);
     return () => {
-      window.removeEventListener('pagehide', flush);
-      window.removeEventListener(BEFORE_SIGN_OUT_EVENT, flush);
+      window.removeEventListener('pagehide', onClose);
+      window.removeEventListener(BEFORE_SIGN_OUT_EVENT, onSignOut);
       document.removeEventListener('visibilitychange', onHide);
     };
-  }, [flush]);
+  }, [flush, uid, loadedUid]);
 
-  useEffect(() => flush, [uid, flush]);
+  useEffect(() => () => void flush(), [uid, flush]);
 }

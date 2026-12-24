@@ -4,7 +4,7 @@ import { runReminderPass, type ReminderDeps, type ReminderLog } from './task-rem
 const TODAY = '2026-12-24';
 
 /** A world with a clock that moves `perSend` ms for each reminder. */
-const world = (uids: string[], options: { perSend?: number; noPhone?: string[]; logBroken?: boolean } = {}) => {
+const world = (uids: string[], options: { perSend?: number; noPhone?: string[]; logBroken?: boolean; saveBroken?: boolean } = {}) => {
   const told: string[] = [];
   let log: ReminderLog | null = null;
   let clock = 0;
@@ -15,7 +15,10 @@ const world = (uids: string[], options: { perSend?: number; noPhone?: string[]; 
       if (options.logBroken) throw new Error('store down');
       return log;
     },
-    saveLog: async (next) => void (log = next),
+    saveLog: async (next) => {
+      if (options.saveBroken) throw new Error('store full');
+      log = next;
+    },
     send: async (uid) => {
       clock += options.perSend ?? 0;
       if (options.noPhone?.includes(uid)) return 0;
@@ -59,6 +62,13 @@ describe('runReminderPass', () => {
     const third = await runReminderPass(TODAY, false, w.deps);
     expect(third).toMatchObject({ notified: 0, left: 0 });
     expect(w.told).toEqual(['ok']);
+  });
+
+  it('when the record cannot be written, everybody is told once and not six times', async () => {
+    const w = world(['a', 'b'], { saveBroken: true });
+    expect(await runReminderPass(TODAY, true, w.deps)).toMatchObject({ notified: 2 });
+    for (let pass = 0; pass < 5; pass++) expect(await runReminderPass(TODAY, false, w.deps)).toMatchObject({ skipped: true });
+    expect(w.told).toEqual(['a', 'b']);
   });
 
   it('without the record only the first pass of the day sends', async () => {

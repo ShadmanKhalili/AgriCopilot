@@ -99,8 +99,11 @@ export default defineConfig(({mode}) => {
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'agri-app-shell',
-                // One page answers every address, with or without a query.
-                matchOptions: { ignoreSearch: true, ignoreVary: true },
+                matchOptions: { ignoreVary: true },
+                // One page answers every address, with or without a query, so it is
+                // kept under one name. Kept per address, an old copy from a shared
+                // link could be the one that opens when there is no internet.
+                plugins: [{ cacheKeyWillBeUsed: async () => '/' }],
                 networkTimeoutSeconds: 10,
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -125,8 +128,9 @@ export default defineConfig(({mode}) => {
                 // whatever request headers the server says its answer depends on.
                 matchOptions: { ignoreVary: true },
                 expiration: {
-                  maxEntries: 160, // all of one release's files, and some of the one before
-                  maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
+                  // All of one release's files, and some of the one before. No age limit:
+                  // after a month without a new release the app must still open offline.
+                  maxEntries: 160,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],

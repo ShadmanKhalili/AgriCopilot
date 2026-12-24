@@ -37,5 +37,10 @@ export const clearPersonalDeviceData = (): void => {
   }
 };
 
-/** Sent just before sign-out, so anything waiting for a timer is saved first. */
+/**
+ * Sent just before sign-out, so anything waiting for a timer is saved first.
+ * A listener adds its work to `detail`: true when it reached the account, false
+ * when something of the farmer's is still only on this phone.
+ */
 export const BEFORE_SIGN_OUT_EVENT = 'krishi-before-sign-out';
+export type BeforeSignOutEvent = CustomEvent<Promise<boolean>[]>;
