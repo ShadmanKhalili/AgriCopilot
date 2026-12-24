@@ -50,6 +50,7 @@ import {
   createAiReserver,
   findExistingBriefings,
   listPushFarmers,
+  listStartFor,
   locationKey,
   markBriefingPushed,
   registeredAccountsFrom,
@@ -60,6 +61,7 @@ import {
   type ExistingBriefing,
   type PushFarmer,
 } from './briefing-job.ts';
+import { firestoreDocumentName } from './service-account.ts';
 import type { FarmerFacts } from './farmer-context.ts';
 
 // 05:30 in Dhaka on 1 Dec 2026 is 23:30 UTC on 30 Nov.
@@ -570,6 +572,28 @@ describe('Firestore and account helpers', () => {
     expect(queries).toHaveLength(3);
     expect(queries[1].startAt.values[0].referenceValue).toBe('p/push_subscriptions/0299');
     expect(queries[0].orderBy).toEqual([{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }]);
+  });
+
+  it('starts at a different place each day and still reaches everyone', async () => {
+    const names = ['0a_0', 'Bb_0', 'Mm_0', 'aa_0', 'zz_0'].map((id) => firestoreDocumentName(`push_subscriptions/${id}`));
+    const rows = names.map((name) => doc(name, { uid: name.split('/').pop()!.split('_')[0], lang: 'bn' }));
+    const adminFetch = async (_path: string, init?: RequestInit) => {
+      const q = JSON.parse(String(init?.body)).structuredQuery;
+      const from = q.startAt?.values?.[0]?.referenceValue;
+      const to = q.endAt?.values?.[0]?.referenceValue;
+      const page = rows.filter(
+        ({ document: { name } }) => (!from || (q.startAt.before ? name >= from : name > from)) && (!to || name < to)
+      );
+      return new Response(JSON.stringify(page.slice(0, q.limit)));
+    };
+    const orders = new Set<string>();
+    for (let d = 1; d <= 28; d += 1) {
+      const farmers = await listPushFarmers(adminFetch, 1000, `2026-12-${String(d).padStart(2, '0')}`);
+      expect(farmers.map((f) => f.uid).sort()).toEqual(['0a', 'Bb', 'Mm', 'aa', 'zz']);
+      orders.add(farmers[0].uid);
+    }
+    expect(orders.size).toBeGreaterThan(2);
+    expect(listStartFor('2026-12-24')).toBe(listStartFor('2026-12-24'));
   });
 
   it('stops listing at the farmer cap', async () => {

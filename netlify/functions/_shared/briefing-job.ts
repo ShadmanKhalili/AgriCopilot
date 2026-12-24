@@ -124,7 +124,7 @@ export interface BriefingJobDeps {
   /** The clock. */
   now: () => Date;
   /** Distinct farmers with a push subscription, at most `MAX_FARMERS_PER_DAY`. */
-  listFarmers: () => Promise<PushFarmer[]>;
+  listFarmers: (date: string) => Promise<PushFarmer[]>;
   /** Today's stored briefings of these farmers, by uid. Null when it cannot be told. */
   existingBriefings: (uids: string[], date: string) => Promise<Map<string, ExistingBriefing> | null>;
   /** `loadFarmerFacts` for one farmer. */
@@ -307,7 +307,7 @@ export const runBriefingJob = async (deps: BriefingJobDeps, options: BriefingJob
 
   let farmers: PushFarmer[];
   try {
-    farmers = (await deps.listFarmers()).slice(0, MAX_FARMERS_PER_DAY);
+    farmers = (await deps.listFarmers(date)).slice(0, MAX_FARMERS_PER_DAY);
   } catch {
     return result;
   }
@@ -533,51 +533,81 @@ const seg = (value: string): string => encodeURIComponent(value);
 export const MAX_SUBSCRIPTION_ROWS = 5000;
 const SUBSCRIPTION_PAGE = 300;
 
+const ID_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+
+/**
+ * Where today's list starts: a different first letter each day, the same all
+ * day. Document ids begin with the farmer's random uid, so over 62 days the
+ * start goes once round. Without it the farmers at the end of the list would be
+ * the ones left out every single day once there are more than one run can serve.
+ */
+export const listStartFor = (date: string): string => {
+  const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
+  // 23 shares no factor with 62, so neighbouring days start far apart.
+  return Number.isFinite(day) ? ID_CHARS[(day * 23) % ID_CHARS.length] : ID_CHARS[0];
+};
+
 /**
  * Distinct farmers in `push_subscriptions`, in document-name order (no index
- * needed), up to `cap`. Only `uid` and `lang` are read. A failed first page
- * throws; a failed later page keeps what was read.
+ * needed), up to `cap`, starting at `listStartFor(date)` and going round. Only
+ * `uid` and `lang` are read. A failed first page throws; a failed later page
+ * keeps what was read.
  */
-export const listPushFarmers = async (adminFetch: AdminFetch, cap: number = MAX_FARMERS_PER_DAY): Promise<PushFarmer[]> => {
+export const listPushFarmers = async (
+  adminFetch: AdminFetch,
+  cap: number = MAX_FARMERS_PER_DAY,
+  date?: string
+): Promise<PushFarmer[]> => {
   const farmers = new Map<string, PushFarmer>();
-  let cursor: string | null = null;
+  const start = date ? firestoreDocumentName(`push_subscriptions/${listStartFor(date)}`) : null;
   let rowsRead = 0;
   let firstPage = true;
-  while (farmers.size < cap && rowsRead < MAX_SUBSCRIPTION_ROWS) {
-    const limit = Math.min(SUBSCRIPTION_PAGE, MAX_SUBSCRIPTION_ROWS - rowsRead);
-    let page: any[];
-    try {
-      const response = await adminFetch('/documents:runQuery', {
-        method: 'POST',
-        body: JSON.stringify({
-          structuredQuery: {
-            from: [{ collectionId: 'push_subscriptions' }],
-            select: { fields: [{ fieldPath: 'uid' }, { fieldPath: 'lang' }] },
-            orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
-            ...(cursor ? { startAt: { values: [{ referenceValue: cursor }], before: false } } : {}),
-            limit,
-          },
-        }),
-      });
-      if (!response.ok) throw new Error(`subscriptions_${response.status}`);
-      const rows: any = await response.json();
-      page = Array.isArray(rows) ? rows.filter((row) => typeof row?.document?.name === 'string') : [];
-    } catch (error) {
-      if (firstPage) throw error;
-      break;
+
+  /** Reads from `from` to `to` (both optional). False when a page failed. */
+  const readPart = async (from: string | null, to: string | null): Promise<boolean> => {
+    let cursor = from;
+    let includeCursor = true;
+    while (farmers.size < cap && rowsRead < MAX_SUBSCRIPTION_ROWS) {
+      const limit = Math.min(SUBSCRIPTION_PAGE, MAX_SUBSCRIPTION_ROWS - rowsRead);
+      let page: any[];
+      try {
+        const response = await adminFetch('/documents:runQuery', {
+          method: 'POST',
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: 'push_subscriptions' }],
+              select: { fields: [{ fieldPath: 'uid' }, { fieldPath: 'lang' }] },
+              orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
+              ...(cursor ? { startAt: { values: [{ referenceValue: cursor }], before: includeCursor } } : {}),
+              ...(to ? { endAt: { values: [{ referenceValue: to }], before: true } } : {}),
+              limit,
+            },
+          }),
+        });
+        if (!response.ok) throw new Error(`subscriptions_${response.status}`);
+        const rows: any = await response.json();
+        page = Array.isArray(rows) ? rows.filter((row) => typeof row?.document?.name === 'string') : [];
+      } catch (error) {
+        if (firstPage) throw error;
+        return false;
+      }
+      firstPage = false;
+      rowsRead += page.length;
+      for (const row of page) {
+        const data = fromFirestoreDocument(row.document);
+        const uid = typeof data.uid === 'string' ? data.uid : '';
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid) || farmers.has(uid)) continue;
+        farmers.set(uid, { uid, lang: data.lang === 'en' ? 'en' : data.lang === 'bn' ? 'bn' : null });
+        if (farmers.size >= cap) break;
+      }
+      if (page.length < limit) break;
+      cursor = page[page.length - 1].document.name as string;
+      includeCursor = false;
     }
-    firstPage = false;
-    rowsRead += page.length;
-    for (const row of page) {
-      const data = fromFirestoreDocument(row.document);
-      const uid = typeof data.uid === 'string' ? data.uid : '';
-      if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid) || farmers.has(uid)) continue;
-      farmers.set(uid, { uid, lang: data.lang === 'en' ? 'en' : data.lang === 'bn' ? 'bn' : null });
-      if (farmers.size >= cap) break;
-    }
-    if (page.length < limit) break;
-    cursor = page[page.length - 1].document.name as string;
-  }
+    return true;
+  };
+
+  if ((await readPart(start, null)) && start) await readPart(null, start);
   return [...farmers.values()];
 };
 
