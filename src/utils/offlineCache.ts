@@ -182,26 +182,13 @@ export function getCachedMarket(cropKey: string, locationKey: string): CacheEntr
  */
 export function formatCacheAge(timestamp: number, lang: 'bn' | 'en'): string {
   const diffMinutes = Math.max(1, Math.floor((Date.now() - timestamp) / (1000 * 60)));
-  const date = new Date(timestamp);
-  const timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  
-  if (diffMinutes < 60) {
-    return lang === 'bn' 
-      ? `${toBengaliDigits(diffMinutes)} মিনিট আগের ক্যাশ (${timeStr})` 
-      : `Cached ${diffMinutes}m ago (${timeStr})`;
-  }
-  
+  const bn = lang === 'bn';
+
+  if (diffMinutes < 60) return bn ? `${toBengaliDigits(diffMinutes)} মিনিট আগের` : `${diffMinutes} min ago`;
   const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) {
-    return lang === 'bn' 
-      ? `${toBengaliDigits(diffHours)} ঘণ্টা আগের ক্যাশ (${timeStr})` 
-      : `Cached ${diffHours}h ago (${timeStr})`;
-  }
-  
+  if (diffHours < 24) return bn ? `${toBengaliDigits(diffHours)} ঘণ্টা আগের` : `${diffHours} h ago`;
   const diffDays = Math.floor(diffHours / 24);
-  return lang === 'bn' 
-    ? `${toBengaliDigits(diffDays)} দিন আগের ক্যাশ` 
-    : `Cached ${diffDays}d ago`;
+  return bn ? `${toBengaliDigits(diffDays)} দিন আগের` : `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
 }
 
 function toBengaliDigits(num: number): string {

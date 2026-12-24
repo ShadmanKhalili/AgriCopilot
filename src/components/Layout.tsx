@@ -7,16 +7,8 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { audioFeedback } from '../utils/audioFeedback';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-
-// Resilient dynamic loader that retries transient module fetch errors
-function lazyWithRetry<T extends React.ComponentType<any>>(factory: () => Promise<{ default: T }>) {
-  return lazy(() =>
-    factory().catch(() => {
-      return new Promise<{ default: T }>((resolve) => setTimeout(resolve, 600)).then(factory);
-    })
-  );
-}
 
 // The price ticker pulls in the AI service and the disease reference, so it
 // loads after the shell. If its file cannot be fetched the bar is simply left
@@ -53,7 +45,6 @@ import { translations, Language } from '../utils/translations';
 import Tooltip from './Tooltip';
 import OfflineBanner from './OfflineBanner';
 import { PWAInstallButton } from './PWAInstallButton';
-import { OfflineIndicator } from './OfflineIndicator';
 import LegalModal from './LegalModal';
 import AuthModal from './AuthModal';
 import MobileBottomNav from './MobileBottomNav';
@@ -625,7 +616,6 @@ export default function Layout() {
       {/* Keeps the farmer's crop, area and crop plan saved to their account. */}
       <FarmProfileSync />
       {!hasOnboarded && <Suspense fallback={<div className="fixed inset-0 z-[100] bg-[#F4F6F4] dark:bg-stone-950" aria-hidden="true" />}><Onboarding onDone={() => undefined} /></Suspense>}
-      <OfflineBanner lang={lang} />
       
       {/* While the welcome screens cover the app, the app behind them is taken
           out of keyboard and screen-reader reach. */}
@@ -1067,14 +1057,14 @@ export default function Layout() {
                   onClick={() => setIsAuthModalOpen(true)}
                   aria-label={t.signIn}
                   title={t.signIn}
-                  className="inline-flex items-center min-h-[44px] space-x-1 sm:space-x-1.5 text-xs font-black bg-emerald-700 hover:bg-emerald-800 text-white px-2 py-1.5 sm:px-3 rounded-xl transition-all shadow-xs active:scale-95 shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center min-h-[48px] min-w-[48px] text-sm font-bold bg-emerald-700 hover:bg-emerald-800 text-white px-2.5 rounded-xl active:scale-95 shrink-0 cursor-pointer"
                 >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{t.signIn}</span>
+                  <span>{lang === 'bn' ? 'প্রবেশ' : 'Sign in'}</span>
                 </button>
               )}
             </div>
           </header>
+          <OfflineBanner lang={lang} />
 
           {/* ================= SCROLLABLE MAIN CONTENT ================= */}
           <main className={`flex-1 min-w-0 p-3 sm:p-4 md:p-6 overflow-y-auto overflow-x-hidden custom-scrollbar w-full relative bg-[#F7F8F6] dark:bg-[#090d16] ${simple ? 'pb-28' : 'pb-28 md:pb-6'} transition-colors duration-200`}>
@@ -1494,8 +1484,6 @@ export default function Layout() {
           lang={lang}
         />
 
-        {/* Global Offline Mode Status Indicator */}
-        <OfflineIndicator lang={lang} />
       </div>
     </>
   );
