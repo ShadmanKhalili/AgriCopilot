@@ -1,9 +1,18 @@
-import React, { createContext, useContext, useEffect, useReducer, useState } from 'react';
+import React, { createContext, useContext, useEffect, useReducer, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth, signInWithGoogle, logout, signUpWithEmail, loginWithEmail, signInAsGuest as startGuestSession, linkGuestWithGoogle, isGuestUser } from '../firebase';
 import { handleFirestoreError, OperationType } from '../utils/firestoreErrorHandler';
-import { isAccountTaken, isSignInCancelled, leaveGuestQuestion, pageLang, signInErrorText } from '../utils/authErrors';
+import { clearPersonalDeviceData } from '../utils/deviceData';
+import {
+  guestSignOutQuestion,
+  isAccountTaken,
+  isSignInCancelled,
+  leaveGuestQuestion,
+  pageLang,
+  signInErrorText,
+  unsentSignOutQuestion,
+} from '../utils/authErrors';
 
 export interface UserProfile {
   uid: string;
@@ -82,6 +91,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isAuthReady, setIsAuthReady] = useState(false);
   // Adding Google or an email to a guest changes the same user object in place.
   const [, redraw] = useReducer((n: number) => n + 1, 0);
+  /** True while this page is signing out, so the page is not reloaded twice. */
+  const leavingPhone = useRef(false);
 
   useEffect(() => {
     let unsubSnapshot: (() => void) | null = null;
@@ -94,8 +105,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // profile listener — see the guard before `onSnapshot` below.
     let authChangeId = 0;
 
+    let lastUid: string | null = null;
+
     const handleAuthStateChanged = async (currentUser: User | null) => {
       const changeId = ++authChangeId;
+
+      // Signed out in another tab: start clean here too, so nothing of that
+      // person stays on this screen.
+      if (lastUid && !currentUser && !leavingPhone.current) {
+        window.location.replace('/');
+        return;
+      }
+      lastUid = currentUser?.uid ?? null;
 
       // Cleanup previous snapshot if it exists
       if (unsubSnapshot) {
@@ -302,24 +323,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const handleSignOut = async () => {
+    const leaving = auth.currentUser;
+    if (!leaving || leavingPhone.current) return;
+    const lang = pageLang();
     // Anonymous accounts are unrecoverable once signed out. Make that explicit
     // so a farmer cannot accidentally destroy open expert requests.
-    if (isGuestUser(auth.currentUser)) {
-      const confirmed = window.confirm(
-        'আপনি গেস্ট হিসেবে আছেন। সাইন আউট করলে এই ডিভাইসের অনুরোধ, চ্যাট ও পরামর্শ আর ফিরে পাওয়া যাবে না।\n\nYou are using a guest account. Signing out permanently loses this device\'s requests and chats.'
-      );
-      if (!confirmed) return;
-    }
-    const leavingUid = auth.currentUser?.uid ?? null;
-    await logout();
-    // This phone must not keep the briefing of the account that just left.
-    if (leavingUid) {
-      try {
-        const { clearBriefingCaches } = await import('../services/briefing');
-        await clearBriefingCaches(leavingUid);
-      } catch {
-        // Clearing is best effort; reads are per account anyway.
+    if (isGuestUser(leaving) && !window.confirm(guestSignOutQuestion(lang))) return;
+
+    leavingPhone.current = true;
+    const waiting = toast.loading(lang === 'bn' ? 'বের হচ্ছে...' : 'Signing out...');
+    try {
+      const phone = await import('../services/leavePhone').catch(() => null);
+      const allSent = phone ? await phone.sendWhatIsWaiting(leaving.uid) : false;
+      if (!allSent && !isGuestUser(leaving) && !window.confirm(unsentSignOutQuestion(lang))) {
+        leavingPhone.current = false;
+        return;
       }
+      await phone?.stopAlerts();
+      await logout();
+      if (phone) await phone.forgetPerson(leaving.uid, allSent);
+      else clearPersonalDeviceData();
+      // A fresh page: the photos, chat and answers held in memory go as well.
+      window.location.replace('/');
+    } catch (error) {
+      leavingPhone.current = false;
+      console.warn('Sign-out failed', error);
+      toast.error(lang === 'bn' ? 'বের হওয়া যায়নি। আবার চেষ্টা করুন।' : 'Could not sign out. Please try again.');
+    } finally {
+      toast.dismiss(waiting);
     }
   };
 

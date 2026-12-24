@@ -50,3 +50,15 @@ export const leaveGuestQuestion = (lang: Lang): string =>
   lang === 'bn'
     ? 'এই অ্যাকাউন্টে আগে থেকেই একটি খাতা আছে।\n\nসেখানে ঢুকলে এখন অতিথি হিসেবে লেখা খরচ, বিক্রি, কথা ও অনুরোধ আর দেখতে পাবেন না।\n\nতবুও ঢুকবেন?'
     : 'This account already has its own record.\n\nIf you sign in to it, you will no longer see the costs, sales, chats and requests you wrote as a guest.\n\nSign in anyway?';
+
+/** Asked before a guest signs out: a guest account cannot be opened again. */
+export const guestSignOutQuestion = (lang: Lang): string =>
+  lang === 'bn'
+    ? 'আপনি অতিথি হিসেবে আছেন।\n\nবের হলে এই ফোনের খাতা, কথা ও বিশেষজ্ঞের অনুরোধ আর ফিরে পাবেন না। রাখতে চাইলে আগে গুগল দিয়ে অ্যাকাউন্ট করুন।\n\nতবুও বের হবেন?'
+    : 'You are using the app as a guest.\n\nIf you leave, the record, chats and expert requests on this phone cannot be opened again. To keep them, add a Google account first.\n\nLeave anyway?';
+
+/** Asked when some records have not reached the account yet. */
+export const unsentSignOutQuestion = (lang: Lang): string =>
+  lang === 'bn'
+    ? 'কিছু লেখা এখনো আপনার অ্যাকাউন্টে পৌঁছায়নি। ইন্টারনেট চালু করে একটু পরে বের হওয়া ভালো।\n\nএখন বের হলে সেগুলো হারিয়ে যেতে পারে। তবুও বের হবেন?'
+    : 'Some of what you wrote has not reached your account yet. It is better to turn the internet on and sign out a little later.\n\nIf you leave now it may be lost. Leave anyway?';

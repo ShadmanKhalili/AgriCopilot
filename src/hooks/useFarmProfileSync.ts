@@ -3,6 +3,7 @@ import { useAuth } from '../components/AuthProvider';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { useCropPlan } from './useCropPlan';
 import { useLandAnswers } from './useLandAnswers';
+import { BEFORE_SIGN_OUT_EVENT } from '../utils/deviceData';
 import {
   farmProfileKey,
   hasOnboardingAnswers,
@@ -176,9 +177,11 @@ export function useFarmProfileSync(): void {
       if (document.visibilityState === 'hidden') flush();
     };
     window.addEventListener('pagehide', flush);
+    window.addEventListener(BEFORE_SIGN_OUT_EVENT, flush);
     document.addEventListener('visibilitychange', onHide);
     return () => {
       window.removeEventListener('pagehide', flush);
+      window.removeEventListener(BEFORE_SIGN_OUT_EVENT, flush);
       document.removeEventListener('visibilitychange', onHide);
     };
   }, [flush]);
