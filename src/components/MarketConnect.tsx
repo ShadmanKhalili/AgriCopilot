@@ -9,6 +9,7 @@ import { db } from '../firestore';
 import { auth } from '../firebase';
 import { getMarketInsights } from '../services/ai';
 import { fetchOfficialBulletin, type OfficialBulletin } from '../services/marketPrices';
+import { priceSource } from '../../netlify/functions/_shared/price-source';
 import { aiErrorMessage } from '../utils/aiErrorMessage';
 import { detectUserLocation } from '../utils/geolocation';
 import { useAuth } from './AuthProvider';
@@ -436,7 +437,8 @@ export default function MarketConnect({
           )}
         </div>
 
-        {min !== null && max !== null && (
+        {/* No range without a current official price to hang it on. */}
+        {min !== null && max !== null && !priceSource.paused && (
           <div className="rounded-2xl border border-stone-200 dark:border-emerald-900/60 bg-white dark:bg-[#0c1c13] p-4">
             <p className="text-base font-bold text-stone-800 dark:text-stone-100">
               {bn ? 'স্থানীয় পাইকারি দামের আনুমানিক সীমা' : 'Estimated local wholesale range'}
@@ -536,8 +538,8 @@ export default function MarketConnect({
             <h2 className="text-base sm:text-xl font-bold text-stone-900 dark:text-stone-100 leading-tight">{t.marketConnect}</h2>
             <p className="text-stone-500 dark:text-stone-400 text-sm mt-0.5">
               {bn
-                ? 'সরকারি দৈনিক দামের তালিকা এবং এআই-এর আনুমানিক বাজার মন্তব্য'
-                : "The government's daily price list, and an AI market note (an estimate)"}
+                ? 'এলাকার কৃষকদের দাম, সরকারি দামের পাতা এবং এআই-এর বাজার মন্তব্য'
+                : 'Prices farmers near you got, the government price page, and an AI market note'}
             </p>
           </div>
         </div>

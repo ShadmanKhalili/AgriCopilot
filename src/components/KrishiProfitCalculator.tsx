@@ -751,11 +751,11 @@ ${tenureNote ? `${tenureNote}\n` : ''}💰 Total Production Cost: ৳${totalCost
               </div>
               <div className="min-w-0 flex-1">
                 <div className="font-black text-xs text-white leading-tight flex items-center justify-between">
-                  <span>{lang === 'bn' ? 'আজকের বাজারদর' : 'Market prices'}</span>
+                  <span>{lang === 'bn' ? 'বাজার দর' : 'Market price'}</span>
                   <ArrowRight className="w-3.5 h-3.5 text-amber-300 opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
                 <div className="text-[11px] text-amber-200 mt-0.5 truncate font-medium">
-                  {lang === 'bn' ? 'সরকারি দামের তালিকা' : 'Government price list'}
+                  {lang === 'bn' ? 'এলাকার কৃষকদের দাম' : 'Prices farmers near you got'}
                 </div>
               </div>
             </button>

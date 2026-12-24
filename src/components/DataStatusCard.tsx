@@ -50,7 +50,7 @@ export const DataStatusCard: React.FC<{ lang: Language }> = ({ lang }) => {
   return (
     <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 space-y-3">
       <div>
-        <h4 className="text-base font-bold text-stone-900 dark:text-stone-100">{bn ? 'আবহাওয়া ও বাজার দরের তথ্য' : 'Weather and price information'}</h4>
+        <h4 className="text-base font-bold text-stone-900 dark:text-stone-100">{bn ? 'আবহাওয়ার তথ্য' : 'Weather information'}</h4>
         <p className="text-base text-stone-700 dark:text-stone-300">
           {last ? `${bn ? 'শেষ এসেছে' : 'Last received'}: ${formatCacheAge(last, lang)}` : bn ? 'এখনো কিছু আনা হয়নি।' : 'Nothing received yet.'}
         </p>

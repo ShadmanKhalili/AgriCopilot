@@ -2,6 +2,7 @@ import type { Config } from '@netlify/functions';
 import { adminFetch, serviceAccountConfigured } from './_shared/service-account.ts';
 import { getStoredMarketBulletin, loadMarketBulletin, type BulletinPayload } from './_shared/market-bulletin.ts';
 import { runPriceSnapshot } from './_shared/price-history.ts';
+import { priceSource } from './_shared/price-source.ts';
 
 /**
  * Phase 14 B: store the government bulletin price once a day
@@ -25,6 +26,7 @@ const loadBulletin = async (): Promise<BulletinPayload> => {
 };
 
 export default async (): Promise<Response> => {
+  if (priceSource.paused) return new Response('price source switched off', { status: 200 });
   try {
     if (!serviceAccountConfigured()) {
       console.warn('[price-snapshot] no service account; nothing stored');

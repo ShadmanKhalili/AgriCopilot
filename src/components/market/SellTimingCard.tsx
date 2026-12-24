@@ -3,6 +3,7 @@ import { Clock, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { Language } from '../../utils/translations';
 import { fetchPriceHistory, type PriceHistoryDoc } from '../../services/priceHistory';
+import { priceSource } from '../../../netlify/functions/_shared/price-source';
 import { fetchLocalPrice, type LocalPrice } from '../../services/areaReports';
 import { localPriceCrop } from '../../utils/localPriceCrops';
 import { bulletinDateLabel } from '../../utils/marketPriceView';
@@ -148,8 +149,8 @@ export default function SellTimingCard({ lang, crop, cropName }: Props) {
     </div>
   );
 
-  // Not in the government list: the price card above already says so.
-  if (!link) return null;
+  // Not in the government list, or no current list at all: the price card above already says so.
+  if (!link || priceSource.paused) return null;
 
   if (history.kind === 'loading') {
     return (

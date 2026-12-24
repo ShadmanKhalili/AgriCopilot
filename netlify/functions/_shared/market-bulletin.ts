@@ -10,8 +10,9 @@
 import { safeFetch, readTextWithLimit } from './safe-url.ts';
 import { readStoredBulletin, saveStoredBulletin, type StoredBulletin } from './bulletin-store.ts';
 import { matchCommodities, parseBulletin, parseBulletinDate, type BulletinItem } from './market-prices.ts';
+import { PriceSourcePausedError, priceSource } from './price-source.ts';
 
-/** The one source this reads. */
+/** The one source this reads. Frozen since 2023, so switched off: see `price-source.ts`. */
 export const BULLETIN_URL = 'https://market.dam.gov.bd/market_daily_price_report';
 
 /** How long a parsed bulletin is considered fresh. */
@@ -153,6 +154,7 @@ let refreshing: Promise<void> | null = null;
 export const loadMarketBulletin = async (
   { budgetMs = REQUEST_BUDGET_MS }: { budgetMs?: number } = {}
 ): Promise<BulletinPayload> => {
+  if (priceSource.paused) throw new PriceSourcePausedError();
   if (!inFlight) {
     inFlight = fetchBulletin(budgetMs)
       .then(async (payload) => {
@@ -186,6 +188,7 @@ const payloadFromStored = (stored: StoredBulletin, stale: boolean): BulletinPayl
 
 /** The saved bulletin when it is still worth showing, marked by its real age; else null. */
 export const getStoredMarketBulletin = async (): Promise<BulletinPayload | null> => {
+  if (priceSource.paused) return null;
   const stored = await readStoredBulletin();
   if (!stored) return null;
   const age = Date.now() - Date.parse(stored.fetchedAt);
@@ -202,6 +205,7 @@ export const getStoredMarketBulletin = async (): Promise<BulletinPayload | null>
 export const getMarketBulletin = async (
   keepAlive?: (refresh: Promise<void>) => void
 ): Promise<{ payload: BulletinPayload; cached: boolean }> => {
+  if (priceSource.paused) throw new PriceSourcePausedError();
   const fresh = getFreshMarketBulletin();
   if (fresh) return { payload: fresh, cached: true };
 

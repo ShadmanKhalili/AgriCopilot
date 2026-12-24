@@ -1,5 +1,6 @@
 import type { Config } from '@netlify/functions';
 import { loadMarketBulletin, SCHEDULED_BUDGET_MS } from './_shared/market-bulletin.ts';
+import { priceSource } from './_shared/price-source.ts';
 
 /**
  * Once an hour: read the government price bulletin and keep it
@@ -10,6 +11,7 @@ import { loadMarketBulletin, SCHEDULED_BUDGET_MS } from './_shared/market-bullet
  * hour leaves the last saved bulletin, with its own date, in place.
  */
 export default async (): Promise<Response> => {
+  if (priceSource.paused) return new Response('price source switched off', { status: 200 });
   const started = Date.now();
   try {
     const bulletin = await loadMarketBulletin({ budgetMs: SCHEDULED_BUDGET_MS });

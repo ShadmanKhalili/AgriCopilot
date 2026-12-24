@@ -35,6 +35,8 @@ import {
   type BulletinPayload,
 } from './market-bulletin.ts';
 
+import { isRecentPriceDay, priceSource } from './price-source.ts';
+
 const oldPayload = (): BulletinPayload => ({
   source: 'test',
   sourceUrl: 'https://example.test',
@@ -47,6 +49,7 @@ const oldPayload = (): BulletinPayload => ({
 });
 
 beforeEach(() => {
+  priceSource.paused = false;
   resetMarketBulletinCacheForTests();
   safeFetchMock.mockReset();
   readStoredMock.mockReset().mockResolvedValue(null);
@@ -188,5 +191,30 @@ describe('getMarketBulletin', () => {
     expect((await getMarketBulletin()).cached).toBe(true);
     expect(readStoredMock).not.toHaveBeenCalled();
     expect(safeFetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('while the price source is switched off', () => {
+  beforeEach(() => {
+    priceSource.paused = true;
+  });
+
+  it('answers at once, without the network and without the saved copy', async () => {
+    readStoredMock.mockResolvedValue({ ...oldPayload(), fetchedAt: new Date().toISOString() });
+    await expect(getMarketBulletin()).rejects.toThrow('switched off');
+    await expect(loadMarketBulletin()).rejects.toThrow('switched off');
+    expect(safeFetchMock).not.toHaveBeenCalled();
+    expect(readStoredMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('isRecentPriceDay', () => {
+  it('needs a printed date no more than three days old', () => {
+    expect(isRecentPriceDay('2026-12-25', '2026-12-25')).toBe(true);
+    expect(isRecentPriceDay('2026-12-22', '2026-12-25')).toBe(true);
+    expect(isRecentPriceDay('2026-12-21', '2026-12-25')).toBe(false);
+    expect(isRecentPriceDay('2026-12-26', '2026-12-25')).toBe(false);
+    expect(isRecentPriceDay(null, '2026-12-25')).toBe(false);
+    expect(isRecentPriceDay('', '2026-12-25')).toBe(false);
   });
 });

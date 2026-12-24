@@ -5,6 +5,7 @@ import { bulletinUnit } from '../../netlify/functions/_shared/price-trend';
 import { Language } from '../utils/translations';
 import { audioFeedback } from '../utils/audioFeedback';
 import { fetchOfficialBulletin, OfficialBulletin, BulletinPrice } from '../services/marketPrices';
+import { priceSource } from '../../netlify/functions/_shared/price-source';
 import { bulletinWhenLabel } from '../utils/marketPriceView';
 
 /** Icons only, no prices. Ids are the ones the bulletin endpoint returns. */
@@ -128,6 +129,8 @@ export default function LiveMandiTicker({ lang, onNavigateToMarket }: LiveMandiT
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [selected]);
+
+  if (priceSource.paused) return null;
 
   const bn = lang === 'bn';
   // The bulletin's own date when it prints one; otherwise say plainly when it was fetched.

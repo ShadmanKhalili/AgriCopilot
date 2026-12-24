@@ -23,6 +23,7 @@ import { fetchWithTimeout, readJsonWithTimeout } from '../utils/fetchWithTimeout
 import { safeStorage } from '../utils/security';
 import { dhakaDateString } from '../utils/farmTaskDates';
 import { bulletinUnit } from '../../netlify/functions/_shared/price-trend';
+import { isRecentPriceDay, priceSource } from '../../netlify/functions/_shared/price-source';
 
 /** One commodity, as published in the bulletin. */
 export interface BulletinPrice {
@@ -89,6 +90,7 @@ const readCachedBulletin = (): OfficialBulletin | null => {
   const fetchedAt = Date.parse(cached.fetchedAt);
   if (Number.isNaN(fetchedAt)) return null;
   if (Date.now() - fetchedAt > LOCAL_CACHE_MAX_AGE_MS) return null;
+  if (!isRecentPriceDay(cached.bulletinDate, dhakaDateString())) return null;
   return { ...cached, stale: true } as OfficialBulletin;
 };
 
@@ -114,10 +116,15 @@ const writeCachedBulletin = (bulletin: OfficialBulletin): void => {
 /**
  * Read the bulletin.
  *
- * Returns `null` when the bulletin cannot be reached — the caller then keeps
- * whatever it already had, which is better than showing nothing.
+ * Returns `null` when the bulletin cannot be reached, while the source is
+ * switched off (`price-source.ts`), or when the list does not print a recent
+ * date of its own: a price of unknown age must never look current.
  */
 export const fetchOfficialBulletin = async (signal?: AbortSignal): Promise<OfficialBulletin | null> => {
+  if (priceSource.paused) {
+    safeStorage.removeItem(CACHE_KEY);
+    return null;
+  }
   try {
     const response = await fetchWithTimeout(ENDPOINT, { signal, timeoutMs: 20000, retries: 1 });
     if (!response.ok) {
@@ -158,6 +165,8 @@ export const fetchOfficialBulletin = async (signal?: AbortSignal): Promise<Offic
       missing: Array.isArray(data?.missing) ? data.missing : [],
     };
 
+    if (!isRecentPriceDay(bulletin.bulletinDate, dhakaDateString())) return readCachedBulletin();
+
     writeCachedBulletin(bulletin);
     return bulletin;
   } catch (error) {
@@ -180,9 +189,9 @@ export const bulletinPromptContext = (
 ): string => {
   if (!bulletin) {
     return [
-      'OFFICIAL REFERENCE PRICES: not available right now (the Department of Agricultural',
-      'Marketing bulletin could not be reached). Do not state a specific official price;',
-      'give a clearly-labelled estimate and say the official bulletin was unavailable.',
+      'OFFICIAL REFERENCE PRICES: none. The app has no current government price.',
+      'Do not state, estimate or remember any price in taka, for any crop or market.',
+      'Say that the farmer should ask the price at two or three nearby markets.',
     ].join('\n');
   }
 

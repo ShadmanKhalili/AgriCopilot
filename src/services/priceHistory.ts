@@ -18,9 +18,12 @@ import {
   type PriceHistoryItem,
 } from '../../netlify/functions/_shared/price-trend';
 
+import { priceSource } from '../../netlify/functions/_shared/price-source';
+
 export type { PriceHistoryDoc };
 
-const CACHE_KEY = 'agri.priceHistory.v1';
+/** v2: v1 copies hold days from the frozen 2023 list. */
+const CACHE_KEY = 'agri.priceHistory.v2';
 /** Reuse a read for this long before asking Firestore again. */
 const FRESH_MS = 3 * 60 * 60 * 1000;
 /** Do not show a device copy older than this. */
@@ -36,6 +39,8 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** One stored document as a clean day, or null. */
 const cleanDay = (id: string, data: any): PriceHistoryDoc | null => {
   if (!DATE_RE.test(id) || !data || typeof data.items !== 'object' || data.items === null) return null;
+  // A day the list did not date itself came from the frozen 2023 page (price-source.ts).
+  if (data.dateSource !== 'bulletin') return null;
   const items: Record<string, PriceHistoryItem> = {};
   for (const [key, raw] of Object.entries<any>(data.items)) {
     const low = Number(raw?.low);
@@ -45,7 +50,7 @@ const cleanDay = (id: string, data: any): PriceHistoryDoc | null => {
   }
   return {
     date: id,
-    dateSource: data.dateSource === 'bulletin' ? 'bulletin' : 'fetch',
+    dateSource: 'bulletin',
     items,
     fetchedAt: typeof data.fetchedAt === 'string' ? data.fetchedAt : undefined,
   };
@@ -65,6 +70,7 @@ let inFlight: Promise<PriceHistoryDoc[] | null> | null = null;
  * nothing is cached. An empty array means the server has stored no days yet.
  */
 export const fetchPriceHistory = async (): Promise<PriceHistoryDoc[] | null> => {
+  if (priceSource.paused) return null;
   const cached = readCache();
   if (cached && Date.now() - cached.readAt < FRESH_MS) return cached.days;
   if (!auth.currentUser) return cached?.days ?? null;

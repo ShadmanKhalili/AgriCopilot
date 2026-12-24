@@ -1,6 +1,7 @@
 import { checkIpRateLimit, extractClientIp } from './_shared/ip-limit.ts';
 import { jsonResponse, methodNotAllowed } from './_shared/proxy-guard.ts';
 import { getMarketBulletin } from './_shared/market-bulletin.ts';
+import { CURRENT_PRICE_PAGE, isPriceSourcePausedError } from './_shared/price-source.ts';
 
 /**
  * Live market prices from the Department of Agricultural Marketing (DAM).
@@ -20,6 +21,10 @@ import { getMarketBulletin } from './_shared/market-bulletin.ts';
  * farmers are not made to wait on it: `price-refresh.ts` reads it every hour
  * and saves it, and this endpoint serves that saved copy with the time it was
  * read. Only when no copy exists does a request go to the source itself.
+ *
+ * SWITCHED OFF since 25 December 2026: that page is a frozen 2023 list (see
+ * `_shared/price-source.ts`). Until a dated source replaces it, this answers
+ * `paused: true` with no prices and the page where farmers can look themselves.
  *
  * There is no user-supplied URL here, so this endpoint cannot be used as a
  * proxy for arbitrary destinations; the shared SSRF validator is still used
@@ -51,6 +56,13 @@ export default async (
     const { payload, cached } = await getMarketBulletin((refresh) => context?.waitUntil?.(refresh));
     return jsonResponse(200, { ...payload, cached }, NO_STORE);
   } catch (error: any) {
+    if (isPriceSourcePausedError(error)) {
+      return jsonResponse(
+        200,
+        { paused: true, currentPricePage: CURRENT_PRICE_PAGE, items: [], matched: [], missing: [], itemCount: 0 },
+        NO_STORE
+      );
+    }
     console.warn('[Market Prices] Could not reach the bulletin:', error?.message || error);
     return jsonResponse(
       503,
