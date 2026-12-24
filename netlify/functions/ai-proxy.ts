@@ -32,6 +32,7 @@ import {
   isJailbreakCategoryRejection,
   withoutJailbreakCategory,
 } from "./_shared/safety-policy.ts";
+import { geminiDeadlineMs } from "./_shared/gemini-deadline.ts";
 
 /**
  * Netlify AI proxy.
@@ -302,7 +303,7 @@ const runModelOnce = async (
   try {
     // The SDK's own timeout also covers reading the whole answer, so it gets
     // the overall budget; the timer above is what enforces the first-text limit.
-    const client = new GoogleGenAI({ apiKey, httpOptions: { timeout: remainingMs() } });
+    const client = new GoogleGenAI({ apiKey, httpOptions: { timeout: geminiDeadlineMs(remainingMs()) } });
     const responseStream = await client.models.generateContentStream({
       model,
       contents: contents as any,
@@ -582,7 +583,7 @@ const generateAudio = async (
     const abortController = new AbortController();
     const timer = setTimeout(() => abortController.abort(), MODEL_TIMEOUT_MS);
     try {
-      const client = new GoogleGenAI({ apiKey, httpOptions: { timeout: MODEL_TIMEOUT_MS } });
+      const client = new GoogleGenAI({ apiKey, httpOptions: { timeout: geminiDeadlineMs(MODEL_TIMEOUT_MS) } });
       const response = await client.models.generateContent({
         model: candidate,
         contents: contents as any,

@@ -30,8 +30,8 @@ import {
 
 export type { AssistantRequest, AssistantResponse };
 
-/** One question may take a while (tools, then the model); the server stops at about 9 s. */
-export const ASSISTANT_TIMEOUT_MS = 20000;
+/** One question may take a while (tools, then the model); the server stops at about 18 s. */
+export const ASSISTANT_TIMEOUT_MS = 28000;
 
 export const ASK_MESSAGE_MAX = 2000;
 export const ASK_HISTORY_MAX_TURNS = 12;

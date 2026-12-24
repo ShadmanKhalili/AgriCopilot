@@ -38,6 +38,7 @@ import {
 } from './_shared/assistant-core.ts';
 import { TOOL_NAMES, createAssistantTools, quickAnswerFromTools, resolveLocation } from './_shared/assistant-tools.ts';
 import { fetchWeatherFeed, getBulletin, onceByKey } from './_shared/farm-feeds.ts';
+import { geminiDeadlineMs } from './_shared/gemini-deadline.ts';
 
 /**
  * Phase 9: POST /api/assistant — the farm assistant: talk, read and (Phase 10)
@@ -75,7 +76,7 @@ const MAX_OUTPUT_TOKENS = Math.min(maxOutputTokensFromEnv(), 2048);
 
 /**
  * Gemini 3 models take a thinking level; LOW keeps a tool turn inside the
- * 9 s budget. Older models keep their default. If the upstream rejects the
+ * time budget. Older models keep their default. If the upstream rejects the
  * setting, it is dropped for this instance and the call is retried once.
  */
 const THINKING_CONFIG = /^gemini-3/i.test(MODEL) ? { thinkingLevel: ThinkingLevel.LOW } : null;
@@ -87,8 +88,8 @@ const isThinkingConfigRejection = (error: any): boolean => {
   return (status === 400 || /INVALID_ARGUMENT/i.test(message)) && /thinking/i.test(message);
 };
 
-/** The farmer context must leave most of the 9 s for the model and tools. */
-const FACTS_TIMEOUT_MS = 2_000;
+/** The farmer context must leave most of the time budget for the model and tools. */
+const FACTS_TIMEOUT_MS = 3_000;
 
 let jailbreakCategoryDisabledForInstance = false;
 
@@ -102,7 +103,7 @@ const BUSY = 'The AI service is busy. Please try again in a moment.';
 
 /** Gemini with function calling. Never echoes upstream error text. */
 const geminiGenerate = (apiKey: string): GenerateFn => async (req) => {
-  const client = new GoogleGenAI({ apiKey, httpOptions: { timeout: Math.max(1, req.timeoutMs) } });
+  const client = new GoogleGenAI({ apiKey, httpOptions: { timeout: geminiDeadlineMs(req.timeoutMs) } });
   const run = async (): Promise<GenerateResult> => {
     const hasTools = req.tools.length > 0;
     const response = await client.models.generateContent({

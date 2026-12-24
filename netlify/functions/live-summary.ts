@@ -31,6 +31,7 @@ import {
   type LiveChargeOutcome,
   type LiveSummaryDeps,
 } from './_shared/live-summary.ts';
+import { geminiDeadlineMs } from './_shared/gemini-deadline.ts';
 
 /**
  * Phase 12: POST /api/live-summary — a short note about a finished live video
@@ -78,7 +79,7 @@ const BUSY = 'The AI service is busy. Please try again in a moment.';
 const geminiSummary =
   (apiKey: string): LiveSummaryDeps['generate'] =>
   async (prompt, timeoutMs) => {
-    const client = new GoogleGenAI({ apiKey, httpOptions: { timeout: Math.max(1, timeoutMs) } });
+    const client = new GoogleGenAI({ apiKey, httpOptions: { timeout: geminiDeadlineMs(timeoutMs) } });
     const run = async () => {
       const response = await client.models.generateContent({
         model: MODEL,
