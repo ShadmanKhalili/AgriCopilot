@@ -21,6 +21,7 @@ import { mainCropLabel } from '../data/mainCrops';
 import {
   filterByProvider, matchSchemes, resolveEligibilityTags, type EligibilityTags, type ProviderFilter as ProviderChoice,
 } from '../utils/schemeMatch';
+import { onePerTopic } from '../utils/schemeTopics';
 import type { GovScheme } from './schemes/types';
 import FullSchemeCard from './schemes/FullSchemeCard';
 import ForYouSection from './schemes/ForYouSection';
@@ -43,6 +44,9 @@ interface ChatMessage {
   role: 'user' | 'model';
   text: string;
 }
+
+/** Schemes written and checked by hand, kept over a copy the AI search found. */
+const CHECKED_IDS: ReadonlySet<string> = new Set(CURRENT_PDF_SCHEMES.map((s) => s.id));
 
 /** Cards shown in "For you" before "Show more". */
 const FOR_YOU_SHOWN = 5;
@@ -127,13 +131,14 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
   // Ensure UI-level uniqueness by ID and Title
   const deduplicatedSchemes = React.useMemo(() => {
     const seen = new Set();
-    return rawSchemes.filter(scheme => {
+    const unique = rawSchemes.filter(scheme => {
       const titleKey = scheme.title?.en?.toLowerCase().trim();
       if (seen.has(scheme.id) || (titleKey && seen.has(titleKey))) return false;
       seen.add(scheme.id);
       if (titleKey) seen.add(titleKey);
       return true;
     });
+    return onePerTopic(unique, CHECKED_IDS);
   }, [rawSchemes]);
 
   const uniqueTags = React.useMemo(() => [
