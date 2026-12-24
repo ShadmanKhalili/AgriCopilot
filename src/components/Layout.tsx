@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { 
-  Leaf, Award, Menu, X, LogOut, LogIn, BookOpen, Globe, TrendingUp, 
-  UserCircle, Cloud, Satellite, BarChart3, Radar, Landmark, Sprout, 
-  ShieldCheck, Loader2, Calculator, Waves, MapPin, PhoneCall, ChevronRight, ChevronDown,
-  Search, Sun, Moon, Sparkles, Grid, HeartHandshake, Home as HomeIcon, MessageCircle
+  Leaf, Menu, X, LogOut, LogIn, BookOpen, Globe, TrendingUp, 
+  Cloud, Sprout, 
+  ShieldCheck, Loader2, Calculator, MapPin, PhoneCall, ChevronRight, ChevronDown,
+  Search, Sun, Moon, Sparkles, Grid, HeartHandshake
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { audioFeedback } from '../utils/audioFeedback';
@@ -63,11 +63,11 @@ import HomeToday from './HomeToday';
 import FarmProfileSync from './FarmProfileSync';
 import { ASSISTANT_NAME, NAMES } from '../constants/names';
 import { withoutAnswerExtras } from './assistant/assistantView';
+import Picture from './ui/Picture';
 
 interface TabItem {
   id: Tab;
   name: string;
-  icon: any;
   description: string;
   pillar: 'home' | 'health' | 'weather' | 'economics' | 'support';
   subcategory: string;
@@ -276,7 +276,6 @@ export default function Layout() {
     {
       id: 'home',
       name: NAMES.home[lang],
-      icon: HomeIcon,
       description: lang === 'bn' ? 'আজকের আবহাওয়া ও করণীয়' : "Today's weather and what to do",
       pillar: 'home',
       subcategory: NAMES.home[lang]
@@ -284,7 +283,6 @@ export default function Layout() {
     {
       id: 'assistant',
       name: ASSISTANT_NAME[lang],
-      icon: MessageCircle,
       description: lang === 'bn' ? 'কথা বলে বা লিখে যা খুশি জিজ্ঞাসা করুন' : 'Ask anything by voice or text',
       pillar: 'support',
       subcategory: lang === 'bn' ? 'প্রশ্ন ও উত্তর' : 'Questions and answers'
@@ -293,21 +291,18 @@ export default function Layout() {
     { 
       id: 'agri-copilot', 
       name: t.agriCopilot, 
-      icon: Leaf, 
       description: t.agriCopilotDesc, 
       pillar: 'health', 
       subcategory: t.subcatDoctor},
     { 
       id: 'crop-health', 
       name: t.cropHealth, 
-      icon: Satellite, 
       description: t.cropHealthDesc, 
       pillar: 'health', 
       subcategory: t.subcatSatellite},
     { 
       id: 'community-radar', 
       name: t.communityRadar, 
-      icon: Radar, 
       description: t.communityRadarDesc, 
       pillar: 'health', 
       subcategory: t.subcatRadar},
@@ -316,21 +311,18 @@ export default function Layout() {
     { 
       id: 'weather-advisory', 
       name: t.weatherAdvisory, 
-      icon: Cloud, 
       description: t.weatherAdvisoryDesc, 
       pillar: 'weather', 
       subcategory: t.subcatWeather},
     { 
       id: 'smart-planting', 
       name: t.smartPlanting, 
-      icon: Sprout, 
       description: t.smartPlantingDesc, 
       pillar: 'weather', 
       subcategory: t.subcatPlanting},
     { 
       id: 'climate-resilience', 
       name: t.climateResilience, 
-      icon: Waves, 
       description: t.climateResilienceDesc, 
       pillar: 'weather', 
       subcategory: t.subcatResilience},
@@ -339,28 +331,24 @@ export default function Layout() {
     { 
       id: 'krishi-profit', 
       name: t.krishiProfit, 
-      icon: Calculator, 
       description: t.krishiProfitDesc, 
       pillar: 'economics', 
       subcategory: t.subcatProfit},
     { 
       id: 'market-connect', 
       name: t.marketConnect, 
-      icon: TrendingUp, 
       description: t.marketConnectDesc, 
       pillar: 'economics', 
       subcategory: t.subcatMarket},
     { 
       id: 'smart-grade', 
       name: t.smartGrade, 
-      icon: Award, 
       description: t.smartGradeDesc, 
       pillar: 'economics', 
       subcategory: t.subcatGrading},
     { 
       id: 'gov-schemes', 
       name: t.govSchemes, 
-      icon: Landmark, 
       description: t.govSchemesDesc, 
       pillar: 'economics', 
       subcategory: t.subcatSchemes},
@@ -369,7 +357,6 @@ export default function Layout() {
     {
       id: 'expert-hub',
       name: NAMES.experts[lang],
-      icon: HeartHandshake,
       description: lang === 'bn' ? 'যাচাইকৃত কৃষি বিশেষজ্ঞের সাথে পরামর্শ ও সম্মতিভিত্তিক তথ্য শেয়ার' : 'Consult verified agri experts with consent-first data sharing',
       pillar: 'support',
       subcategory: lang === 'bn' ? 'কৃষি অফিসার ও বিশেষজ্ঞ' : 'Officers & Experts',
@@ -389,7 +376,6 @@ export default function Layout() {
     {
       id: 'farmer-dossier',
       name: NAMES.farmRecord[lang],
-      icon: ShieldCheck,
       description: lang === 'bn' ? 'খামার রেকর্ড ও লাইভ পরামর্শের ইতিহাস' : 'Farm record & consultation history',
       pillar: 'support',
       subcategory: lang === 'bn' ? 'ডিজিটাল খামার রেকর্ড' : 'Digital Farm Record'
@@ -397,21 +383,18 @@ export default function Layout() {
     { 
       id: 'user-guide', 
       name: t.userGuide, 
-      icon: BookOpen, 
       description: t.userGuideDesc, 
       pillar: 'support', 
       subcategory: t.subcatGuide},
     { 
       id: 'profile', 
       name: t.profile, 
-      icon: UserCircle, 
       description: t.profileDesc, 
       pillar: 'support', 
       subcategory: t.subcatProfile},
     { 
       id: 'admin-dashboard' as const, 
       name: lang === 'bn' ? 'অপারেশন ও এডমিন হাব' : 'Admin Operations Hub', 
-      icon: BarChart3, 
       description: lang === 'bn' ? 'জাতীয় নজরদারি, প্রেসক্রিপশন অডিট ও মেট্রিক্স' : 'Surveillance, Rx Audit & Investor KPI', 
       pillar: 'support' as const, 
       subcategory: lang === 'bn' ? 'কমান্ড ও প্রশাসন' : 'Command & Governance',
@@ -492,7 +475,6 @@ export default function Layout() {
 
   // A big picture button for the simple view's "all services" grid.
   const renderTile = (tab: TabItem) => {
-    const Icon = tab.icon;
     const on = activeTab === tab.id;
     return (
       <button
@@ -512,7 +494,7 @@ export default function Layout() {
             : 'border-stone-200 bg-white text-stone-900 dark:border-emerald-900/60 dark:bg-white/5 dark:text-white'
         }`}
       >
-        <Icon className={`w-8 h-8 ${on ? '' : 'text-emerald-700 dark:text-emerald-400'}`} aria-hidden="true" />
+        <Picture name={tab.id} className="w-14 h-14" />
         <span>{tab.name}</span>
         {tab.badge && <span className="absolute top-1 right-1 rounded-full bg-rose-700 px-1.5 text-sm text-white">{tab.badge}</span>}
       </button>
@@ -521,7 +503,6 @@ export default function Layout() {
 
   // One tool row in the full view's drawer.
   const renderNavButton = (tab: TabItem, index: number) => {
-    const Icon = tab.icon;
     const isActive = activeTab === tab.id;
     return (
       <motion.button
@@ -555,13 +536,7 @@ export default function Layout() {
         )}
         
         <div className="relative z-10 flex items-center space-x-2.5 min-w-0 flex-1">
-          <div className={`p-2 rounded-xl transition-colors shrink-0 ${
-            isActive 
-              ? 'bg-emerald-800 text-white dark:bg-emerald-100 dark:text-emerald-800' 
-              : 'bg-emerald-100/80 text-emerald-700 group-hover:bg-emerald-200 dark:bg-emerald-900/60 dark:text-emerald-300 dark:group-hover:bg-white/15'
-          }`}>
-            <Icon className="w-4 h-4" aria-hidden="true" />
-          </div>
+          <Picture name={tab.id} className="w-8 h-8" />
           <div className="min-w-0 flex-1 pr-1">
             <div className="flex items-center space-x-1.5">
               <span className={`font-bold text-xs tracking-tight ${isActive ? 'text-white dark:text-emerald-950' : 'text-slate-800 dark:text-emerald-50'}`}>
@@ -788,7 +763,7 @@ export default function Layout() {
                   : 'text-slate-800 hover:bg-emerald-50 dark:text-emerald-100 dark:hover:bg-white/10'
               }`}
             >
-              <HomeIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <Picture name="home" className="w-9 h-9" />
               <span>{lang === 'bn' ? 'হোম (আজ)' : 'Home (Today)'}</span>
             </button>
             {simple ? (

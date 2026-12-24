@@ -20,6 +20,7 @@ import { dhakaDateString } from '../../utils/farmTaskDates';
 import { formatTaka, shortDateLabel } from '../../utils/profitPlan';
 import NumberField from './NumberField';
 import VoiceAmountButton from './VoiceAmountButton';
+import Picture from '../ui/Picture';
 import { accountSaveFailed } from './useSeasonPlans';
 
 interface Props {
@@ -156,7 +157,7 @@ export default function ExpenseNotes({ lang, uid, season }: Props) {
             <legend className="text-base font-bold text-stone-800 dark:text-stone-100 mb-2">
               {bn ? 'কিসের খরচ?' : 'What was it for?'}
             </legend>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {EXPENSE_CATEGORIES.map((c) => {
                 const active = c === category;
                 return (
@@ -165,13 +166,14 @@ export default function ExpenseNotes({ lang, uid, season }: Props) {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setCategory(c)}
-                    className={`min-h-[56px] px-3 rounded-2xl border-2 text-base font-bold leading-tight transition-colors ${
+                    className={`flex flex-col items-center justify-center gap-1 min-h-[96px] px-1 py-2 rounded-2xl border-2 text-sm font-bold leading-tight transition-colors ${
                       active
                         ? 'border-emerald-700 bg-emerald-700 text-white dark:border-emerald-500 dark:bg-emerald-700'
                         : 'border-stone-200 bg-white text-stone-800 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100'
                     }`}
                   >
-                    {EXPENSE_CATEGORY_LABELS[c][bn ? 'bn' : 'en']}
+                    <Picture name={`cost-${c}`} />
+                    <span>{EXPENSE_CATEGORY_LABELS[c][bn ? 'bn' : 'en']}</span>
                   </button>
                 );
               })}
@@ -238,9 +240,10 @@ export default function ExpenseNotes({ lang, uid, season }: Props) {
       ) : (
         <ul className="divide-y divide-stone-200 dark:divide-stone-800 rounded-2xl border border-stone-200 dark:border-stone-700 overflow-hidden">
           {expenses.map((e) => (
-            <li key={e.id} className="flex items-center gap-3 p-3 bg-white dark:bg-stone-900">
+            <li key={e.id} className="flex items-center gap-2 p-2.5 bg-white dark:bg-stone-900">
+              <Picture name={`cost-${e.category}`} className="w-10 h-10" />
               <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                   <span className="text-base font-bold text-stone-900 dark:text-stone-50">
                     {EXPENSE_CATEGORY_LABELS[e.category][bn ? 'bn' : 'en']}
                   </span>
