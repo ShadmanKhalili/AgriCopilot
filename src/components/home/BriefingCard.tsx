@@ -22,7 +22,7 @@ import {
   type Briefing,
   type TodayReading,
 } from '../../services/briefing';
-import Card from '../ui/Card';
+import Disclosure from '../ui/Disclosure';
 import ListenButton from '../ui/ListenButton';
 import { useOnReturn } from '../../hooks/useOnReturn';
 
@@ -32,8 +32,6 @@ interface Props {
   uid: string | null;
   /** Today's weather reading, sent along so a briefing made on the spot can use it. */
   todayReading?: TodayReading | null;
-  /** What Home would say on its own (the weather signals), shown when there is no briefing. */
-  fallbackText?: string | null;
 }
 
 /** Every state says which farmer it belongs to; another farmer's state is never shown. */
@@ -50,29 +48,16 @@ const initialState = (uid: string | null): State => {
 const TITLE = { bn: 'আজকের সারাংশ', en: "Today's briefing" } as const;
 const TITLE_OTHER_DAY = { bn: 'সারাংশ', en: 'Briefing' } as const;
 
-/** Home's own one-line summary, used when there is no briefing to show. */
-function FallbackCard({ lang, text }: { lang: Language; text: string }) {
-  return (
-    <Card aria-label={TITLE[lang]}>
-      <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900 dark:text-white">
-        <Sunrise className="w-6 h-6 shrink-0 text-amber-600" aria-hidden="true" />
-        <span>{TITLE[lang]}</span>
-      </h2>
-      <p className="mt-3 text-base font-bold text-stone-900 dark:text-white leading-snug">{text}</p>
-      <div className="mt-3">
-        <ListenButton text={text} lang={lang} />
-      </div>
-    </Card>
-  );
-}
+/** The briefing sits inside Home's "today" card, under the spray, irrigate and fertilise lights. */
+const SECTION = 'mt-3 pt-3 border-t border-stone-200 dark:border-emerald-900/50';
 
 /**
- * The first card on Home: the day's briefing, written by the server in the
+ * The written part of Home's "today" card: the day's briefing, written by the server in the
  * morning (or made from the rules on the spot). It keeps showing the last one
  * with its date when there is no network, and can read itself aloud each
  * morning when the farmer asks for that.
  */
-export default function BriefingCard({ lang, uid, todayReading, fallbackText }: Props) {
+export default function BriefingCard({ lang, uid, todayReading }: Props) {
   const { location } = useAppSettings();
   const bn = lang === 'bn';
 
@@ -217,12 +202,12 @@ export default function BriefingCard({ lang, uid, todayReading, fallbackText }: 
     </div>
   );
 
-  // Signed out: no request; Home's own signals line stands in.
-  if (!uid) return fallbackText ? <FallbackCard lang={lang} text={fallbackText} /> : null;
+  // Signed out: no request. Today's lights below say what to do.
+  if (!uid) return null;
 
   if (state.status === 'loading') {
     return (
-      <Card aria-busy="true" aria-label={TITLE[lang]}>
+      <section className={SECTION} aria-busy="true" aria-label={TITLE[lang]}>
         <div role="status">
           <span className="sr-only">{bn ? 'আজকের সারাংশ আনা হচ্ছে...' : 'Loading today\'s briefing...'}</span>
           <div className="h-6 w-2/3 rounded-lg bg-stone-200 dark:bg-emerald-900/50 animate-pulse" />
@@ -232,15 +217,14 @@ export default function BriefingCard({ lang, uid, todayReading, fallbackText }: 
             <div className="h-4 w-3/4 rounded bg-stone-200 dark:bg-emerald-900/50 animate-pulse" />
           </div>
         </div>
-      </Card>
+      </section>
     );
   }
 
   if (state.status === 'error' || !briefing) {
-    // Home's own line, or one honest line with a retry; never a silent gap.
-    if (fallbackText) return <FallbackCard lang={lang} text={fallbackText} />;
+    // One honest line with a retry; never a silent gap.
     return (
-      <Card aria-label={TITLE[lang]}>
+      <section className={SECTION} aria-label={TITLE[lang]}>
         {title}
         <p className="mt-2 text-base text-stone-700 dark:text-stone-300" role="status">
           {bn ? 'আজকের সারাংশ এখন আনা যায়নি।' : "Could not load today's briefing right now."}
@@ -255,7 +239,7 @@ export default function BriefingCard({ lang, uid, todayReading, fallbackText }: 
         >
           {bn ? 'আবার চেষ্টা করুন' : 'Try again'}
         </button>
-      </Card>
+      </section>
     );
   }
 
@@ -263,13 +247,14 @@ export default function BriefingCard({ lang, uid, todayReading, fallbackText }: 
   const offlineNote = from === 'cache' && !todays;
 
   return (
-    <Card aria-label={TITLE[lang]} className={offlineNote ? 'border-amber-300 dark:border-amber-800' : ''}>
+    <section aria-label={TITLE[lang]} className={`${SECTION} ${offlineNote ? '!border-amber-300 dark:!border-amber-800' : ''}`}>
       {title}
 
-      <p className="mt-3 text-xl font-bold text-stone-900 dark:text-white leading-snug">{briefing.headline}</p>
+      <p className="mt-2 text-lg font-bold text-stone-900 dark:text-white leading-snug">{briefing.headline}</p>
 
       {briefing.lines.length > 0 && (
-        <ul className="mt-3 space-y-2">
+        <Disclosure label={bn ? 'পুরো সারাংশ দেখুন' : 'See the full briefing'} className="mt-3">
+        <ul className="space-y-2">
           {briefing.lines.map((line, index) => (
             <li key={index} className="flex gap-2 text-base text-stone-800 dark:text-stone-200 leading-snug">
               <span aria-hidden="true" className="mt-2 w-1.5 h-1.5 shrink-0 rounded-full bg-emerald-700 dark:bg-emerald-400" />
@@ -277,6 +262,7 @@ export default function BriefingCard({ lang, uid, todayReading, fallbackText }: 
             </li>
           ))}
         </ul>
+        </Disclosure>
       )}
 
       <div className="mt-3 flex items-center justify-between gap-3">
@@ -319,6 +305,6 @@ export default function BriefingCard({ lang, uid, todayReading, fallbackText }: 
           {bn ? 'নিজে পড়া বন্ধ করুন' : 'Turn off reading by itself'}
         </button>
       )}
-    </Card>
+    </section>
   );
 }

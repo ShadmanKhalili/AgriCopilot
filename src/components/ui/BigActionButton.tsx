@@ -5,7 +5,7 @@ type Tone = 'green' | 'sky' | 'amber' | 'rose';
 const TONES: Record<Tone, string> = {
   green: 'bg-emerald-700 text-white',
   sky: 'bg-sky-700 text-white',
-  amber: 'bg-amber-600 text-white',
+  amber: 'bg-amber-700 text-white',
   rose: 'bg-rose-700 text-white',
 };
 
@@ -35,7 +35,7 @@ export default function BigActionButton({ icon: Icon, label, hint, tone = 'green
     >
       <Icon className="w-10 h-10" aria-hidden="true" />
       <span className="text-lg font-bold leading-snug">{label}</span>
-      {hint && <span className="text-sm opacity-90 leading-snug">{hint}</span>}
+      {hint && <span className="text-sm leading-snug">{hint}</span>}
       {badge && (
         <span className="absolute top-3 right-3 min-w-[24px] h-6 px-1.5 rounded-full bg-white text-emerald-800 text-sm font-bold flex items-center justify-center">
           {badge}

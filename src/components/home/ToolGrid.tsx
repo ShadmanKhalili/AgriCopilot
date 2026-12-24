@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  BookOpen, CloudSun, HeartHandshake, Landmark, TrendingUp, Wallet,
+  BookOpen, HeartHandshake, Landmark, Wallet,
 } from 'lucide-react';
 import type { Language } from '../../utils/translations';
 import type { Tab } from '../../nav/tabs';
@@ -22,13 +22,12 @@ interface Tool {
 }
 
 /**
- * The tools a farmer reaches for most, in the order they are shown. The crop
- * doctor (photo and live video) is not here: the Ask bar above has both buttons
- * and the bottom bar has its tab.
+ * The tools a farmer reaches for most, in the order they are shown. Only what
+ * has no other door on Home: the crop doctor is in the Ask bar and the bottom
+ * bar, the weather is on today's card, market prices are on the price card and
+ * the bottom bar, and every service is behind the bottom bar's last button.
  */
 export const HOME_TOOLS: Tool[] = [
-  { tab: 'weather-advisory', icon: CloudSun, ...NAMES.weather, tone: 'text-sky-700 dark:text-sky-400' },
-  { tab: 'market-connect', icon: TrendingUp, ...NAMES.market, tone: 'text-amber-700 dark:text-amber-400' },
   { tab: 'krishi-profit', icon: Wallet, ...NAMES.profit, tone: 'text-emerald-700 dark:text-emerald-400' },
   { tab: 'expert-hub', icon: HeartHandshake, ...NAMES.experts, tone: 'text-rose-700 dark:text-rose-400' },
   { tab: 'gov-schemes', icon: Landmark, ...NAMES.schemes, tone: 'text-indigo-700 dark:text-indigo-400' },
@@ -42,7 +41,7 @@ interface Props {
   unreadExpertCount: number;
 }
 
-/** Six big tiles, two to a row, each at least 72px tall: an icon and a few words. */
+/** Four big tiles, two to a row, each at least 72px tall: an icon and a few words. */
 export default function ToolGrid({ lang, onNavigate, unreadExpertCount }: Props) {
   const bn = lang === 'bn';
   return (

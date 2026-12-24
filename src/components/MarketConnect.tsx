@@ -30,7 +30,8 @@ import SellTimingCard from './market/SellTimingCard';
 import ReportPriceForm from './market/ReportPriceForm';
 import { localPriceCrop } from '../utils/localPriceCrops';
 
-const PRODUCE_TYPES = ['tomato', 'brinjal', 'paddy', 'betelLeaf', 'chili', 'watermelon', 'potato', 'onion'];
+/** The crops the government list prices come first, so the screen opens on one that has a price. */
+const PRODUCE_TYPES = ['onion', 'paddy', 'chili', 'potato', 'tomato', 'brinjal', 'betelLeaf', 'watermelon'];
 
 const PRODUCE_EMOJI: Record<string, string> = {
   tomato: '🍅',

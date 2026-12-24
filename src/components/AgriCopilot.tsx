@@ -2017,7 +2017,7 @@ export default function AgriCopilot({
                   onClick={handleDiagnose}
                   disabled={images.length === 0 || isLoading}
                   aria-busy={isLoading}
-                  className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-black py-3.5 sm:py-4 px-5 rounded-2xl hover:shadow-lg hover:shadow-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2.5 transition-all text-sm sm:text-base tracking-tight focus:ring-4 focus:ring-emerald-400 outline-none cursor-pointer"
+                  className="w-full bg-gradient-to-r from-emerald-700 to-teal-700 text-white font-black py-3.5 sm:py-4 px-5 rounded-2xl hover:shadow-lg hover:shadow-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2.5 transition-all text-sm sm:text-base tracking-tight focus:ring-4 focus:ring-emerald-400 outline-none cursor-pointer"
                 >
                   {isLoading ? (
                     <>
@@ -2051,7 +2051,7 @@ export default function AgriCopilot({
                 onClick={simple && images.length === 0 ? () => photoButtonsRef.current?.open() : handleDiagnose}
                 disabled={(images.length === 0 && !simple) || isLoading}
                 aria-busy={isLoading}
-                className="w-full bg-gradient-to-r from-green-600 to-emerald-600 text-white font-black py-4 sm:py-5 px-6 rounded-2xl hover:shadow-lg hover:shadow-green-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-3 transition-all text-base sm:text-lg tracking-tight focus:ring-4 focus:ring-green-400 outline-none relative overflow-hidden cursor-pointer"
+                className="w-full bg-gradient-to-r from-emerald-700 to-emerald-800 text-white font-black py-4 sm:py-5 px-6 rounded-2xl hover:shadow-lg hover:shadow-green-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-3 transition-all text-base sm:text-lg tracking-tight focus:ring-4 focus:ring-green-400 outline-none relative overflow-hidden cursor-pointer"
               >
                 {isLoading && (
                   <motion.div 
