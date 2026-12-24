@@ -22,7 +22,7 @@
  * - Only DAE-registered modern compounds are named. The banned and
  *   restricted list (Paraquat, Endosulfan, Monocrotophos, Dichlorvos,
  *   Phosphamidon, Carbofuran) appears nowhere in this file.
- * - Every entry ends with the PHI and "consult the local SAAO" instruction,
+ * - Every entry ends with "the waiting days are on the label" and "consult the local SAAO" instruction,
  *   because a photo diagnosis cannot establish a safe spray interval.
  * - "Look-alike" is on every entry. Telling the model what a disease
  *   resembles is what makes the differential diagnosis real rather than
@@ -55,9 +55,9 @@ export interface CropKnowledge {
 }
 
 const SAAO_EN =
-  'Always state the Pre-Harvest Interval and confirm with the local DAE Sub-Assistant Agriculture Officer (SAAO) before spraying.';
+  'Never state a dose or a number of waiting days: say both are on the product label, and to confirm with the local DAE Sub-Assistant Agriculture Officer (SAAO) before spraying.';
 const SAAO_BN =
-  'স্প্রে করার আগে অপেক্ষমাণ সময় (PHI) উল্লেখ করুন এবং স্থানীয় উপ-সহকারী কৃষি কর্মকর্তা (SAAO) এর পরামর্শ নিন।';
+  'মাত্রা বা ফসল তোলার আগে অপেক্ষার দিনের সংখ্যা বলবেন না: দুটোই ওষুধের লেবেলে লেখা থাকে, সেটাই বলুন। স্প্রে করার আগে স্থানীয় উপ-সহকারী কৃষি কর্মকর্তা (SAAO) এর পরামর্শ নিন।';
 
 /**
  * Keyed by the English crop names used in `translations.en.crops`, because
@@ -768,8 +768,8 @@ export const buildCropKnowledge = (cropName: string, lang: 'bn' | 'en'): string 
   );
   lines.push(
     lang === 'bn'
-      ? `ঔষধ প্রস্তাব দেওয়ার সময় অপেক্ষমাণ সময় (PHI) উল্লেখ করুন। ${SAAO_BN}`
-      : `When you recommend a chemical, state the Pre-Harvest Interval. ${SAAO_EN}`
+      ? SAAO_BN
+      : SAAO_EN
   );
 
   return lines.join('\n');

@@ -6,6 +6,7 @@ import { useUsageTracking } from '../hooks/useUsageTracking';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { aiErrorMessage } from '../utils/aiErrorMessage';
 import { translations, Language } from '../utils/translations';
+import { plantingRecord } from '../utils/plantingRecord';
 import { useAuth } from './AuthProvider';
 import { addDoc, collection } from 'firebase/firestore';
 import { db } from '../firestore';
@@ -176,9 +177,19 @@ export default function SmartPlanting({ lang, globalLocation, setGlobalLocation,
     }
   };
 
-  const handleConfirmPlantingIntent = async (cropName: string) => {
-    const activeLocation = effectiveLocation || { latitude: 21.4272, longitude: 92.0058 };
+  // Only called once a place is known: the advice itself needs one.
+  const recordFor = (crop: string, stage: 'farmer_selected' | 'confirmed_planting', status: 'intent_registered' | 'field_planted') =>
+    plantingRecord({
+      uid: user!.uid,
+      crop,
+      place: effectiveLocation!,
+      answers: { landType, landSize, irrigation, previousCrop, budget, targetTime },
+      recommended: results?.recommended?.map((r: any) => r.crop),
+      stage,
+      status,
+    });
 
+  const handleConfirmPlantingIntent = async (cropName: string) => {
     if (!user) {
       setConfirmedCropIntent(cropName);
       toast(lang === 'bn' 
@@ -189,24 +200,10 @@ export default function SmartPlanting({ lang, globalLocation, setGlobalLocation,
       return;
     }
 
+    if (!effectiveLocation) return; // no advice is given without a place, so there is nothing to choose from
     setIsConfirmingIntent(true);
     try {
-      await addDoc(collection(db, 'planting_intents'), {
-        userId: user.uid,
-        pipelineStage: 'farmer_selected', // Recommended crop -> Farmer-selected crop -> Confirmed planting -> Observed outcome
-        selectedCrop: cropName,
-        recommendedCrops: results?.recommended?.map((r: any) => r.crop) || [],
-        latitude: activeLocation.latitude,
-        longitude: activeLocation.longitude,
-        landType,
-        landSize,
-        irrigation,
-        previousCrop,
-        budget,
-        targetTime,
-        status: 'intent_registered',
-        confirmedAt: new Date().toISOString()
-      });
+      await addDoc(collection(db, 'planting_intents'), recordFor(cropName, 'farmer_selected', 'intent_registered'));
 
       setConfirmedCropIntent(cropName);
       toast.success(lang === 'bn' 
@@ -228,14 +225,9 @@ export default function SmartPlanting({ lang, globalLocation, setGlobalLocation,
       return;
     }
 
+    if (!effectiveLocation) return;
     try {
-      await addDoc(collection(db, 'planting_intents'), {
-        userId: user.uid,
-        pipelineStage: 'confirmed_planting', // Stage 3
-        selectedCrop: cropName,
-        status: 'field_planted',
-        confirmedAt: new Date().toISOString()
-      });
+      await addDoc(collection(db, 'planting_intents'), recordFor(cropName, 'confirmed_planting', 'field_planted'));
       setFieldPlantedCrops(prev => [...prev, cropName]);
       toast.success(lang === 'bn' 
         ? `✅ ধাপ ৩ সম্পন্ন: মাঠে "${cropName}" রোপণ নিশ্চিত হয়েছে!` 
@@ -565,14 +557,14 @@ export default function SmartPlanting({ lang, globalLocation, setGlobalLocation,
           {/* AI Voice Call Section */}
           <div className="bg-gradient-to-br from-green-900 to-emerald-900 rounded-[28px] p-4 md:p-6 shadow-xl border border-green-800 text-white">
             <div className="mb-3">
-              <h3 className="text-lg font-black mb-1">{lang === 'bn' ? 'মাস্টার এগ্রোনমিস্টের সাথে কথা বলুন' : 'Discuss Your Plan with AI'}</h3>
+              <h3 className="text-lg font-black mb-1">{lang === 'bn' ? 'এআই-এর সাথে পরিকল্পনা নিয়ে কথা বলুন' : 'Discuss Your Plan with AI'}</h3>
               <p className="text-green-200 text-xs">{lang === 'bn' ? 'আপনার প্ল্যান সম্পর্কে এআই এর সাথে সরাসরি কথা বলুন' : 'Have a live conversation with our AI expert about these crop recommendations.'}</p>
             </div>
             <div className="bg-white/10 rounded-2xl p-3 backdrop-blur-sm border border-white/10">
               <LiveExpertCall 
                 diagnosisContext={`User Profile: ${landSize} decimal ${landType} land, ${irrigation} irrigation, budget: ${budget}. 
 Top Recommendations:
-${results.recommended?.map((r:any)=> `- ${r.crop}: ${r.detailedAnalysis} (Margin: ${r.expectedMargin}, Risk: ${r.riskLevel} - ${r.riskReason})`).join('\n')}
+${results.recommended?.map((r:any)=> `- ${r.crop}: ${r.detailedAnalysis} (Risk: ${r.riskLevel} - ${r.riskReason})`).join('\n')}
 
 Diversification Option:
 ${results.diversification?.crop}: ${results.diversification?.detailedAnalysis}
@@ -633,13 +625,6 @@ ${results.avoid?.map((r:any) => `- ${r.crop}: ${r.evidence}`).join('\n')}`}
                     </span>
                   </div>
                   
-                  <div className="mb-4">
-                    <div className="text-xs text-gray-500 font-bold uppercase tracking-wider mb-1">
-                      {lang === 'bn' ? 'আনুমানিক লাভ (প্রতি শতাংশ)' : 'Expected Margin (per decimal)'}
-                    </div>
-                    <div className="text-lg font-black text-green-700">{rec.expectedMargin}</div>
-                  </div>
-
                   <div className="space-y-2 mb-4 flex-grow">
                     {rec.reasons?.map((reason: string, rIdx: number) => (
                       <div key={rIdx} className="flex items-start space-x-2 text-sm text-gray-600">

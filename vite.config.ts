@@ -95,10 +95,18 @@ export default defineConfig(({mode}) => {
               // offline or the network is too slow. A generous timeout keeps
               // a slow rural connection on the *fresh* shell rather than
               // falling back to a stale one.
-              urlPattern: ({ request }) => request.mode === 'navigate',
+              // Only the app's own pages: robots.txt or an /api address opened in the
+              // browser must not take the place of the kept page.
+              urlPattern: ({ request, url }) =>
+                request.mode === 'navigate' && !url.pathname.startsWith('/api/') && !/\.[a-z0-9]+$/i.test(url.pathname),
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'agri-app-shell',
+                matchOptions: { ignoreVary: true },
+                // One page answers every address, with or without a query, so it is
+                // kept under one name. Kept per address, an old copy from a shared
+                // link could be the one that opens when there is no internet.
+                plugins: [{ cacheKeyWillBeUsed: async () => '/' }],
                 networkTimeoutSeconds: 10,
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -119,9 +127,13 @@ export default defineConfig(({mode}) => {
               handler: 'CacheFirst',
               options: {
                 cacheName: 'agri-build-assets',
+                // The name holds a hash of the content, so any stored copy is right,
+                // whatever request headers the server says its answer depends on.
+                matchOptions: { ignoreVary: true },
                 expiration: {
-                  maxEntries: 60,
-                  maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
+                  // All of one release's files, and some of the one before. No age limit:
+                  // after a month without a new release the app must still open offline.
+                  maxEntries: 160,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],

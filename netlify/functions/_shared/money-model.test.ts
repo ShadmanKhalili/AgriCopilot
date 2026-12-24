@@ -74,6 +74,18 @@ describe('seasonForecast: cost', () => {
     expect(f.expectedCostSource).toBe('actual');
   });
 
+  it('a harvest of zero is a failed crop, not a missing number', () => {
+    const f = seasonForecast(
+      base({
+        season: { crop: 'potato', stage: 'harvested', sowingDate: '2026-11-10', harvestMon: 0 },
+        expenses: [{ category: 'seeds', amount: 20000 }],
+      })
+    );
+    expect(f.expectedYieldMon).toEqual({ low: 0, high: 0 });
+    expect(f.expectedNet).toEqual({ low: -20000, high: -20000 });
+    expect(f.missing).not.toContain('harvest');
+  });
+
   it('a future harvest date does not count as harvested', () => {
     const f = seasonForecast(base({ season: { crop: 'potato', sowingDate: '2026-11-10', harvestDate: '2027-02-20' } }));
     expect(f.harvested).toBe(false);

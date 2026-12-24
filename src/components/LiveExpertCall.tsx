@@ -16,6 +16,7 @@ import { createToolsFallback } from '../utils/liveToolsFallback';
 import { appendTranscriptChunk, type LiveCallTurn } from '../utils/liveTranscript';
 import { locationFromContext } from '../utils/liveLocation';
 import { auth } from '../firebase';
+import { useLiveSessionGuard } from '../hooks/useLiveSessionGuard';
 import { useAuth } from './AuthProvider';
 import { useLiveTools } from '../hooks/useLiveTools';
 import { getTodayReading } from '../hooks/useTodayWeather';
@@ -802,7 +803,9 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
   };
 
   const playAudioChunk = (base64Audio: string) => {
-    const audioCtx = audioContextRef.current;
+    // The analyser lives on the output context, and a source can only connect
+    // inside its own context: the microphone's context would play nothing.
+    const audioCtx = outputAudioContextRef.current || audioContextRef.current;
     if (!audioCtx) return;
 
     if (audioCtx.state === 'suspended') {
@@ -963,6 +966,13 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
     getFarmerTurns: () => turnsRef.current,
     location: locationFromContext(locationContext),
     getToday: async () => todayForRequest(await getTodayReading(locationFromContext(locationContext))),
+  });
+  // The microphone and the paid AI connection stop when the farmer leaves.
+  useLiveSessionGuard({
+    live: isConnected || isCalling || isRinging,
+    lang: lang === 'bn' ? 'bn' : 'en',
+    talk: () => turnsRef.current.reduce((sum, turn) => sum + (turn.text?.length ?? 0), 0),
+    end: () => endCall(),
   });
   // A tool call that is waiting for its answer shows the existing "thinking" state.
   const callStatus = liveTools.busy && callStatusRaw !== 'speaking' ? 'thinking' : callStatusRaw;

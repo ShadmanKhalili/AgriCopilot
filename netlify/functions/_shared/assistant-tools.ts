@@ -34,6 +34,7 @@ import {
   FARM_THRESHOLDS,
   farmActions,
   farmActionsFromFeed,
+  localHourOf,
   todayActionInput,
   todayConditionsFromFeed,
   weekActionsFromFeed,
@@ -41,7 +42,7 @@ import {
   type TodayConditions,
 } from './farm-actions.ts';
 import { calendarKeyFor, cropDisplayName, dhakaDay, type FarmerFacts } from './farmer-context.ts';
-import { seasonTotals } from './farm-record-model.ts';
+import { costsOnlyAhead, seasonTotals } from './farm-record-model.ts';
 import { fromFirestoreDocument } from './service-account.ts';
 import { NOT_IN_BULLETIN, matchCommodities, type BulletinItem } from './market-prices.ts';
 import type { BulletinPayload } from './market-bulletin.ts';
@@ -218,10 +219,11 @@ export const REASON_EXPLANATION: Record<string, string> = {
   too_hot: `too hot (over ${T.TOO_HOT_TO_SPRAY} °C); early morning or late afternoon`,
   low_risk: 'rain and wind risk are low',
   rain_unlikely: 'rain is unlikely',
-  soil_wet: 'the soil is already wet',
-  soil_dry: 'the soil is dry and no rain is expected',
+  soil_wet: 'the weather model estimates (nobody measured) that the soil is moist; the farmer should look at the field, and paddy may still need standing water',
+  soil_dry: 'the weather model estimates (nobody measured) that the soil is dry, and no rain is expected; look at the field first',
   check_soil: 'no clear soil reading; check the soil by hand',
   no_data: 'a needed reading is missing; look at the sky',
+  night: 'it is dark now: do not spray at night, decide in the morning',
 };
 
 const actionView = (a: FarmAction) => ({
@@ -361,7 +363,13 @@ const listDocs = async (
 
 const isPositive = (v: unknown): v is number => isNum(v) && v > 0;
 
-const readSeasonMoney = async (call: AssistantToolDeps['adminFetch'], uid: string, seasonId: string, signal: AbortSignal) => {
+const readSeasonMoney = async (
+  call: AssistantToolDeps['adminFetch'],
+  uid: string,
+  seasonId: string,
+  season: Record<string, any>,
+  signal: AbortSignal
+) => {
   const base = `/documents/users/${encodeURIComponent(uid)}/seasons/${encodeURIComponent(seasonId)}`;
   const [expenses, sales] = await Promise.all([
     listDocs(call, `${base}/expenses`, LINES_PAGE, signal),
@@ -371,7 +379,8 @@ const readSeasonMoney = async (call: AssistantToolDeps['adminFetch'], uid: strin
   const sold = sales.docs.filter((d) => isPositive(d.data.quantityMon) && isPositive(d.data.pricePerMon));
   const totals = seasonTotals(
     costs.map((d) => ({ amount: d.data.amount as number })),
-    sold.map((d) => ({ quantityMon: d.data.quantityMon as number, pricePerMon: d.data.pricePerMon as number }))
+    sold.map((d) => ({ quantityMon: d.data.quantityMon as number, pricePerMon: d.data.pricePerMon as number })),
+    season
   );
   const byCategory = new Map<string, number>();
   for (const d of costs) {
@@ -386,6 +395,7 @@ const readSeasonMoney = async (call: AssistantToolDeps['adminFetch'], uid: strin
     salesTotal: sold.length > 0 ? totals.revenue : null,
     soldMon: sold.length > 0 ? totals.soldMon : null,
     profit: totals.profit,
+    ...(costsOnlyAhead(totals.profit, season.harvestMon, totals.soldMon) ? { cropNotAllSold: true } : {}),
     topCategories: [...byCategory.entries()]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 3)
@@ -396,12 +406,15 @@ const readSeasonMoney = async (call: AssistantToolDeps['adminFetch'], uid: strin
 
 const moneyNotes = {
   noCosts: 'No cost recorded is NOT zero spending: the farmer has not noted any.',
-  profit: 'profit = recorded sales minus recorded costs, a running figure, not a forecast; null until there is at least one of each.',
+  profit: 'profit = recorded sales minus recorded costs, a running figure, not a forecast; null until there is at least one of each (a failed crop, 0 mon harvested, loses its costs). When cropNotAllSold is true the costs are only ahead of the sales so far: say "বিক্রির চেয়ে খরচ বেশি", never loss, "লোকসান" or "ক্ষতি".',
 };
 
 // ---------------------------------------------------------------------------
 // Market price
 // ---------------------------------------------------------------------------
+
+/** Eggs are priced per hali (4 eggs), everything else per kg. */
+const EGG = /ডিম|egg/i;
 
 /** Bulletin names (Bangla) that answer a crop. Earlier, more exact names first. */
 const BULLETIN_NEEDLES: Record<string, string[]> = {
@@ -721,6 +734,9 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
           rainChanceToday: reading.rainChanceToday,
           rainChanceNext12h: reading.rainChanceNext12h,
           soilMoisture: reading.soilMoisture,
+          tempRestOfDay: reading.tempRestOfDay,
+          windRestOfDay: reading.windRestOfDay,
+          hour: localHourOf(now()) ?? undefined, // the hour of the question, not of the reading
         };
         return {
           source: 'rules',
@@ -791,7 +807,7 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
           nextStep: s.nextStep ?? null,
           calendarNote: s.calendarNote ?? null,
         },
-        note: 'Day 1 is the sowing day. Stage and next step come from the general crop calendar (pending agronomist review).',
+        note: 'Day 1 is the day the crop went into the field (for rice, tomato, onion, brinjal and chilli: the transplanting day). Stage and next step come from the general crop calendar (pending agronomist review).',
       };
     },
 
@@ -844,7 +860,7 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
         cropNameBn: cropNames(wanted).bn,
         active: pick.data.stage !== 'harvested',
         sowingDate: typeof pick.data.sowingDate === 'string' ? pick.data.sowingDate.slice(0, 10) : null,
-        money: await readSeasonMoney(deps.adminFetch, uid, pick.id, signal),
+        money: await readSeasonMoney(deps.adminFetch, uid, pick.id, pick.data, signal),
         notes: { ...moneyNotes, estimate: 'No profit estimate for this crop: the app estimates only the active season.' },
       };
     },
@@ -955,12 +971,13 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
         high: i.high,
         changePct: i.changePct,
         direction: i.direction,
+        per: EGG.test(i.name) ? 'hali (4 eggs)' : 'kg',
       });
       return {
         ...base,
         found: true,
         prices: [...match.primary.map((p) => view(p.item, p.label)), ...match.extra.map((i) => view(i, null))],
-        unit: 'BDT, per kg unless the item name says otherwise',
+        unit: 'BDT for what `per` says: a kg, or a hali (4 eggs)',
         note:
           (match.primary.length > 0 ? 'The first line(s) are the ones the Market screen shows (same label). ' : '') +
           (key === 'paddy' ? 'The bulletin lists rice (চাল), not paddy (ধান). ' : '') +
@@ -1074,7 +1091,10 @@ const marketQuick = (r: any, lang: AssistantLang): string | null => {
   if (r.found !== true || !Array.isArray(r.prices) || r.prices.length === 0) return null;
   const lines = r.prices.slice(0, 2).map((p: any) => {
     const name = bn ? String(p.item) : String(p.label ?? p.item);
-    return bn ? `${name}: ৳${p.low}–${p.high}` : `${name}: Tk ${p.low}–${p.high}`;
+    const egg = EGG.test(`${p.item} ${p.label ?? ''}`);
+    return bn
+      ? `${name}: ৳${p.low}–${p.high} প্রতি ${egg ? 'হালি' : 'কেজি'}`
+      : `${name}: Tk ${p.low}–${p.high} per ${egg ? 'hali (4 eggs)' : 'kg'}`;
   });
   const fetched = typeof r.fetchedOn === 'string' ? r.fetchedOn : null;
   const date =
@@ -1084,9 +1104,9 @@ const marketQuick = (r: any, lang: AssistantLang): string | null => {
         ? bn ? `তালিকার তারিখ জানা নেই, আনা হয়েছে ${fetched}` : `list date not known, fetched ${fetched}`
         : null;
   if (bn) {
-    return `সরকারি বাজারদর বুলেটিন (কৃষি বিপণন অধিদপ্তর${date ? `, ${date}` : ''}), প্রতি কেজি: ${lines.join('; ')}। এটি ঢাকার বাজারের দাম, স্থানীয় দাম আলাদা হতে পারে।${r.stale ? ' বুলেটিন নতুন করে আনা যায়নি, এটি শেষ জানা দাম।' : ''}`;
+    return `সরকারি বাজারদর বুলেটিন (কৃষি বিপণন অধিদপ্তর${date ? `, ${date}` : ''}): ${lines.join('; ')}। এটি ঢাকার বাজারের দাম, স্থানীয় দাম আলাদা হতে পারে।${r.stale ? ' বুলেটিন নতুন করে আনা যায়নি, এটি শেষ জানা দাম।' : ''}`;
   }
-  return `Government price bulletin (DAM${date ? `, ${date}` : ''}), per kg: ${lines.join('; ')}. These are Dhaka market prices; your local price can differ.${r.stale ? ' The bulletin could not be refreshed, so this is the last known copy.' : ''}`;
+  return `Government price bulletin (DAM${date ? `, ${date}` : ''}): ${lines.join('; ')}. These are Dhaka market prices; your local price can differ.${r.stale ? ' The bulletin could not be refreshed, so this is the last known copy.' : ''}`;
 };
 
 const trendQuick = (r: any, lang: AssistantLang): string | null => {

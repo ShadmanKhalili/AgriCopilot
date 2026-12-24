@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, lazy, Suspense } from 'react';
+import SavedAdviceList from './cropDoctor/SavedAdviceList';
 import { Camera, Loader2, Leaf, Volume2, Sparkles, HelpCircle, Calendar, MapPin, Navigation, Send, User, Bot, MessageSquare, AlertTriangle, CheckCircle2, Plus, X, ShieldAlert, Search, Globe, Radar, ThumbsUp, ThumbsDown, Bug, Activity, Share2, Download, Image as ImageIcon, Copy, Calculator, TrendingUp, Waves, Satellite, Cloud, ArrowRight, ArrowUpRight, Mic, MicOff, Video, Compass, RotateCcw, Briefcase, FileText, Printer, HeartHandshake, BellRing } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { toPng } from 'html-to-image';
@@ -61,7 +62,6 @@ import ListenButton from './ui/ListenButton';
 import {
   buildPrescriptionData,
   topCandidate,
-  extractPhiDays,
   type PrescriptionData,
 } from '../utils/prescriptionData';
 
@@ -873,7 +873,7 @@ export default function AgriCopilot({
   const handleRemindFollowUp = async () => {
     const uid = (user ?? auth.currentUser)?.uid;
     if (!uid) {
-      toast.error(lang === 'bn' ? 'মনে করিয়ে দিতে আগে সাইন ইন করুন।' : 'Please sign in to set a reminder.');
+      toast.error(lang === 'bn' ? 'মনে করিয়ে দিতে আগে ঢুকুন।' : 'Please sign in to set a reminder.');
       return;
     }
     setReminderState('saving');
@@ -1957,7 +1957,7 @@ export default function AgriCopilot({
                 <div 
                   className="space-y-4 mb-4" 
                   role="region" 
-                  aria-label={lang === 'bn' ? 'আপলোড করা ছবিগুলো' : 'Uploaded photos'}
+                  aria-label={lang === 'bn' ? 'দেওয়া ছবিগুলো' : 'Uploaded photos'}
                 >
                   <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5 sm:gap-3">
                     {images.map((img, idx) => (
@@ -2767,7 +2767,6 @@ export default function AgriCopilot({
                                 || (lang === 'bn' ? 'রোগ শনাক্ত করা যায়নি' : 'No condition identified')
                               }
                               severity={diagnosis.qualitativeSeverity || diagnosis.severity || 'Not Assessed'}
-                              harvestIntervalDays={extractPhiDays(deepDiagnosis?.advancedTreatment)}
                               initialPathway="organic"
                               onRequestExpert={onRequestExpert}
                               diagnosisId={lastDiagnosisId}
@@ -2898,7 +2897,6 @@ export default function AgriCopilot({
                                     <DosageCalculator 
                                       lang={lang}
                                       cropName={crop ? t.crops[crop as keyof typeof t.crops] || crop : 'Crop'}
-                                      treatmentText={deepDiagnosis.advancedTreatment || deepDiagnosis.detailedDiagnosis || diagnosis.diagnosis}
                                     />
                                   </div>
 
@@ -3827,7 +3825,16 @@ export default function AgriCopilot({
       </div>
       </Layered>
 
-      {/* 1-Click Certified Digital Krishi Prescription Modal */}
+      <SavedAdviceList
+        lang={lang}
+        refreshKey={isRxModalOpen}
+        onOpen={(sheet) => {
+          setRxModalData(sheet);
+          setIsRxModalOpen(true);
+        }}
+      />
+
+      {/* The advice sheet */}
       {rxModalData && (
         <Suspense fallback={null}>
         <DigitalPrescriptionModal

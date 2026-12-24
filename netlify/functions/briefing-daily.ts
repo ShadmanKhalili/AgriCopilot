@@ -12,6 +12,7 @@ import {
 } from './_shared/safety-policy.ts';
 import { BRIEFING_RESPONSE_SCHEMA } from './_shared/briefing-model.ts';
 import {
+  MAX_FARMERS_PER_DAY,
   briefingAiDailyMax,
   briefingJobSummary,
   createAiReserver,
@@ -116,7 +117,7 @@ export default async (): Promise<Response> => {
 
   const result = await runBriefingJob({
     now: () => new Date(),
-    listFarmers: () => listPushFarmers(adminFetch),
+    listFarmers: (date) => listPushFarmers(adminFetch, MAX_FARMERS_PER_DAY, date),
     existingBriefings: (uids, date) => findExistingBriefings(adminFetch, uids, date),
     loadFacts: (uid, timeoutMs) => loadFarmerFacts(uid, { adminFetch, timeoutMs }),
     fetchWeatherFeed: fetchWeatherFeed(null),

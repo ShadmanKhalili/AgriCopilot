@@ -50,7 +50,7 @@ export default function SeasonSummaryCard({ lang, season, expenses, sales }: Pro
       }),
     [season, expenses, sales, benchmark]
   );
-  const net = netWords(summary.net, lang);
+  const net = netWords(summary.net, lang, summary.unsoldMon);
   const crop = cropDisplay(season.crop, lang);
   const listenText = summarySpeech(summary, crop.name, lang);
   const compared = summary.categories.filter((c) => c.flag !== 'ok' || summary.categories.length <= 4);
@@ -85,7 +85,7 @@ export default function SeasonSummaryCard({ lang, season, expenses, sales }: Pro
             <dt>{net.word}</dt>
             <dd
               className={`font-black text-lg tabular-nums text-right ${
-                net.tone === 'loss' ? 'text-rose-800 dark:text-rose-300' : 'text-emerald-800 dark:text-emerald-300'
+                net.tone === 'loss' ? 'text-rose-800 dark:text-rose-300' : net.tone === 'open' ? '' : 'text-emerald-800 dark:text-emerald-300'
               }`}
             >
               {net.amount}
@@ -113,6 +113,7 @@ export default function SeasonSummaryCard({ lang, season, expenses, sales }: Pro
           </div>
         )}
       </dl>
+      {net?.note && <p className="text-base text-stone-700 dark:text-stone-300">{net.note}</p>}
       {!net && (
         <p className="text-base text-stone-700 dark:text-stone-300">
           {bn ? 'খরচ আর বিক্রি দুটোই লিখলে লাভ বা ক্ষতি দেখা যাবে।' : 'Note both costs and sales to see profit or loss.'}

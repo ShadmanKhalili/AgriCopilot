@@ -77,8 +77,8 @@ export default function FarmRecordSection({ lang, onPrint, onNavigate, active = 
   };
 
   // A write that did not reach the account: tell the farmer and show what is really stored.
-  const saveFailed = useCallback(() => {
-    accountSaveFailed(lang);
+  const saveFailed = useCallback((error?: unknown) => {
+    accountSaveFailed(lang, error);
     reload();
   }, [lang, reload]);
 
@@ -122,7 +122,11 @@ export default function FarmRecordSection({ lang, onPrint, onNavigate, active = 
     const { item, saved } = pending;
     setRecord((prev) => ({
       ...prev,
-      seasons: prev.seasons.map((s) => (s.season.id === seasonId ? { ...s, season: { ...s.season, ...item } } : s)),
+      seasons: prev.seasons.map((s) => {
+        if (s.season.id !== seasonId) return s;
+        const season = { ...s.season, ...item };
+        return { ...s, season, totals: seasonTotals(s.expenses, s.sales, season) };
+      }),
     }));
     toast.success(bn ? 'রাখা হয়েছে' : 'Saved');
     saved.catch(saveFailed);
@@ -134,7 +138,7 @@ export default function FarmRecordSection({ lang, onPrint, onNavigate, active = 
       seasons: prev.seasons.map((s) => {
         if (s.season.id !== seasonId) return s;
         const sales = update(s.sales);
-        return { ...s, sales, totals: seasonTotals(s.expenses, sales) };
+        return { ...s, sales, totals: seasonTotals(s.expenses, sales, s.season) };
       }),
     }));
 

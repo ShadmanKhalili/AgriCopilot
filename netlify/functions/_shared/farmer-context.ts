@@ -34,6 +34,7 @@
  * formatter is also used in the browser. It decodes Firestore REST values itself.
  */
 
+import { isTransplanted } from './planting-words.ts';
 import {
   FARM_THRESHOLDS,
   type ActionKind,
@@ -48,6 +49,7 @@ import {
   cleanSeasonProgress,
   isDay,
   plotDecimals,
+  costsOnlyAhead,
   seasonTotals,
   type LandUnit,
 } from './farm-record-model.ts';
@@ -143,8 +145,10 @@ export interface MoneyFacts {
   /** Null when no sale is recorded. */
   salesTotal: number | null;
   soldMon: number | null;
-  /** Recorded sales minus recorded costs; null until there is at least one of each. */
+  /** Recorded sales minus recorded costs; null until there is at least one of each (a failed crop loses its costs). */
   profit: number | null;
+  /** Costs are ahead of the sales, but the crop is not all sold: not a loss yet. */
+  cropNotAllSold?: boolean;
   /** Up to 3 biggest cost categories. */
   topCategories: Array<{ category: string; label: string; amount: number }>;
   /** True when a page limit was hit, so the totals may be too low. */
@@ -414,16 +418,17 @@ const REASON_TEXT: Record<string, string> = {
   too_hot: `too hot (over ${T.TOO_HOT_TO_SPRAY} °C); do it early morning or late afternoon`,
   low_risk: 'rain and wind risk are low',
   rain_unlikely: 'rain is unlikely',
-  soil_wet: 'the soil is already wet',
-  soil_dry: 'the soil is dry and no rain is expected',
+  soil_wet: 'the weather model estimates (nobody measured) that the soil is moist; the farmer should look at the field, and paddy may still need standing water',
+  soil_dry: 'the weather model estimates (nobody measured) that the soil is dry, and no rain is expected; look at the field first',
   check_soil: 'no clear soil reading; check the soil by hand',
   no_data: 'a needed reading is missing; look at the sky',
+  night: 'it is dark now: do not spray at night, decide in the morning',
 };
 
 const NOTE_TEXT: Record<CalendarNote, string> = {
   no_calendar: 'no stage calendar for this crop',
-  no_sowing_date: 'no sowing date recorded, so the day and stage cannot be worked out',
-  not_sown_yet: 'the recorded sowing date is still ahead',
+  no_sowing_date: 'no planting date recorded, so the day and stage cannot be worked out',
+  not_sown_yet: 'the recorded planting date is still ahead',
   after_expected_end: 'past the usual length of this crop',
 };
 
@@ -546,12 +551,15 @@ const seasonSection = (facts: FarmerFacts): Section => {
     const progress = s.progress ? `, marked "${s.progress}" by the farmer` : '';
     const cropId = knownName ? txt(s.crop, 40) : quoted(txt(s.crop, 40));
     lines.push(`- Crop: ${cropName === cropId ? cropName : `${cropName} (${cropId})`}${plot}${land}${progress}`);
+    const planted = isTransplanted(s.crop) ? 'Transplanted' : 'Planted';
     if (s.sowingDate && isNum(s.dayNumber)) {
-      lines.push(`- Sown: ${s.sowingDate}; today is day ${s.dayNumber} of the crop (day 1 = sowing day)`);
+      lines.push(
+        `- ${planted}: ${s.sowingDate}; today is day ${s.dayNumber} of the crop (day 1 = ${isTransplanted(s.crop) ? 'the day the seedlings went into the field' : 'the planting day'})`
+      );
     } else if (s.sowingDate) {
-      lines.push(`- Sown: ${s.sowingDate}`);
+      lines.push(`- ${planted}: ${s.sowingDate}`);
     } else {
-      lines.push('- Sown: unknown (sowing date not recorded)');
+      lines.push(`- ${planted}: unknown (date not recorded)`);
     }
     if (s.calendarStage) lines.push(`- Stage now (general crop calendar): ${txt(s.calendarStage, 80)}`);
     if (s.nextStep) {
@@ -591,7 +599,9 @@ const seasonSection = (facts: FarmerFacts): Section => {
       lines.push(
         m.profit === null
           ? '- Profit so far: unknown (needs at least one sale and one cost)'
-          : `- Recorded sales minus recorded costs: ${money(m.profit)} ${m.currency} (a running figure, not a forecast)`
+          : m.cropNotAllSold && m.profit < 0
+            ? `- Recorded costs are ${money(-m.profit)} ${m.currency} more than recorded sales so far. The crop is not all sold, so this is NOT a loss: say "বিক্রির চেয়ে খরচ বেশি", never "লোকসান", "ক্ষতি" or loss`
+            : `- Recorded sales minus recorded costs: ${money(m.profit)} ${m.currency} (a running figure, not a forecast)`
       );
       if (m.incomplete) lines.push('- Note: only the first entries were read, so totals may be too low');
     }
@@ -1066,7 +1076,8 @@ const readMoney = async (
   const sold = sales.docs.filter((d) => isPositive(d.data.quantityMon) && isPositive(d.data.pricePerMon));
   const totals = seasonTotals(
     costs.map((d) => ({ amount: d.data.amount as number })),
-    sold.map((d) => ({ quantityMon: d.data.quantityMon as number, pricePerMon: d.data.pricePerMon as number }))
+    sold.map((d) => ({ quantityMon: d.data.quantityMon as number, pricePerMon: d.data.pricePerMon as number })),
+    active.data
   );
   const byCategory = new Map<string, number>();
   for (const d of costs) {
@@ -1085,6 +1096,7 @@ const readMoney = async (
     salesTotal: sold.length > 0 ? totals.revenue : null,
     soldMon: sold.length > 0 ? totals.soldMon : null,
     profit: totals.profit,
+    ...(costsOnlyAhead(totals.profit, active.data?.harvestMon, totals.soldMon) ? { cropNotAllSold: true } : {}),
     topCategories,
     ...(expenses.more || sales.more ? { incomplete: true } : {}),
   };

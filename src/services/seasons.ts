@@ -45,6 +45,7 @@ import {
   type SeasonPlan,
 } from '../utils/seasonMath';
 import { dhakaDateString } from '../utils/farmTaskDates';
+import { announceRecordChange, deviceSaved } from '../utils/recordEvents';
 import { cleanSeasonProgress, SALE_LIMIT, type SeasonProgress } from '../../netlify/functions/_shared/farm-record-model';
 
 /** A season with the optional Phase 7 progress fields (plot, stage, dates, harvest). */
@@ -120,7 +121,8 @@ export const readLocalStore = (): LocalStore => {
   }
 };
 
-export const writeLocalStore = (store: LocalStore): void => {
+/** False when the phone could not keep it (storage full or blocked). */
+export const writeLocalStore = (store: LocalStore): boolean => {
   try {
     window.localStorage.setItem(
       LOCAL_SEASONS_KEY,
@@ -129,8 +131,10 @@ export const writeLocalStore = (store: LocalStore): void => {
         expenses: store.expenses.slice(0, EXPENSE_LIMIT * SEASON_LIMIT),
       })
     );
+    announceRecordChange();
+    return true;
   } catch {
-    // Storage full or blocked. The screen keeps what it has in memory.
+    return false;
   }
 };
 
@@ -199,8 +203,7 @@ export const saveSeason = (
       updatedAt: now,
     };
     store.seasons = [item, ...store.seasons.filter((s) => s.id !== item.id)];
-    writeLocalStore(store);
-    return { item, saved: Promise.resolve() };
+    return { item, saved: deviceSaved(writeLocalStore(store)) };
   }
 
   const ref = existing?.id ? doc(seasonsCol(uid), existing.id) : doc(seasonsCol(uid));
@@ -214,6 +217,7 @@ export const saveSeason = (
   };
   // Merge: only the plan fields are named here, so progress already stored stays.
   const saved = setDoc(ref, { uid, ...clean, createdAt, updatedAt: now }, { merge: true });
+  announceRecordChange();
   return { item, saved };
 };
 
@@ -251,6 +255,7 @@ export const deleteSeason = async (uid: string | null, seasonId: string): Promis
   );
   await Promise.all(salesSnap.docs.map((d) => deleteDoc(d.ref)));
   await deleteDoc(doc(seasonsCol(uid), seasonId));
+  announceRecordChange();
 };
 
 /** Costs noted against one plan, newest first. */
@@ -282,8 +287,7 @@ export const addExpense = (
     const item: Expense = { id: localId('cost'), seasonId, ...clean, createdAt };
     const store = readLocalStore();
     store.expenses = [item, ...store.expenses];
-    writeLocalStore(store);
-    return { item, saved: Promise.resolve() };
+    return { item, saved: deviceSaved(writeLocalStore(store)) };
   }
 
   const ref = doc(expensesCol(uid, seasonId));
@@ -297,6 +301,7 @@ export const addExpense = (
     date: clean.date,
     createdAt,
   });
+  announceRecordChange();
   return { item, saved };
 };
 
@@ -313,6 +318,7 @@ export const deleteExpense = async (
     return;
   }
   await deleteDoc(doc(expensesCol(uid, seasonId), expenseId));
+  announceRecordChange();
 };
 
 /** Exposed for the rules comment and tests: the allowed values. */

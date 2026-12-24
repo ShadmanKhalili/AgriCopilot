@@ -184,15 +184,6 @@ export default function MarketConnect({
       setMarketCacheInfo(null);
       setLastUpdated(null);
     }
-
-    const handleForceRefresh = () => {
-      handleGetInsights(produce, coords || undefined);
-    };
-    window.addEventListener('agri:force-refresh-cache', handleForceRefresh);
-    return () => {
-      window.removeEventListener('agri:force-refresh-cache', handleForceRefresh);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [produce, coords]);
 
   const handleDetectLocation = async () => {

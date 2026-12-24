@@ -269,10 +269,26 @@ export type GlobalChargeResult =
 
 /** Dhaka day for which this instance already saw the cap reached. */
 let exhaustedDay: string | null = null;
+/** Dhaka day for which this instance already saw the guests' share used up. */
+let guestsExhaustedDay: string | null = null;
+
+/**
+ * Guest accounts are free to make, so all of them together may use at most this
+ * part of the daily cap. The rest is kept for farmers with an account.
+ */
+export const GUEST_SHARE_OF_CAP = 0.8;
+
+/** True when this instance already saw today's app-wide budget (or the guests' part of it) used up. */
+export const globalCapKnownReached = (isGuest = false, when: Date = new Date()): boolean => {
+  if (globalDailyCallCap() === null) return false;
+  const day = dhakaDayKey(when);
+  return exhaustedDay === day || (isGuest && guestsExhaustedDay === day);
+};
 
 /** Test hook: forget the "cap reached" memory. */
 export const __resetGlobalCapMemoryForTests = (): void => {
   exhaustedDay = null;
+  guestsExhaustedDay = null;
 };
 
 /**
@@ -294,7 +310,8 @@ export const __resetGlobalCapMemoryForTests = (): void => {
 export const chargeGlobalAiCall = async (
   kind: AiUsageKind,
   weight = 1,
-  when: Date = new Date()
+  when: Date = new Date(),
+  isGuest = false
 ): Promise<GlobalChargeResult> => {
   const cap = globalDailyCallCap();
   if (cap === null) return { ok: true, enabled: false };
@@ -307,6 +324,17 @@ export const chargeGlobalAiCall = async (
 
   const step = String(Math.max(1, Math.trunc(weight) || 1));
   try {
+    if (isGuest && serviceAccountConfigured()) {
+      // Guests are counted on their own first, so a refused guest call takes
+      // nothing from the budget kept for people with an account.
+      const guestCap = Math.max(1, Math.floor(cap * GUEST_SHARE_OF_CAP));
+      if (guestsExhaustedDay === day) return { ok: false, reason: DAILY_CAPACITY_ERROR, count: guestCap, cap: guestCap };
+      const guests = await incrementAdminCounter(adminFetch, `aiUsageGlobal/${day}_guests`, 'calls');
+      if (guests !== null && guests > guestCap) {
+        guestsExhaustedDay = day;
+        return { ok: false, reason: DAILY_CAPACITY_ERROR, count: guests, cap: guestCap };
+      }
+    }
     if (!serviceAccountConfigured()) {
       console.warn('[usage-quota] there is a daily AI cap but no service account is configured; cap not enforced.');
       return { ok: true, enabled: false };

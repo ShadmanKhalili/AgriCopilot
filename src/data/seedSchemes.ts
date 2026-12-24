@@ -156,18 +156,18 @@ export const CURRENT_PDF_SCHEMES = [
     id: "krishi-call-centre",
     eligibilityTags: tags({ provider: 'government' }),
     title: { en: "Krishi Call Centre (16123)", bn: "কৃষি কল সেন্টার (১৬১২৩)" },
-    description: { en: "Immediate expert advice via phone on crops, pests, and farming techniques available 8 AM to 8 PM.", bn: "ফসল, পোকা এবং চাষাবাদ কৌশলের উপর ফোনের মাধ্যমে তাৎক্ষণিক বিশেষজ্ঞ পরামর্শ (সকাল ৮টা - রাত ৮টা)।" },
+    description: { en: "Advice by phone on crops, pests and farming.", bn: "ফসল, পোকা ও চাষাবাদ নিয়ে ফোনে পরামর্শ।" },
     provider: "Agricultural Information Service (AIS)",
     status: "Live",
     benefits: {
-      en: "Free expert consultation and quick solutions to pest attacks.",
-      bn: "বিনামূল্যে বিশেষজ্ঞ পরামর্শ এবং পোকা দমনে দ্রুত সমাধান।"
+      en: "Advice from government agriculture officers.",
+      bn: "সরকারি কৃষি কর্মকর্তাদের পরামর্শ।"
     },
-    deadline: { en: "Active Daily (8 AM - 8 PM)", bn: "প্রতিদিন সক্রিয় (সকাল ৮টা - রাত ৮টা)" },
+    deadline: { en: "No last date", bn: "কোনো শেষ তারিখ নেই" },
     contactInfo: { en: "Dial 16123", bn: "১৬১২৩ নম্বরে ডায়াল করুন" },
     tags: ["Assistance", "Support", "Helpline"],
     eligibility: { en: "Any farmer or citizen.", bn: "যেকোনো কৃষক বা নাগরিক।" },
-    howToApply: { en: "Call 16123 from any mobile phone (charge 25 paisa/min).", bn: "যেকোনো মোবাইল ফোন থেকে ১৬১২৩ নম্বরে কল করুন (চার্জ ২৫ পয়সা/মিনিট)।" },
+    howToApply: { en: "Call 16123 from any mobile phone. Your phone company may charge for the call.", bn: "যেকোনো মোবাইল ফোন থেকে ১৬১২৩ নম্বরে কল করুন। কলের খরচ লাগতে পারে।" },
     crops: ["all"],
     districts: ["all"],
     sourceLinks: ["https://ais.gov.bd/"]
@@ -195,12 +195,12 @@ export const CURRENT_PDF_SCHEMES = [
     provider: "Ministry of Agriculture / BADC",
     status: "Live",
     benefits: {
-      en: "Pay only 25-40% of the international market price for essential fertilizers.",
-      bn: "অপরিহার্য সারের জন্য আন্তর্জাতিক বাজার মূল্যের মাত্র ২৫-৪০% পরিশোধ করুন।"
+      en: "Fertiliser at the price set by the government.",
+      bn: "সরকার ঠিক করা দামে সার।"
     },
     tags: ["Inputs", "Finance", "Resources"],
-    eligibility: { en: "All farmers with a valid Farmer Card.", bn: "বৈধ কৃষক কার্ডধারী সকল কৃষক।" },
-    howToApply: { en: "Contact your local authorized fertilizer dealer with your Farmer Card.", bn: "আপনার কৃষক কার্ড নিয়ে স্থানীয় অনুমোদিত সার ডিলারের সাথে যোগাযোগ করুন।" },
+    eligibility: { en: "Farmers buying from a licensed dealer. Ask the dealer or upazila agriculture office whether a card is needed.", bn: "লাইসেন্স করা ডিলারের কাছ থেকে যে কৃষক সার কেনেন। কার্ড লাগবে কি না, ডিলার বা উপজেলা কৃষি অফিসে জেনে নিন।" },
+    howToApply: { en: "Buy from your local licensed fertiliser dealer and ask for a receipt.", bn: "এলাকার লাইসেন্স করা সার ডিলারের কাছ থেকে কিনুন ও রসিদ নিন।" },
     crops: ["all"],
     districts: ["all"],
     sourceLinks: ["https://badc.gov.bd/"]

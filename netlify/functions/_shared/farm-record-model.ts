@@ -178,15 +178,24 @@ export interface SeasonTotals {
   costCount: number;
   soldMon: number;
   revenue: number;
-  /** Revenue minus recorded costs. Null until something is sold AND at least one cost is noted. */
+  /**
+   * Revenue minus recorded costs. Null until something is sold AND at least one
+   * cost is noted; a crop that failed (nothing harvested) loses its costs.
+   */
   profit: number | null;
   /** Average sale price, BDT per mon. Null until something is sold. */
   avgPricePerMon: number | null;
 }
 
+/** The season is over and the farmer wrote that nothing was harvested. */
+export const cropFailed = (season?: { stage?: unknown; harvestDate?: unknown; harvestMon?: unknown } | null): boolean =>
+  !!season && season.harvestMon === 0 && ((season.stage !== 'growing' && season.stage !== 'planned') || isDay(season.harvestDate));
+
 export const seasonTotals = (
   expenses: Array<{ amount: number }>,
-  sales: Array<Pick<Sale, 'quantityMon' | 'pricePerMon'>>
+  sales: Array<Pick<Sale, 'quantityMon' | 'pricePerMon'>>,
+  /** The season itself, so a failed crop is not left out of the sums. */
+  season?: { stage?: unknown; harvestDate?: unknown; harvestMon?: unknown } | null
 ): SeasonTotals => {
   const costTotal = expenses.reduce((sum, e) => sum + (Number.isFinite(e?.amount) ? e.amount : 0), 0);
   const soldMon = Math.round(sales.reduce((sum, s) => sum + s.quantityMon, 0) * 100) / 100;
@@ -198,9 +207,26 @@ export const seasonTotals = (
     revenue,
     // No costs noted means the farmer has not told us the costs, not that
     // they were zero: showing the whole income as "profit" would be wrong.
-    profit: sales.length && expenses.length ? revenue - costTotal : null,
+    profit: expenses.length && (sales.length || cropFailed(season)) ? revenue - costTotal : null,
     avgPricePerMon: soldMon > 0 ? Math.round(revenue / soldMon) : null,
   };
+};
+
+/** Costs are ahead of the sales, but the crop is not all sold (or its amount is not written): not a loss yet. */
+export const costsOnlyAhead = (profit: number | null, harvestMon: unknown, soldMon: number): boolean =>
+  profit !== null && profit < 0 && unsoldMon(typeof harvestMon === 'number' ? harvestMon : null, soldMon) !== 0;
+
+/**
+ * Crop from the harvest that is not in the sales (still unsold, or kept at home),
+ * in mon. 0 when practically all of it was sold; null when the farmer has not
+ * written how much was harvested.
+ */
+export const unsoldMon = (harvestMon: number | null | undefined, soldMon: number): number | null => {
+  if (typeof harvestMon !== 'number' || !Number.isFinite(harvestMon)) return null;
+  // Something was sold, so "0" only means "not written yet".
+  if (harvestMon === 0 && soldMon > 0) return null;
+  const left = Math.round((harvestMon - soldMon) * 100) / 100;
+  return left > Math.max(0.5, harvestMon * 0.02) ? left : 0;
 };
 
 // ---------------------------------------------------------------------------

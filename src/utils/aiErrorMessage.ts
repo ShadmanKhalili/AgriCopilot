@@ -41,7 +41,7 @@ export const aiErrorMessage = (error: unknown, lang: Language): string => {
   }
   if (/sign in|session has expired/i.test(raw)) {
     return lang === 'bn'
-      ? 'আপনার সেশন শেষ হয়েছে। আবার সাইন ইন করে চেষ্টা করুন।'
+      ? 'আপনার সেশন শেষ হয়েছে। আবার ঢুকে চেষ্টা করুন।'
       : 'Your session has expired. Please sign in and try again.';
   }
   if (/too large/i.test(raw)) {

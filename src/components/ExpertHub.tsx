@@ -18,6 +18,7 @@ import {
   Users,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { signInErrorText } from '../utils/authErrors';
 import { useAuth } from './AuthProvider';
 import ConsultationRoom from './ConsultationRoom';
 import ExpertOnboarding from './ExpertOnboarding';
@@ -37,6 +38,7 @@ import { isConsultationUnread } from '../utils/expertReadState';
 import {
   affiliationLabel,
   categoryLabel,
+  shownStatus,
   statusColor,
   statusLabel,
   SLA_CHIPS,
@@ -86,19 +88,6 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
   const [guestError, setGuestError] = useState<string | null>(null);
   const [savingGuest, setSavingGuest] = useState(false);
 
-  const guestErrorText = (error: any) => {
-    const code = String(error?.code || '');
-    if (code.includes('operation-not-allowed') || code.includes('admin-restricted-operation')) {
-      return bn
-        ? 'গেস্ট মোড এখন পাওয়া যাচ্ছে না। Google দিয়ে সাইন ইন করুন।'
-        : 'Guest mode is unavailable right now. Please sign in with Google.';
-    }
-    if (code.includes('network-request-failed')) {
-      return bn ? 'ইন্টারনেট সংযোগ নেই। আবার চেষ্টা করুন।' : 'No internet connection. Please retry.';
-    }
-    return error?.message || (bn ? 'গেস্ট মোড শুরু করা যায়নি।' : 'Could not start guest mode.');
-  };
-
   const handleGuestStart = async () => {
     setGuestBusy(true);
     setGuestError(null);
@@ -106,7 +95,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
       await signInAsGuest();
     } catch (error: any) {
       console.error('Guest sign-in failed:', error?.code || error);
-      setGuestError(guestErrorText(error));
+      setGuestError(signInErrorText(error, lang, 'guest'));
     } finally {
       setGuestBusy(false);
     }
@@ -115,21 +104,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
   const handleSaveGuest = async () => {
     setSavingGuest(true);
     try {
-      await saveGuestAccount();
-      toast.success(bn ? 'অ্যাকাউন্ট সংরক্ষিত হয়েছে।' : 'Account saved.');
-    } catch (error: any) {
-      const code = String(error?.code || '');
-      if (code.includes('popup-closed-by-user') || code.includes('cancelled-popup-request')) return;
-      if (code.includes('credential-already-in-use') || code.includes('email-already-in-use')) {
-        toast.error(
-          bn
-            ? 'এই Google অ্যাকাউন্ট আগেই ব্যবহার করা হয়েছে। অন্য Google অ্যাকাউন্ট ব্যবহার করুন, অথবা সেটি দিয়ে সাইন ইন করুন।'
-            : 'That Google account is already in use. Use another Google account, or sign in with it.',
-          { duration: 7000 }
-        );
-        return;
-      }
-      toast.error(error?.message || (bn ? 'অ্যাকাউন্ট সংরক্ষণ করা যায়নি।' : 'Could not save the account.'));
+      await saveGuestAccount(); // it shows its own messages
     } finally {
       setSavingGuest(false);
     }
@@ -185,13 +160,13 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
   const activeConsultations = useMemo(
     () =>
       consultations.filter((c) =>
-        ['requested', 'accepted', 'in_progress', 'awaiting_farmer', 'escalated'].includes(c.status)
+        ['requested', 'accepted', 'in_progress', 'awaiting_farmer', 'escalated'].includes(shownStatus(c))
       ),
     [consultations]
   );
 
   const pastConsultations = useMemo(
-    () => consultations.filter((c) => ['resolved', 'closed', 'cancelled', 'expired'].includes(c.status)),
+    () => consultations.filter((c) => ['resolved', 'closed', 'cancelled', 'expired'].includes(shownStatus(c))),
     [consultations]
   );
 
@@ -304,10 +279,10 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
               </span>
               <span
                 className={`text-sm font-black px-2 py-0.5 rounded-full border ${statusColor(
-                  c.status
+                  shownStatus(c)
                 )}`}
               >
-                {statusLabel(c.status, lang)}
+                {statusLabel(shownStatus(c), lang)}
               </span>
               {unread && (
                 <span className="text-sm font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
@@ -399,7 +374,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
           </p>
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400 max-w-md mx-auto">
             {bn
-              ? 'সাইন ইন বা পাসওয়ার্ড লাগবে না। গেস্ট হিসেবে শুরু করুন — পরে Google যুক্ত করলে আপনার অনুরোধ ও চ্যাট একই অ্যাকাউন্টে সংরক্ষিত থাকবে।'
+              ? 'পাসওয়ার্ড লাগবে না। অতিথি হিসেবে শুরু করুন — পরে গুগল যুক্ত করলে আপনার অনুরোধ ও চ্যাট একই অ্যাকাউন্টে সংরক্ষিত থাকবে।'
               : 'No sign-in or password needed. Start as a guest — link Google later and your requests and chats stay on the same account.'}
           </p>
           {guestError && (
@@ -414,15 +389,15 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
             className="w-full sm:w-auto sm:min-w-[320px] min-h-[56px] px-6 rounded-2xl bg-gradient-to-r from-emerald-700 to-green-600 hover:from-emerald-800 hover:to-green-700 text-white font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-60"
           >
             {guestBusy ? <Loader2 className="w-5 h-5 animate-spin" /> : <HeartHandshake className="w-5 h-5" />}
-            {bn ? 'গেস্ট হিসেবে শুরু করুন' : 'Start as a guest'}
+            {bn ? 'অতিথি হিসেবে শুরু করুন' : 'Start as a guest'}
           </button>
           <div className="flex items-center justify-center gap-3 flex-wrap">
             <button
               type="button"
-              onClick={() => signIn().catch(() => {})}
+              onClick={() => void signIn()}
               className="min-h-[48px] px-5 rounded-2xl bg-white dark:bg-stone-800 border-2 border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 font-black text-sm active:scale-95 transition-all"
             >
-              {bn ? 'Google দিয়ে সাইন ইন' : 'Sign in with Google'}
+              {bn ? 'গুগল দিয়ে ঢুকুন' : 'Sign in with Google'}
             </button>
             <a
               href="tel:16123"
@@ -434,7 +409,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
           </div>
           <p className="text-sm font-medium text-slate-400 dark:text-slate-500 max-w-sm mx-auto">
             {bn
-              ? 'গেস্ট অ্যাকাউন্ট এই ডিভাইসে সংরক্ষিত থাকে। ব্রাউজার ডেটা মুছলে অনুরোধ হারাতে পারে — তাই পরে অ্যাকাউন্ট সংরক্ষণ করুন।'
+              ? 'অতিথি অ্যাকাউন্ট এই ডিভাইসে সংরক্ষিত থাকে। ব্রাউজার ডেটা মুছলে অনুরোধ হারাতে পারে — তাই পরে অ্যাকাউন্ট সংরক্ষণ করুন।'
               : 'A guest account is stored on this device. Clearing browser data can lose requests — save your account later.'}
           </p>
         </div>
@@ -454,11 +429,11 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
                 <ShieldCheck className="w-5 h-5 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
                 <div className="min-w-0">
                   <p className="text-sm font-black text-amber-900 dark:text-amber-200">
-                    {bn ? 'আপনি গেস্ট হিসেবে আছেন' : 'You are using a guest account'}
+                    {bn ? 'আপনি অতিথি হিসেবে আছেন' : 'You are using a guest account'}
                   </p>
                   <p className="text-sm font-medium text-amber-800 dark:text-amber-300 mt-0.5">
                     {bn
-                      ? 'ব্রাউজার ডেটা মুছলে অনুরোধ ও চ্যাট হারাতে পারে। Google যুক্ত করলে সব একই অ্যাকাউন্টে সংরক্ষিত থাকবে।'
+                      ? 'ব্রাউজার ডেটা মুছলে অনুরোধ ও চ্যাট হারাতে পারে। গুগল যুক্ত করলে সব একই অ্যাকাউন্টে সংরক্ষিত থাকবে।'
                       : 'Clearing browser data can lose your requests and chats. Link Google to keep everything on one account.'}
                   </p>
                 </div>
@@ -470,7 +445,7 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
                 className="min-h-[48px] px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-black shrink-0 active:scale-95 transition-all disabled:opacity-60 flex items-center justify-center gap-2"
               >
                 {savingGuest && <Loader2 className="w-4 h-4 animate-spin" />}
-                {bn ? 'Google যুক্ত করুন' : 'Link Google'}
+                {bn ? 'গুগল যুক্ত করুন' : 'Link Google'}
               </button>
             </div>
           )}

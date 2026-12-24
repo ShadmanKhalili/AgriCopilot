@@ -121,7 +121,7 @@ export default function MobileBottomNav({
                 <Icon className={`${simple ? 'w-6 h-6' : 'w-5 h-5'} transition-colors ${isActive ? 'text-emerald-800 dark:text-emerald-300 stroke-[2.2]' : 'text-stone-500 dark:text-stone-400 stroke-[1.8]'}`} />
               </div>
 
-              <span className={`${simple ? 'text-sm' : 'text-[11px]'} leading-tight max-w-[76px] text-center`}>
+              <span className={`text-sm leading-tight max-w-[80px] text-center`}>
                 {item.label}
               </span>
 
@@ -129,13 +129,13 @@ export default function MobileBottomNav({
                   availability count. The red badge means "someone answered
                   you" — the strongest reason to open the tab. */}
               {item.id === 'expert-help' && unreadExpertCount > 0 ? (
-                <span className="absolute top-0 right-[10%] inline-flex items-center h-4 min-w-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-black ring-2 ring-white dark:ring-[#0c1c13] shadow-xs">
+                <span className="absolute top-0 right-[10%] inline-flex items-center h-5 min-w-5 px-1 justify-center rounded-full bg-red-500 text-white text-xs font-black ring-2 ring-white dark:ring-[#0c1c13] shadow-xs">
                   {lang === 'bn' ? toBn(unreadExpertCount) : unreadExpertCount}
                 </span>
               ) : item.id === 'expert-help' &&
                 onlineExpertCount != null &&
                 onlineExpertCount > 0 ? (
-                <span className="absolute top-0 right-[10%] inline-flex items-center h-4 min-w-4 px-1 rounded-full bg-emerald-600 text-white text-[9px] font-black ring-2 ring-white dark:ring-[#0c1c13] shadow-xs">
+                <span className="absolute top-0 right-[10%] inline-flex items-center h-5 min-w-5 px-1 justify-center rounded-full bg-emerald-600 text-white text-xs font-black ring-2 ring-white dark:ring-[#0c1c13] shadow-xs">
                   {lang === 'bn' ? toBn(onlineExpertCount) : onlineExpertCount}
                 </span>
               ) : null}
@@ -167,7 +167,7 @@ export default function MobileBottomNav({
           <div className="p-1">
             <Grid className={`${simple ? 'w-6 h-6' : 'w-5 h-5'} transition-colors ${isSpecialistToolActive ? 'text-emerald-800 dark:text-emerald-300 stroke-[2.2]' : 'text-stone-500 dark:text-stone-400 stroke-[1.8]'}`} />
           </div>
-          <span className={`${simple ? 'text-sm' : 'text-[11px]'} leading-tight max-w-[76px] text-center`}>
+          <span className={`text-sm leading-tight max-w-[80px] text-center`}>
             {simple ? (lang === 'bn' ? 'সব সেবা' : 'All') : (lang === 'bn' ? 'আরও সেবা' : 'More')}
           </span>
         </button>

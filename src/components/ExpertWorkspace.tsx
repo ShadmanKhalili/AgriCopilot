@@ -19,12 +19,14 @@ import {
   describeError,
   fetchExpertProfile,
   setExpertStatus,
+  EXPERT_CONSULTATION_LIMIT,
   watchExpertConsultations,
 } from '../services/expertService';
 import {
   affiliationLabel,
   categoryLabel,
   formatCountdown,
+  shownStatus,
   statusColor,
   statusLabel,
   type Consultation,
@@ -46,6 +48,8 @@ export default function ExpertWorkspace({ lang }: ExpertWorkspaceProps) {
   const [tab, setTab] = useState<'active' | 'closed'>('active');
   const [isToggling, setIsToggling] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [max, setMax] = useState(EXPERT_CONSULTATION_LIMIT);
+  const [more, setMore] = useState(false);
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -53,9 +57,16 @@ export default function ExpertWorkspace({ lang }: ExpertWorkspaceProps) {
     fetchExpertProfile(user.uid)
       .then(setProfile)
       .catch((e) => console.warn('Expert profile load failed:', e?.code || e));
-    const unsub = watchExpertConsultations(user.uid, setConsultations, () => setLoadError(true));
-    return () => unsub();
   }, [user?.uid]);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    const show = (items: Consultation[], hasMore: boolean) => {
+      setConsultations(items);
+      setMore(hasMore);
+    };
+    return watchExpertConsultations(user.uid, show, () => setLoadError(true), max);
+  }, [user?.uid, max]);
 
   const activeCases = useMemo(
     () =>
@@ -263,10 +274,10 @@ export default function ExpertWorkspace({ lang }: ExpertWorkspaceProps) {
                       </span>
                       <span
                         className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${statusColor(
-                          c.status
+                          shownStatus(c)
                         )}`}
                       >
-                        {statusLabel(c.status, lang)}
+                        {statusLabel(shownStatus(c), lang)}
                       </span>
                       {unread && (
                         <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
@@ -306,6 +317,16 @@ export default function ExpertWorkspace({ lang }: ExpertWorkspaceProps) {
             );
           })}
         </div>
+      )}
+
+      {more && (
+        <button
+          type="button"
+          onClick={() => setMax((n) => n + EXPERT_CONSULTATION_LIMIT)}
+          className="w-full min-h-[48px] rounded-2xl border-2 border-emerald-700 dark:border-emerald-400 text-base font-bold text-emerald-900 dark:text-emerald-200"
+        >
+          {bn ? 'আরও অনুরোধ দেখুন' : 'Show more requests'}
+        </button>
       )}
 
       {activeCase && (

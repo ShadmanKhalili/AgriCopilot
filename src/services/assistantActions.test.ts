@@ -338,7 +338,7 @@ describe('describeProposal', () => {
   });
 
   it('describes sowing dates, reminders and facts', () => {
-    expect(describeProposal(sowing, 'bn')).toEqual({ title: 'বপনের তারিখ', lines: ['তারিখ: ২০ নভেম্বর ২০২৬', 'ফসল: আলু'] });
+    expect(describeProposal(sowing, 'bn')).toEqual({ title: 'লাগানোর তারিখ', lines: ['তারিখ: ২০ নভেম্বর ২০২৬', 'ফসল: আলু'] });
     expect(describeProposal(reminder, 'bn')).toEqual({
       title: 'মনে করিয়ে দেওয়া',
       lines: ['সেচ দিন', 'তারিখ: ২ ডিসেম্বর ২০২৬', 'ফসল: আলু'],
@@ -376,7 +376,7 @@ describe('resultMessage', () => {
 
   it('summarises each kind', () => {
     expect(proposalSummary(sale, 'bn')).toBe('বিক্রি ১০ মণ, মণ ৳১,২০০');
-    expect(proposalSummary(sowing, 'bn')).toBe('বপনের তারিখ ২০ নভেম্বর ২০২৬');
+    expect(proposalSummary(sowing, 'bn')).toBe('লাগানোর তারিখ ২০ নভেম্বর ২০২৬');
     expect(proposalSummary(reminder, 'bn')).toBe('মনে করিয়ে দেওয়া: সেচ দিন (২ ডিসেম্বর ২০২৬)');
     expect(proposalSummary(fact, 'bn')).toBe('মনে রাখা: আমার জমি বন্যায় ডোবে');
     expect(resultMessage(fact, 'done', 'en')).toBe('✓ Saved: Remember: আমার জমি বন্যায় ডোবে');

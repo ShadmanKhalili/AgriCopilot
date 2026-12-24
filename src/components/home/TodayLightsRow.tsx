@@ -3,6 +3,7 @@ import { ChevronRight, CloudRain, MapPin, Thermometer } from 'lucide-react';
 import type { Language } from '../../utils/translations';
 import { signalsSpeech, type TodaySignal, type TodayWeather } from '../../utils/todaySignals';
 import toBn from '../../utils/banglaNum';
+import { timeLabel } from '../../utils/bnTime';
 import ListenButton from '../ui/ListenButton';
 import { KIND_ICON, KIND_LABEL, STATUS_STYLE } from '../weather/SignalList';
 import { lightWord } from './todayLights';
@@ -11,6 +12,8 @@ interface Props {
   lang: Language;
   signals: TodaySignal[];
   weather: TodayWeather;
+  /** When the weather was read (ms). Shown, so an older reading never passes for a fresh one. */
+  fetchedAt?: number;
   /** The area's name as shown in the header, when known. */
   locationName: string | null;
   onSetArea: () => void;
@@ -23,10 +26,11 @@ interface Props {
  * temperature and chance of rain in small type. The full sentences are read by
  * Listen and by screen readers.
  */
-export default function TodayLightsRow({ lang, signals, weather, locationName, onSetArea, onOpenWeather }: Props) {
+export default function TodayLightsRow({ lang, signals, weather, fetchedAt, locationName, onSetArea, onOpenWeather }: Props) {
   const bn = lang === 'bn';
   const num = (value: number) => (bn ? toBn(Math.round(value)) : String(Math.round(value)));
   const rain = weather.rainChanceToday;
+  const readAt = fetchedAt ? timeLabel(fetchedAt, bn) : null;
 
   return (
     <div className="space-y-2">
@@ -84,6 +88,9 @@ export default function TodayLightsRow({ lang, signals, weather, locationName, o
           <ChevronRight className="w-5 h-5" aria-hidden="true" />
         </button>
       </div>
+      {readAt && (
+        <p className="text-sm text-stone-600 dark:text-stone-400">{bn ? `${readAt}-এর আবহাওয়া দেখে বলা` : `From the weather at ${readAt}`}</p>
+      )}
     </div>
   );
 }

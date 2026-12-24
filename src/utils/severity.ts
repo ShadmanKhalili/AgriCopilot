@@ -26,3 +26,11 @@ export const normalizeSeverity = (...values: unknown[]): string => {
 /** True when no real severity is known (missing, 'Not Assessed' or the Bangla equivalent). */
 export const isSeverityUnknown = (severity: unknown): boolean =>
   normalizeSeverity(severity) === SEVERITY_NOT_ASSESSED;
+
+const SEVERITY_BN: Record<string, string> = {
+  low: 'কম', mild: 'কম', medium: 'মাঝারি', moderate: 'মাঝারি', high: 'বেশি', severe: 'বেশি', critical: 'মারাত্মক',
+};
+
+/** The severity in the reader's language; a word that is not known stays as it is. */
+export const severityWord = (severity: string, lang: 'bn' | 'en'): string =>
+  (lang === 'bn' && SEVERITY_BN[severity.trim().toLowerCase()]) || severity;

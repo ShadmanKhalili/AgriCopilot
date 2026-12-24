@@ -1,9 +1,10 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, linkWithPopup, signInAnonymously, sendEmailVerification } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, linkWithPopup, signInAnonymously, sendEmailVerification,
+  sendPasswordResetEmail, signInWithCredential, linkWithCredential, EmailAuthProvider } from 'firebase/auth';
 import type { User } from 'firebase/auth';
-import toast from 'react-hot-toast';
 import firebaseConfig from '../firebase-applet-config.json';
 import { initAppCheck } from './appCheck';
+import { isAccountTaken, isSignInCancelled } from './utils/authErrors';
 
 // NOTE: Firestore is deliberately NOT imported in this module. Keeping it auth-only
 // lets Vite code-split the Firestore SDK (~94 KB gzip) so it is only downloaded when
@@ -22,49 +23,82 @@ export const googleProvider = new GoogleAuthProvider();
 
 let isSigningIn = false;
 
-export const signInWithGoogle = async () => {
+/** Asks the guest, and stops their phone alerts on a yes. Runs while the guest is still signed in. */
+type LeaveGuest = () => boolean | Promise<boolean>;
+
+/**
+ * Google sign-in. A guest is never signed out for it: Google is added to the
+ * guest account, so the record, chats and requests stay. Only when that Google
+ * account has a record of its own is `leaveGuest` asked, and the guest account
+ * is left behind only on a yes. True when the farmer is signed in with Google.
+ */
+export const signInWithGoogle = async (leaveGuest: LeaveGuest): Promise<boolean> => {
   if (isSigningIn) {
     console.warn("Sign-in already in progress.");
-    return;
+    return false;
   }
-  
+
   isSigningIn = true;
   try {
-    await signInWithPopup(auth, googleProvider);
+    const current = auth.currentUser;
+    if (!isGuestUser(current)) {
+      await signInWithPopup(auth, googleProvider);
+      return true;
+    }
+    try {
+      await linkWithPopup(current as User, googleProvider);
+      return true;
+    } catch (error: any) {
+      if (!isAccountTaken(error)) throw error;
+      const credential = GoogleAuthProvider.credentialFromError(error);
+      if (!credential) throw error;
+      if (!(await leaveGuest())) return false;
+      await signInWithCredential(auth, credential);
+      return true;
+    }
   } catch (error: any) {
-    if (error.code === 'auth/popup-closed-by-user' || error.code === 'auth/cancelled-popup-request') {
-      console.warn("Sign-in popup closed by user.");
-      return;
-    }
-    if (error.code === 'auth/popup-blocked') {
-      toast.error("Sign-in popup blocked. Please allow popups or open in a new tab.", { duration: 5000 });
-    }
-    console.error("Error signing in with Google", error);
+    if (isSignInCancelled(error)) return false;
+    console.error("Error signing in with Google", error?.code || error);
     throw error;
   } finally {
     isSigningIn = false;
   }
 };
 
-export const signUpWithEmail = async (email: string, password: string, name: string) => {
+/** Firebase writes its emails, and the page they open, in the language of the app when it has it. */
+const mailInPageLanguage = () => {
+  auth.languageCode = document.documentElement.lang === 'en' ? 'en' : 'bn';
+};
+
+/** Says whether the "confirm your address" email went out: on a weak line the account can exist without it. */
+export const signUpWithEmail = async (email: string, password: string, name: string): Promise<{ mailSent: boolean }> => {
   try {
-    const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+    // A guest keeps their record: the email is added to the same account.
+    const current = auth.currentUser;
+    const userCredential = isGuestUser(current)
+      ? await linkWithCredential(current as User, EmailAuthProvider.credential(email, password))
+      : await createUserWithEmailAndPassword(auth, email, password);
     await updateProfile(userCredential.user, { displayName: name });
     // Until the address is verified the account has the guest AI allowance.
+    let mailSent = false;
     try {
+      mailInPageLanguage();
       await sendEmailVerification(userCredential.user);
+      mailSent = true;
     } catch (error) {
       console.warn('Could not send the verification email', error);
     }
-    return userCredential.user;
+    return { mailSent };
   } catch (error) {
     console.error("Error signing up with email", error);
     throw error;
   }
 };
 
-export const loginWithEmail = async (email: string, password: string) => {
+export const loginWithEmail = async (email: string, password: string, leaveGuest: LeaveGuest) => {
   try {
+    // This account exists already, so a guest record cannot move into it.
+    if (isGuestUser(auth.currentUser) && !(await leaveGuest())) return null;
     const userCredential = await signInWithEmailAndPassword(auth, email, password);
     return userCredential.user;
   } catch (error) {
@@ -148,6 +182,8 @@ export const isGuestUser = (user: User | null): boolean => {
   // provider is linked onto an anonymous account.
   const hasGoogle = user.providerData.some((p) => p.providerId === 'google.com');
   if (hasGoogle) return false;
+  // The same for an email address of the farmer's own added to a guest account.
+  if (user.providerData.some((p) => p.providerId === 'password' && !isGuestEmail(p.email))) return false;
   if (user.isAnonymous) return true;
   return isGuestEmail(user.email);
 };
@@ -169,8 +205,15 @@ export const hasGuestAllowance = (user: User | null): boolean => {
 export const needsEmailVerification = (user: User | null): boolean =>
   !!user && !isGuestUser(user) && hasGuestAllowance(user) && !!user.email;
 
+/** Firebase sends the link itself. It never tells whether the address has an account. */
+export const sendPasswordReset = async (email: string): Promise<void> => {
+  mailInPageLanguage();
+  await sendPasswordResetEmail(auth, email);
+};
+
 export const resendVerificationEmail = async (): Promise<void> => {
   if (!auth.currentUser) throw new Error('Not signed in.');
+  mailInPageLanguage();
   await sendEmailVerification(auth.currentUser);
 };
 

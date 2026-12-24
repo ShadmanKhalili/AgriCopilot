@@ -116,11 +116,11 @@ describe('formatFarmerContext', () => {
     expect(text).toContain('- Place: "ঈশ্বরদী (Ishwardi)" upazila, "পাবনা (Pabna)" district');
     expect(text).toContain('- GPS: 24.123, 89.057');
     expect(text).toContain('- Spray: WAIT, some chance of rain (25% or more)');
-    expect(text).toContain('- Irrigate: STOP, the soil is already wet');
+    expect(text).toContain('- Irrigate: STOP, the weather model estimates (nobody measured) that the soil is moist');
     expect(text).toContain('- Fertilise: GO, rain is unlikely');
     expect(text).toContain('temperature 28 °C, chance of rain today 30%, wind 12 km/h, humidity 70%');
     expect(text).toContain('- Crop: Potato (potato), plot "Home plot", 1 bigha of land, marked "growing" by the farmer');
-    expect(text).toContain('- Sown: 2026-10-15; today is day 45 of the crop (day 1 = sowing day)');
+    expect(text).toContain('- Planted: 2026-10-15; today is day 45 of the crop (day 1 = the planting day)');
     expect(text).toContain('- Stage now (general crop calendar): Vegetative & Earthing Up');
     expect(text).toContain('- Next calendar step: Tuber Bulking Stage on 2026-12-03 (in 5 days): Irrigate lightly');
     expect(text).toContain('- Costs recorded: 12400 BDT in 9 entries; biggest: Fertiliser 5000, Seed / seedlings 4000, Labour 2000');
@@ -224,6 +224,16 @@ describe('formatFarmerContext', () => {
     expect(text).toContain('totals may be too low');
   });
 
+  it('does not call unsold crop a loss', () => {
+    const facts = fullFacts();
+    facts.money = {
+      currency: 'BDT', costTotal: 9000, costCount: 2, salesTotal: 6000, soldMon: 5, profit: -3000, cropNotAllSold: true, topCategories: [],
+    };
+    const text = formatFarmerContext(facts, 'bn');
+    expect(text).toContain('Recorded costs are 3000 BDT more than recorded sales so far');
+    expect(text).toContain('NOT a loss');
+  });
+
   it('keeps a missing weather number as unknown, never 0', () => {
     const facts = fullFacts();
     facts.weather = { tempC: 31, rainChancePct: null, windKmh: undefined };
@@ -278,8 +288,8 @@ describe('formatFarmerContext', () => {
     facts.season = { source: 'season_record', crop: 'wheat', sowingDate: '2026-12-20', dayNumber: null, calendarNote: 'not_sown_yet' };
     const text = formatFarmerContext(facts, 'bn');
     expect(text).toContain('- Crop: "wheat"');
-    expect(text).toContain('- Sown: 2026-12-20');
-    expect(text).toContain('- Calendar: the recorded sowing date is still ahead');
+    expect(text).toContain('- Planted: 2026-12-20');
+    expect(text).toContain('- Calendar: the recorded planting date is still ahead');
     expect(text).not.toContain('day 0');
   });
 

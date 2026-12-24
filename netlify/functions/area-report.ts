@@ -21,7 +21,7 @@ import { authenticate } from './_shared/auth.ts';
 import { cleanAreaReport } from './_shared/area-model.ts';
 import { claimAreaPush, recordAreaReport } from './_shared/area-store.ts';
 import { hasRecentDiagnosis } from './_shared/area-diagnosis.ts';
-import { hasDiagnosisReceipt } from './_shared/diagnosis-receipt.ts';
+import { claimDiagnosisReceipt } from './_shared/diagnosis-receipt.ts';
 import { areaWarningMessage, validateAreaReport } from './_shared/area-validate.ts';
 import { sendPushToArea } from './_shared/push-send.ts';
 import {
@@ -32,8 +32,9 @@ import {
 } from './_shared/service-account.ts';
 
 const MAX_BODY_BYTES = 2048;
-/** A new account cannot report for this long: bulk-made accounts must not fake "3 farmers". */
+/** A new account cannot report a price for this long, or a crop problem for a day: bulk-made accounts must not fake "3 farmers". */
 const MIN_ACCOUNT_AGE_MS = 60 * 60 * 1000;
+const MIN_ACCOUNT_AGE_FOR_PROBLEM_MS = 24 * 60 * 60 * 1000;
 
 const jsonResponse = (status: number, payload: unknown) =>
   new Response(JSON.stringify(payload), {
@@ -80,6 +81,13 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
   const validated = validateAreaReport(clean);
   if (!validated) return jsonResponse(400, { error: 'invalid' });
   const { report } = validated;
+  if (
+    report.kind === 'problem' &&
+    typeof user.createdAtMs === 'number' &&
+    Date.now() - user.createdAtMs < MIN_ACCOUNT_AGE_FOR_PROBLEM_MS
+  ) {
+    return jsonResponse(403, { error: 'account_too_new' });
+  }
 
   // A problem report needs a diagnosis the farmer really ran, here, recently.
   if (report.kind === 'problem' && validated.disease) {
@@ -92,7 +100,7 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
         report.upazila
       );
       // The saved diagnosis is written by the app; the receipt only by the server.
-      const proven = found && (await hasDiagnosisReceipt(adminFetch, user.uid, validated.disease.key));
+      const proven = found && (await claimDiagnosisReceipt(adminFetch, user.uid, validated.disease.key, report.areaKey));
       if (!proven) return jsonResponse(403, { error: 'no_recent_diagnosis' });
     } catch (error: any) {
       console.warn(`[area-report] could not check the diagnosis: ${String(error?.message || 'unknown')}`);

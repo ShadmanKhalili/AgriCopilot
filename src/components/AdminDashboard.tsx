@@ -477,7 +477,7 @@ export default function AdminDashboard({ lang }: { lang: Language }) {
       case 'district_invalid': return bn ? 'জেলা বেছে নিন' : 'Choose a district';
       case 'expiry_invalid':
       case 'expiry_out_of_range': return bn ? `দিন ১ থেকে ${BROADCAST_MAX_DAYS}-এর মধ্যে হতে হবে` : `Days must be from 1 to ${BROADCAST_MAX_DAYS}`;
-      case 'signed_out': return bn ? 'আবার সাইন ইন করুন' : 'Please sign in again';
+      case 'signed_out': return bn ? 'আবার ঢুকুন' : 'Please sign in again';
       case 'permission_denied': return bn ? 'অনুমতি নেই: শুধু অ্যাডমিন বার্তা পাঠাতে পারেন' : 'Permission denied: only an admin can send broadcasts';
       default: return bn ? 'পাঠানো যায়নি। সংযোগ দেখে আবার চেষ্টা করুন' : 'Could not send. Check the connection and try again';
     }
@@ -2177,7 +2177,7 @@ function AiModelCheckCard({ lang }: { lang: Language }) {
     try {
       const user = auth.currentUser;
       if (!user) {
-        setProblem(bn ? 'আগে সাইন ইন করুন।' : 'Please sign in first.');
+        setProblem(bn ? 'আগে ঢুকুন।' : 'Please sign in first.');
         return;
       }
       const token = await user.getIdToken();

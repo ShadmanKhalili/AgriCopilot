@@ -9,6 +9,15 @@
       ]
     },
     {
+      "collectionGroup": "consultations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "expertId", "order": "ASCENDING" },
+        { "fieldPath": "consentRevoked", "order": "ASCENDING" },
+        { "fieldPath": "consentExpiresAtMs", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "diagnoses",
       "queryScope": "COLLECTION",
       "fields": [

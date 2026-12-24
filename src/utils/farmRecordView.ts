@@ -4,7 +4,7 @@
  */
 
 import { CROP_BENCHMARKS } from '../data/cropBenchmarks';
-import type { Plot, SeasonStage, SeasonTotals } from '../../netlify/functions/_shared/farm-record-model';
+import { unsoldMon, type Plot, type SeasonProgress, type SeasonStage, type SeasonTotals } from '../../netlify/functions/_shared/farm-record-model';
 import { formatNumber, formatTaka, landLabel, shortDateLabel } from './profitPlan';
 
 type Lang = 'bn' | 'en';
@@ -40,8 +40,12 @@ export const dayText = (value: string | undefined, lang: Lang, fallback = '-'): 
   (value && shortDateLabel(value, lang)) || fallback;
 
 export interface ProfitView {
-  /** 'no_costs' = something was sold but no costs are noted, so there is no profit to show. Null until something is sold. */
-  tone: 'profit' | 'loss' | 'no_costs' | null;
+  /**
+   * 'no_costs' = something was sold but no costs are noted, so there is no profit to show.
+   * 'open' = the costs are ahead, but part of the crop is not sold yet: not a loss.
+   * Null until something is sold.
+   */
+  tone: 'profit' | 'loss' | 'open' | 'no_costs' | null;
   /** "Profit" / "Loss" / "Income" word; empty until something is sold. */
   word: string;
   /** Amount without a sign; empty until something is sold. */
@@ -52,14 +56,39 @@ export interface ProfitView {
 
 const NO_PROFIT: ProfitView = { tone: null, word: '', amount: '', text: '' };
 
+/** What the sales so far leave out: `unsold` in mon (null = no harvest amount written), or a crop still in the field. */
+export interface CropLeft {
+  unsold: number | null;
+  growing: boolean;
+}
+
+export const cropLeftOf = (season: Pick<SeasonProgress, 'stage' | 'harvestMon' | 'harvestDate'>, soldMon: number): CropLeft => ({
+  unsold: unsoldMon(season.harvestMon, soldMon),
+  growing: !season.harvestMon && !season.harvestDate && (season.stage === 'growing' || season.stage === 'planned'),
+});
+
+/** Why the money so far is not the final result; empty when it is. */
+export const cropLeftNote = (left: CropLeft, lang: Lang): string => {
+  const bn = lang === 'bn';
+  if (left.unsold) {
+    const mon = monText(left.unsold, lang);
+    return bn ? `${mon} ফসল বিক্রি হয়নি বা ঘরে আছে, তার দাম এতে ধরা হয়নি।` : `${mon} of the crop is not sold or was kept; its value is not counted.`;
+  }
+  if (left.growing) return bn ? 'ফসল এখনো মাঠে আছে।' : 'The crop is still in the field.';
+  if (left.unsold === null) return bn ? 'মোট কত মণ ফসল পেয়েছেন লেখা নেই, তাই হিসাব বদলাতে পারে।' : 'The harvest amount is not written, so this can change.';
+  return '';
+};
+
 /**
  * Profit or loss in words (the sign is never shown alone). Nothing until
  * something is sold. When there is income but no costs are noted, it says so
- * instead of calling the whole income a profit.
+ * instead of calling the whole income a profit. While part of the crop is not
+ * sold, costs that are ahead of the sales are not called a loss.
  */
 export const profitView = (
   totals: Pick<SeasonTotals, 'profit'> & Partial<Pick<SeasonTotals, 'revenue' | 'costCount'>>,
-  lang: Lang
+  lang: Lang,
+  left?: CropLeft
 ): ProfitView => {
   if (totals.profit === null || !Number.isFinite(totals.profit)) {
     if (totals.profit === null && totals.costCount === 0 && (totals.revenue ?? 0) > 0) {
@@ -71,6 +100,14 @@ export const profitView = (
     return NO_PROFIT;
   }
   const gain = totals.profit >= 0;
+  const notFinal = !!left && (left.growing || left.unsold !== 0);
+  if (notFinal) {
+    const amount = takaText(totals.profit, lang);
+    const word = gain
+      ? lang === 'bn' ? 'এখন পর্যন্ত লাভ' : 'Profit so far'
+      : lang === 'bn' ? 'বিক্রির চেয়ে খরচ বেশি' : 'Costs ahead of sales by';
+    return { tone: gain ? 'profit' : 'open', word, amount, text: `${word} ${amount}` };
+  }
   const word = gain ? (lang === 'bn' ? 'লাভ' : 'Profit') : lang === 'bn' ? 'ক্ষতি' : 'Loss';
   const amount = takaText(totals.profit, lang);
   return { tone: gain ? 'profit' : 'loss', word, amount, text: `${word} ${amount}` };

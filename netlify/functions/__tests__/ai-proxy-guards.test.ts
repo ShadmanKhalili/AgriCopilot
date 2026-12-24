@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  */
 const state = vi.hoisted(() => ({
   recorded: 0,
+  recordOk: false,
   charge: { ok: true, enabled: false } as any,
   charged: [] as string[],
 }));
@@ -25,8 +26,8 @@ vi.mock('../_shared/usage-quota.ts', async (importOriginal) => {
     countAiUsageToday: async () => 0,
     recordAiUsage: async () => {
       state.recorded += 1;
-      // Stop the handler right after the quota step, before Gemini.
-      return false;
+      // By default stop the handler at the quota step, before Gemini.
+      return state.recordOk;
     },
     chargeGlobalAiCall: async (kind: string) => {
       state.charged.push(kind);
@@ -52,6 +53,7 @@ beforeEach(() => {
   delete process.env.APP_CHECK_MODE;
   delete process.env.APP_CHECK_PROJECT_NUMBER;
   state.recorded = 0;
+  state.recordOk = false;
   state.charged = [];
   state.charge = { ok: true, enabled: false };
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -91,16 +93,24 @@ describe('ai-proxy App Check', () => {
 });
 
 describe('ai-proxy global daily cap', () => {
-  it('answers 503 daily_capacity and does not charge the caller', async () => {
+  it('answers 503 daily_capacity, after the caller passed their own count', async () => {
+    state.recordOk = true;
     state.charge = { ok: false, reason: 'daily_capacity', count: 11, cap: 10 };
     const response = await call();
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: 'daily_capacity' });
     expect(state.charged).toEqual(['text']);
-    expect(state.recorded).toBe(0);
+    expect(state.recorded).toBe(1);
+  });
+
+  it('takes nothing from the shared budget when the caller could not be charged', async () => {
+    const response = await call();
+    expect(response.status).toBe(503);
+    expect(state.charged).toEqual([]);
   });
 
   it('charges audio requests as audio', async () => {
+    state.recordOk = true;
     state.charge = { ok: false, reason: 'daily_capacity', count: 11, cap: 10 };
     const response = await handler(
       new Request('https://example.test/api/ai-proxy', {

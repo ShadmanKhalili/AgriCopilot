@@ -22,11 +22,13 @@ import { useAppSettings } from '../context/AppSettingsContext';
 import { useLocationName } from '../hooks/useLocationName';
 import { todaySignals, todayWeatherFromFeed, weekSignalsFromFeed, type TodayWeather } from '../utils/todaySignals';
 import { addDaysToDateString } from '../utils/farmTaskDates';
-import { isSafeSprayWindowHour } from '../../netlify/functions/_shared/spray-window';
+import { isSafeSprayWindowHour, localHourOf, rainAhead } from '../../netlify/functions/_shared/spray-window';
 import Disclosure from './ui/Disclosure';
 import Card from './ui/Card';
 import TodayCard from './weather/TodayCard';
 import WeekStrip from './weather/WeekStrip';
+import { useOnReturn } from '../hooks/useOnReturn';
+import { usePanelActive } from '../context/PanelActive';
 
 /** A number from the feed, or undefined when it is missing or not a number. */
 const numOrUndef = (value: unknown): number | undefined =>
@@ -100,6 +102,12 @@ function DetailsWrap({ simple, label, children }: { simple: boolean; label: stri
   );
 }
 
+const BLIGHT_RISK: Record<string, { bn: string; en: string }> = {
+  low: { bn: 'কম', en: 'Low' },
+  moderate: { bn: 'মাঝারি', en: 'Medium' },
+  high: { bn: 'বেশি', en: 'High' },
+};
+
 interface Props {
   lang: Language;
   globalLocation: { latitude: number; longitude: number } | null;
@@ -129,7 +137,6 @@ interface WeatherData {
   uvIndex?: number;
   locationName: string;
   /** Average daily high for this month over the last 5 years. */
-  historicalAvgMax?: number;
   historicalToday?: {
     maxTemp: number;
     minTemp: number;
@@ -436,7 +443,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                   time: times[idx],
                   temp: tt,
                   windSpeed: numOrUndef(windSpeeds?.[idx]),
-                  rainChance: numOrUndef(rainProbs?.[idx]),
+                  rainAhead: rainAhead(rainProbs, idx),
                 })
               ) {
                 isSafe = false;
@@ -489,7 +496,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
             windSpeed: h.wind,
             wind100m: w100,
             condition: h.condition,
-            isSafeSpray: isSafeSprayWindowHour({ time: h.rawTime, temp: h.temp, windSpeed: h.wind, rainChance: h.rainProb })
+            isSafeSpray: isSafeSprayWindowHour({ time: h.rawTime, temp: h.temp, windSpeed: h.wind, rainAhead: rainAhead(weatherData.hourly?.precipitation_probability, currentIndex + i) })
           });
         });
 
@@ -517,52 +524,12 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
         };
       }
       
-      // 2. Fetch Historical Climate Data (Last 5 years for the current month)
-      const date = new Date();
-      const currentMonth = String(date.getMonth() + 1).padStart(2, '0');
-      const endYear = date.getFullYear() - 1;
-      const startYear = endYear - 4;
-      const lastDay = new Date(startYear, date.getMonth() + 1, 0).getDate();
-      
-      const startDate = `${startYear}-${currentMonth}-01`;
-      const endDate = `${endYear}-${currentMonth}-${lastDay}`;
-      
       // Calculate exactly one year ago today
       const lastYearToday = new Date();
       lastYearToday.setFullYear(lastYearToday.getFullYear() - 1);
       const lastYearTodayStr = lastYearToday.toISOString().split('T')[0];
 
-      let historicalAvgMax = undefined;
       let historicalToday = undefined;
-
-      try {
-        // Daily highs, not daily means: the card compares them with the
-        // forecast high. A mean mixes in the night, so any afternoon reading
-        // looked several degrees "above normal".
-        const climateRes = await fetchWithTimeout(`/api/historical-data?latitude=${globalLocation.latitude}&longitude=${globalLocation.longitude}&start_date=${startDate}&end_date=${endDate}&daily=temperature_2m_max&timezone=auto`, { timeoutMs: 8000, retries: 0 });
-
-        if (climateRes.ok) {
-          const climateData = await readJsonWithTimeout<any>(climateRes, 8000);
-          if (climateData.daily?.temperature_2m_max && climateData.daily?.time) {
-            const temps = climateData.daily.temperature_2m_max;
-            const times = climateData.daily.time;
-            
-            let sum = 0;
-            let count = 0;
-            for (let i = 0; i < times.length; i++) {
-              if (times[i].split('-')[1] === currentMonth && temps[i] !== null) {
-                sum += temps[i];
-                count++;
-              }
-            }
-            if (count > 0) {
-              historicalAvgMax = sum / count;
-            }
-          }
-        }
-      } catch (e) {
-        console.error("Failed to fetch historical climate data", e);
-      }
 
       try {
         const lastYearRes = await fetchWithTimeout(`/api/historical-data?latitude=${globalLocation.latitude}&longitude=${globalLocation.longitude}&start_date=${lastYearTodayStr}&end_date=${lastYearTodayStr}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=auto`, { timeoutMs: 8000, retries: 0 });
@@ -599,7 +566,6 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
         console.error("Failed to fetch soil data", e);
       }
 
-      newWeather.historicalAvgMax = historicalAvgMax;
       newWeather.historicalToday = historicalToday;
       if (soilPH !== undefined) newWeather.soilPH = soilPH;
       if (soilNitrogen !== undefined) newWeather.soilNitrogen = soilNitrogen;
@@ -641,7 +607,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
         setLastUpdated(cached.timestamp);
         if (forceFresh) {
           toast(
-            lang === 'bn' ? 'অফলাইন মোড: সংরক্ষিত ক্যাশ ডেটা দেখানো হচ্ছে' : 'Offline mode: displaying saved cache',
+            lang === 'bn' ? 'ইন্টারনেট নেই, আগে আনা তথ্য দেখানো হচ্ছে' : 'Offline mode: displaying saved cache',
             { icon: '💾', id: 'weather-cache-notice' }
           );
         }
@@ -696,6 +662,16 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
     };
   }, [globalLocation?.latitude, globalLocation?.longitude]);
 
+  // Back in the app after a while: read the weather again, so an old forecast never stands as today's.
+  // Not while another screen is in front of it: that would only cost the farmer data.
+  const inFront = usePanelActive();
+  const readAgainIfOld = () => {
+    if (inFront && globalLocation && !isLoading && (!lastUpdated || Date.now() - lastUpdated > 15 * 60 * 1000)) fetchWeatherAndAdvisory();
+  };
+  useOnReturn(readAgainIfOld);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (lastUpdated) readAgainIfOld(); }, [inFront]);
+
   const getHumidityTooltip = (val: number | undefined) => {
     if (val === undefined) return undefined;
     if (val < 30) return t.weatherTooltips?.humidityLow;
@@ -742,8 +718,16 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
       .slice(0, 12)
       .map((h) => h.rainProb)
       .filter((p): p is number => typeof p === 'number');
+    const firstDay = weather.hourlyForecast?.[0]?.rawTime?.slice(0, 10);
+    const restOfDay = (weather.hourlyForecast || []).filter((h) => firstDay && h.rawTime?.slice(0, 10) === firstDay);
+    const highest = (values: Array<number | undefined>) => {
+      const known = values.filter((v): v is number => typeof v === 'number');
+      return known.length > 0 ? Math.max(...known) : undefined;
+    };
     return {
       temp: weather.temp,
+      tempRestOfDay: highest(restOfDay.map((h) => h.temp)),
+      windRestOfDay: highest(restOfDay.map((h) => h.wind)),
       humidity: weather.humidity,
       windSpeed: weather.windSpeed,
       rainChanceToday: weather.rainChance,
@@ -751,7 +735,8 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
       soilMoisture: numOrUndef(weather.soilMoisture),
     };
   }, [weather, feed]);
-  const signals = useMemo(() => (todayWeather ? todaySignals(todayWeather) : []), [todayWeather]);
+  const hourNow = localHourOf(new Date()) ?? undefined;
+  const signals = useMemo(() => (todayWeather ? todaySignals(todayWeather, hourNow) : []), [todayWeather, hourNow]);
   const weekDays = useMemo(() => {
     if (!feed) return [];
     try {
@@ -1010,8 +995,6 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
               fetchWeatherAndAdvisory(m);
             }}
             lang={lang}
-            weatherNextData={weather?.weatherNext3}
-            standardData={weather}
           />
 
           {/* Weather Dashboard Card - TOP (Squeezed & Reduced Whitespace) */}
@@ -1083,20 +1066,22 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                             <span className="text-[11px] font-black tracking-widest uppercase text-blue-300">
                               {weather.source === 'google_weather_api' ? 'Google Maps Live API' : 'AgroCast AI (Open-Meteo)'}
                             </span>
-                            <span className="text-[11px] bg-emerald-500/25 text-emerald-300 px-1.5 py-0.2 rounded font-bold border border-emerald-400/30">
-                              {weather.source === 'google_weather_api' ? 'Live API' : '5 km grid'}
-                            </span>
+                            {weather.source === 'google_weather_api' && (
+                              <span className="text-[11px] bg-emerald-500/25 text-emerald-300 px-1.5 py-0.2 rounded font-bold border border-emerald-400/30">
+                                Live API
+                              </span>
+                            )}
                           </div>
                           <h4 className="text-xs sm:text-sm font-bold text-white truncate">
                             {weather.source === 'google_weather_api'
                               ? (lang === 'bn' ? 'গুগল ম্যাপস লাইভ ওয়েদার এপিআই' : 'Google Maps Platform Live Weather')
-                              : (lang === 'bn' ? 'এগ্রোকাস্ট এআই আবহাওয়া মডেল' : 'AgroCast AI Weather Model')}
+                              : (lang === 'bn' ? 'আবহাওয়া মডেলের পূর্বাভাস' : 'Weather model forecast')}
                           </h4>
                           <div className="mt-0.5 text-[11px] text-blue-200 flex items-center gap-1 font-medium">
                             <span>🔒</span>
                             <span className="truncate">
                               {weather.source === 'google_weather_api'
-                                ? (lang === 'bn' ? 'আপনার গুগল ম্যাপস এপিআই কি দ্বারা সরাসরি সংযুক্ত' : 'Live Google Weather API · Authenticated via Secret Key')
+                                ? (lang === 'bn' ? 'গুগলের আবহাওয়ার তথ্য' : 'Data from the Google Weather API')
                                 : (lang === 'bn' ? 'Open-Meteo মডেলের পূর্বাভাস তথ্য' : 'Forecast data from Open-Meteo models')}
                             </span>
                           </div>
@@ -1234,7 +1219,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                     <div className="flex items-center justify-between">
                       <h4 className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 flex items-center gap-1.5">
                         <Zap className="w-3.5 h-3.5 text-amber-500" />
-                        {lang === 'bn' ? 'কৃষি-আবহাওয়া ও মাইক্রোক্লাইমেট' : 'Agro-Microclimate Insights'}
+                        {lang === 'bn' ? 'কৃষি-আবহাওয়া' : 'Agro-Microclimate Insights'}
                       </h4>
                     </div>
 
@@ -1291,7 +1276,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                                 ? 'bg-amber-100 text-amber-700'
                                 : 'bg-emerald-100 text-emerald-700'
                             }`}>
-                              {weather.fungalBlightRisk}
+                              {BLIGHT_RISK[weather.fungalBlightRisk]?.[bn ? 'bn' : 'en']}
                             </span>
                           ) : (
                             <span className="text-[11px] font-bold text-stone-500">—</span>
@@ -1395,7 +1380,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                           <Droplets className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
                           <div>
                             <p className="font-semibold text-stone-800 dark:text-stone-200">
-                              {lang === 'bn' ? 'মাটির আর্দ্রতা (০-৭ সেমি)' : 'Soil Moisture (0-7cm)'}
+                              {lang === 'bn' ? 'মাটির আর্দ্রতা, আনুমানিক (০-৭ সেমি)' : 'Soil moisture, estimated (0-7 cm)'}
                             </p>
                             <p className="text-stone-600 dark:text-stone-400 mt-0.5">
                               <span className="font-bold">{nb(weather.soilMoisture)} m³/m³</span>
@@ -1436,12 +1421,12 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                 )}
 
                 {/* Historical Climate Comparison (Squeezed) */}
-                {(weather.historicalAvgMax !== undefined || weather.historicalToday !== undefined) && (
+                {weather.historicalToday !== undefined && (
                   <div className="bg-blue-50/40 dark:bg-blue-950/20 p-2.5 sm:p-3 rounded-xl border border-blue-100/70 dark:border-blue-900/40 text-xs">
                     <div className="flex items-center gap-2 mb-1.5">
                       <History className="w-3.5 h-3.5 text-blue-600" />
                       <h4 className="font-bold text-stone-800 dark:text-stone-200">
-                        {lang === 'bn' ? 'ঐতিহাসিক জলবায়ু তুলনা' : 'Historical Climate Comparison'}
+                        {bn ? 'গত বছরের সাথে তুলনা' : 'Compared with last year'}
                       </h4>
                     </div>
                     {weather.historicalToday && (
@@ -1460,25 +1445,6 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                         </span>
                       </div>
                     )}
-                    {weather.historicalAvgMax !== undefined && (() => {
-                      // Compare like with like: the highest temperature expected
-                      // over the next 24 hours against this month's average daily
-                      // high, not the current reading against a day-and-night mean.
-                      const avgMax = weather.historicalAvgMax;
-                      const forecastHigh = Math.max(
-                        ...(weather.temp === undefined ? [] : [weather.temp]),
-                        ...(weather.hourlyForecast || []).slice(0, 24).map(h => h.temp).filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
-                      );
-                      const diff = forecastHigh - avgMax;
-                      const nearNormal = Math.abs(diff) < 0.5;
-                      return (
-                        <p className="text-stone-600 dark:text-stone-400 leading-relaxed">
-                          {lang === 'bn'
-                            ? `গত ৫ বছরে এই মাসে দিনের গড় সর্বোচ্চ তাপমাত্রা ছিল ${nb(avgMax.toFixed(1))}°C। আগামী ২৪ ঘণ্টার সর্বোচ্চ তাপমাত্রা (${nb(forecastHigh.toFixed(1))}°C) ${nearNormal ? 'স্বাভাবিকের কাছাকাছি' : `স্বাভাবিকের চেয়ে ${nb(Math.abs(diff).toFixed(1))}°C ${diff > 0 ? 'বেশি' : 'কম'}`}।`
-                            : `Over the last 5 years, days this month reached an average high of ${avgMax.toFixed(1)}°C. The high over the next 24 hours (${forecastHigh.toFixed(1)}°C) is ${nearNormal ? 'close to normal' : `${Math.abs(diff).toFixed(1)}°C ${diff > 0 ? 'above' : 'below'} that`}.`}
-                        </p>
-                      );
-                    })()}
                   </div>
                 )}
 

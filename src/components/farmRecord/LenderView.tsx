@@ -60,9 +60,11 @@ export default function LenderView({ lang, record, score, farmerName, district, 
   const place = [upazila, district].filter(Boolean).join(', ');
   const totalLand = record.plots.reduce((sum, p) => sum + plotDecimals(p), 0);
   const totalLandShown = totalLand > 0 ? landDisplay(totalLand) : null;
-  const netView = (net: number | null, revenue: number, costCount: number) =>
-    profitView({ profit: net, revenue, costCount }, lang);
-  const total = netView(summary.totals.net, 0, 1);
+  const netView = (r: LenderSeasonRow) => profitView({ profit: r.net, revenue: r.revenue, costCount: r.costCount }, lang, r.left);
+  const total = profitView({ profit: summary.totals.net, revenue: 0, costCount: 1 }, lang, {
+    unsold: summary.totals.unsoldMon > 0 ? summary.totals.unsoldMon : summary.totals.harvestNotWritten > 0 ? null : 0,
+    growing: false,
+  });
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -189,7 +191,7 @@ export default function LenderView({ lang, record, score, farmerName, district, 
               {/* Phone: one card per season */}
               <ul className="space-y-2 print:hidden">
                 {summary.rows.map((r) => {
-                  const pv = netView(r.net, r.revenue, r.costCount);
+                  const pv = netView(r);
                   return (
                     <li key={r.id} className="rounded-2xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-3">
                       <p className="text-lg font-bold">
@@ -208,7 +210,7 @@ export default function LenderView({ lang, record, score, farmerName, district, 
                         <dt>{t('বিক্রি', 'Sales')}</dt>
                         <dd className="text-right tabular-nums">{r.soldMon > 0 ? takaText(r.revenue, lang) : '-'}</dd>
                         <dt className="font-bold">{t('লাভ / ক্ষতি', 'Profit / loss')}</dt>
-                        <dd className="text-right font-bold tabular-nums">{pv.tone === 'profit' || pv.tone === 'loss' ? pv.text : '-'}</dd>
+                        <dd className="text-right font-bold tabular-nums">{pv.tone && pv.tone !== 'no_costs' ? pv.text : '-'}</dd>
                         <dt>{t('ফলন', 'Harvest')}</dt>
                         <dd className="text-right tabular-nums">
                           {r.harvestMon !== null ? monText(r.harvestMon, lang) : '-'}
@@ -255,7 +257,7 @@ export default function LenderView({ lang, record, score, farmerName, district, 
                 </thead>
                 <tbody>
                   {summary.rows.map((r) => {
-                    const pv = netView(r.net, r.revenue, r.costCount);
+                    const pv = netView(r);
                     return (
                       <tr key={r.id} className="break-inside-avoid">
                         <td className="border px-1.5 py-1 align-top">
@@ -274,7 +276,7 @@ export default function LenderView({ lang, record, score, farmerName, district, 
                           {r.soldMon > 0 ? takaText(r.revenue, lang) : '-'}
                         </td>
                         <td className="border px-1.5 py-1 align-top text-right tabular-nums">
-                          {pv.tone === 'profit' || pv.tone === 'loss' ? pv.text : '-'}
+                          {pv.tone && pv.tone !== 'no_costs' ? pv.text : '-'}
                         </td>
                         <td className="border px-1.5 py-1 align-top text-right tabular-nums">
                           {r.harvestMon !== null ? monText(r.harvestMon, lang) : '-'}
@@ -299,9 +301,21 @@ export default function LenderView({ lang, record, score, farmerName, district, 
 
               <p className="mt-2 text-sm print:text-[9pt]">
                 {t(
-                  'লাভ বা ক্ষতি = বিক্রির আয় - লেখা খরচ; শুধু যে মৌসুমে বিক্রি ও খরচ দুটোই লেখা আছে। ফলন/বিঘা = মোট ফলন ÷ জমি (৩৩ শতাংশ = ১ বিঘা)।',
-                  'Profit or loss = sales minus the costs written; only seasons with both. Yield per bigha = harvest ÷ land (33 decimals = 1 bigha).'
+                  'লাভ বা ক্ষতি = বিক্রির আয় - লেখা খরচ; যে মৌসুমে দুটোই লেখা আছে; ফসল নষ্ট হলে (০ মণ) পুরো খরচ ক্ষতি। ফলন/বিঘা = মোট ফলন ÷ জমি (৩৩ শতাংশ = ১ বিঘা)।',
+                  'Profit or loss = sales minus the costs written; only seasons with both; a failed crop (0 mon) loses all its costs. Yield per bigha = harvest ÷ land (33 decimals = 1 bigha).'
                 )}
+                {summary.totals.unsoldMon > 0 &&
+                  ' ' +
+                    t(
+                      `${monText(summary.totals.unsoldMon, lang)} ফসল বিক্রি হয়নি বা ঘরে রাখা; তার দাম এই হিসাবে নেই।`,
+                      `${monText(summary.totals.unsoldMon, lang)} of the crop is not sold or was kept; its value is not in these figures.`
+                    )}
+                {summary.totals.harvestNotWritten > 0 &&
+                  ' ' +
+                    t(
+                      `${num(summary.totals.harvestNotWritten)}টি মৌসুমে মোট ফলন লেখা নেই, তাই সব ফসল বিক্রি হয়েছে কি না জানা যায় না।`,
+                      `${num(summary.totals.harvestNotWritten)} season(s) have no harvest amount written, so unsold crop is not known.`
+                    )}
                 {summary.totals.incomeWithoutCosts > 0 &&
                   ' ' +
                     t(
@@ -349,7 +363,7 @@ export default function LenderView({ lang, record, score, farmerName, district, 
           ) : (
             <p className="text-base">
               {t(
-                'রেকর্ড স্কোর নেই। অ্যাকাউন্টে সাইন ইন করে হিসাব রাখলে অ্যাপ স্কোর হিসাব করে দেয়।',
+                'রেকর্ড স্কোর নেই। অ্যাকাউন্টে ঢুকে হিসাব রাখলে অ্যাপ স্কোর হিসাব করে দেয়।',
                 'No record score. The server calculates it for farmers who keep their record in an account.'
               )}
             </p>

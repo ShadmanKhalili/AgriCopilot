@@ -148,7 +148,7 @@ const ACTION_LABELS: Record<string, { bn: string; en: string }> = {
   add_reminder: { bn: 'রিমাইন্ডার', en: 'reminder' },
   log_cost: { bn: 'খরচ', en: 'cost' },
   log_sale: { bn: 'বিক্রি', en: 'sale' },
-  set_sowing_date: { bn: 'বপনের তারিখ', en: 'sowing date' },
+  set_sowing_date: { bn: 'লাগানোর তারিখ', en: 'planting date' },
   remember_fact: { bn: 'মনে রাখার কথা', en: 'note' },
 };
 const GENERIC_LABEL = { bn: 'কাজ', en: 'action' } as const;

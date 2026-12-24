@@ -45,6 +45,16 @@ service cloud.firestore {
       return isSignedIn() && !isGuestAuth();
     }
 
+    // A registered account that proved who it is: Google, a phone number, or an
+    // email address that was confirmed. An unconfirmed email account can be
+    // created in bulk, so it gets a guest's limits (hasGuestAllowance in
+    // src/firebase.ts says the same).
+    function isConfirmedUser() {
+      return isRegisteredUser() &&
+        (('phone_number' in request.auth.token) ||
+         (('email_verified' in request.auth.token) && request.auth.token.email_verified == true));
+    }
+
     // CSV / spreadsheet formula-injection defence in depth: free text that an
     // admin may export must not start with = + - or @. Bangla text never does.
     function isFormulaSafe(val) {
@@ -146,12 +156,17 @@ service cloud.firestore {
              isStr(data.grade, 1, 64) &&
              isStr(data.justification, 1, 5000) &&
              data.estimatedPriceBdt is number && data.estimatedPriceBdt >= 0 &&
+             data.keys().hasOnly(['userId', 'produce', 'grade', 'justification', 'estimatedPriceBdt', 'priceIsAiEstimate', 'assessmentType', 'isStatutoryCertificate', 'authorityDisclaimer', 'createdAt']) &&
+             (!data.keys().hasAny(['assessmentType']) || isStr(data.assessmentType, 0, 64)) &&
+             (!data.keys().hasAny(['authorityDisclaimer']) || isStr(data.authorityDisclaimer, 0, 500)) &&
+             (!data.keys().hasAny(['priceIsAiEstimate']) || data.priceIsAiEstimate is bool) &&
+             (!data.keys().hasAny(['isStatutoryCertificate']) || data.isStatutoryCertificate is bool) &&
              isTimestamp(data.createdAt);
     }
 
     function isValidAlert(data) {
       let requiredFields = ['userId', 'scenario', 'message', 'createdAt'];
-      return data.keys().hasAll(requiredFields) &&
+      return data.keys().hasAll(requiredFields) && data.keys().hasOnly(requiredFields) &&
              isStr(data.userId, 1, 128) &&
              isStr(data.scenario, 1, 256) &&
              isStr(data.message, 1, 5000) &&
@@ -160,7 +175,7 @@ service cloud.firestore {
 
     function isValidMarketQuery(data) {
       let requiredFields = ['userId', 'produce', 'insights', 'isAdvanced', 'createdAt'];
-      return data.keys().hasAll(requiredFields) &&
+      return data.keys().hasAll(requiredFields) && data.keys().hasOnly(requiredFields) &&
              isStr(data.userId, 1, 128) &&
              isStr(data.produce, 1, 128) &&
              isStr(data.insights, 1, 10000) &&
@@ -181,6 +196,10 @@ service cloud.firestore {
              isStr(data.budget, 1, 128) &&
              isStr(data.targetTime, 1, 128) &&
              isStr(data.recommendedCrop, 1, 128) &&
+             data.keys().hasOnly(['userId', 'latitude', 'longitude', 'landType', 'landSize', 'irrigation', 'previousCrop', 'budget', 'targetTime', 'recommendedCrop', 'recommendedCrops', 'pipelineStage', 'status', 'createdAt']) &&
+             (!data.keys().hasAny(['recommendedCrops']) || (data.recommendedCrops is list && data.recommendedCrops.size() <= 10 && data.recommendedCrops.join(',').size() <= 1300)) &&
+             (!data.keys().hasAny(['pipelineStage']) || isStr(data.pipelineStage, 0, 64)) &&
+             (!data.keys().hasAny(['status']) || isStr(data.status, 0, 64)) &&
              isTimestamp(data.createdAt);
     }
 
@@ -203,6 +222,14 @@ service cloud.firestore {
              isStr(data.title, 1, 256) &&
              isStr(data.summary, 1, 10000) &&
              isTimestamp(data.createdAt);
+    }
+
+    // Closed field list for a NEW timeline event (farmerProfiler.ts).
+    function hasOnlyTimelineEventCreateFields(data) {
+      return data.keys().hasOnly(['userId', 'eventType', 'title', 'summary', 'keyFacts', 'confidenceScore', 'origin', 'evidenceStatus', 'isDemoOrGuest', 'createdAt']) &&
+             (!data.keys().hasAny(['keyFacts']) || (data.keyFacts is list && data.keyFacts.size() <= 50 && data.keyFacts.join(',').size() <= 20000)) &&
+             (!data.keys().hasAny(['origin']) || isStr(data.origin, 0, 64)) &&
+             (!data.keys().hasAny(['evidenceStatus']) || isStr(data.evidenceStatus, 0, 256));
     }
 
     // ===============================================================
@@ -405,6 +432,7 @@ service cloud.firestore {
       allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
       allow get: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin()) && isValidId(eventId);
       allow create: if isSignedIn() && isValidTimelineEvent(incoming()) &&
+                    hasOnlyTimelineEventCreateFields(incoming()) &&
                     incoming().userId == request.auth.uid &&
                     isValidId(eventId);
       allow update: if isAdmin();
@@ -424,13 +452,20 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/experts_public/$(expertId)).data.status == 'active';
     }
 
+    // An expert who may still work on requests. A suspended one may not, even
+    // on a request they already hold; a paused one finishes what is open.
+    function isWorkingExpert(expertId) {
+      return get(/databases/$(database)/documents/experts_public/$(expertId)).data.status in ['active', 'paused'];
+    }
+
     function isConsultationParticipant(consultationId) {
       let c = get(/databases/$(database)/documents/consultations/$(consultationId)).data;
       return isSignedIn() &&
         (c.farmerId == request.auth.uid ||
          (c.expertId == request.auth.uid &&
           c.consentRevoked == false &&
-          c.consentExpiresAtMs > request.time.toMillis()));
+          c.consentExpiresAtMs > request.time.toMillis() &&
+          isWorkingExpert(request.auth.uid)));
     }
 
     function isConsultationFarmer(consultationId) {
@@ -443,7 +478,8 @@ service cloud.firestore {
       return isSignedIn() &&
         c.expertId == request.auth.uid &&
         c.consentRevoked == false &&
-        c.consentExpiresAtMs > request.time.toMillis();
+        c.consentExpiresAtMs > request.time.toMillis() &&
+        isWorkingExpert(request.auth.uid);
     }
 
     function isValidExpertPublic(data) {
@@ -491,7 +527,11 @@ service cloud.firestore {
     // Closed field list for a NEW application (applyAsExpert). Updates are
     // admin-only and narrower, so legacy documents stay approvable.
     function hasOnlyExpertApplicationCreateFields(data) {
-      return data.keys().hasOnly(['applicantId', 'fullName', 'phone', 'email', 'affiliationType', 'affiliationName', 'roleTitle', 'districts', 'upazilas', 'specializations', 'languages', 'yearsExperience', 'registrationNo', 'referenceName', 'referencePhone', 'motivation', 'publicBio', 'conflictOfInterest', 'status', 'createdAt', 'updatedAt']);
+      return data.districts.join(',').size() <= 1000 &&
+             (!data.keys().hasAny(['upazilas']) || data.upazilas.join(',').size() <= 2000) &&
+             data.specializations.join(',').size() <= 1000 &&
+             data.languages.join(',').size() <= 200 &&
+             data.keys().hasOnly(['applicantId', 'fullName', 'phone', 'email', 'affiliationType', 'affiliationName', 'roleTitle', 'districts', 'upazilas', 'specializations', 'languages', 'yearsExperience', 'registrationNo', 'referenceName', 'referencePhone', 'motivation', 'publicBio', 'conflictOfInterest', 'status', 'createdAt', 'updatedAt']);
     }
 
     function isValidExpertApplication(data) {
@@ -538,7 +578,11 @@ service cloud.firestore {
              data.consentScope is list && data.consentScope.size() <= 12 &&
              isTimestamp(data.consentGrantedAt) &&
              isTimestamp(data.consentExpiresAt) &&
+             // The app writes "7 days from now". An expert's inbox is sorted by this
+             // number, so nobody may set it far ahead to stay on top (2 hours are
+             // allowed for a phone whose clock is fast).
              data.consentExpiresAtMs is number && data.consentExpiresAtMs > request.time.toMillis() &&
+             data.consentExpiresAtMs <= request.time.toMillis() + 612000000 &&
              data.consentRevoked == false &&
              isTimestamp(data.requestedAt) &&
              isTimestamp(data.slaDueAt) &&
@@ -552,16 +596,43 @@ service cloud.firestore {
              data.keys().hasOnly(['symptoms', 'consentSnapshot', 'gps', 'createdAt', 'updatedAt']) &&
              isStr(data.symptoms, 1, 4000) &&
              data.consentSnapshot is map &&
+             data.consentSnapshot.keys().hasOnly(['crop', 'cropStage', 'diagnosisSummary', 'severity', 'confidence', 'photosCount', 'district', 'upazila', 'landDecimals', 'soilType', 'irrigationType', 'phone', 'previousConsultations']) &&
+             (!data.consentSnapshot.keys().hasAny(['diagnosisSummary']) || isStr(data.consentSnapshot.diagnosisSummary, 0, 1200)) &&
+             (!data.consentSnapshot.keys().hasAny(['phone']) || isStr(data.consentSnapshot.phone, 0, 24)) &&
+             (!data.consentSnapshot.keys().hasAny(['crop']) || isStr(data.consentSnapshot.crop, 0, 64)) &&
+             (!data.consentSnapshot.keys().hasAny(['cropStage']) || isStr(data.consentSnapshot.cropStage, 0, 64)) &&
+             (!data.consentSnapshot.keys().hasAny(['severity']) || isStr(data.consentSnapshot.severity, 0, 32)) &&
+             (!data.consentSnapshot.keys().hasAny(['confidence']) || data.consentSnapshot.confidence is number) &&
+             (!data.consentSnapshot.keys().hasAny(['photosCount']) || data.consentSnapshot.photosCount is number) &&
+             (!data.consentSnapshot.keys().hasAny(['district']) || isStr(data.consentSnapshot.district, 0, 64)) &&
+             (!data.consentSnapshot.keys().hasAny(['upazila']) || isStr(data.consentSnapshot.upazila, 0, 64)) &&
+             (!data.consentSnapshot.keys().hasAny(['landDecimals']) || data.consentSnapshot.landDecimals is number) &&
+             (!data.consentSnapshot.keys().hasAny(['soilType']) || isStr(data.consentSnapshot.soilType, 0, 64)) &&
+             (!data.consentSnapshot.keys().hasAny(['irrigationType']) || isStr(data.consentSnapshot.irrigationType, 0, 64)) &&
+             (!data.consentSnapshot.keys().hasAny(['previousConsultations']) || (data.consentSnapshot.previousConsultations is list && data.consentSnapshot.previousConsultations.size() <= 3 && data.consentSnapshot.previousConsultations.join(',').size() <= 600)) &&
              (!data.keys().hasAny(['gps']) ||
               (data.gps is map &&
+               data.gps.keys().hasOnly(['lat', 'lng']) &&
                data.gps.lat is number && data.gps.lat >= -90 && data.gps.lat <= 90 &&
                data.gps.lng is number && data.gps.lng >= -180 && data.gps.lng <= 180)) &&
              isTimestamp(data.createdAt) &&
              isTimestamp(data.updatedAt);
     }
 
+    // What an expert may put in a written advice card (sendMessage caps the same).
+    function isValidAdvisory(advisory) {
+      return advisory is map &&
+             advisory.keys().hasOnly(['confirmation', 'actions', 'dosage', 'followUpDays', 'escalateIf']) &&
+             (!advisory.keys().hasAny(['confirmation']) || isStr(advisory.confirmation, 0, 1000)) &&
+             (!advisory.keys().hasAny(['actions']) || isStr(advisory.actions, 0, 4000)) &&
+             (!advisory.keys().hasAny(['dosage']) || isStr(advisory.dosage, 0, 1000)) &&
+             (!advisory.keys().hasAny(['escalateIf']) || isStr(advisory.escalateIf, 0, 1000)) &&
+             (!advisory.keys().hasAny(['followUpDays']) || (advisory.followUpDays is number && advisory.followUpDays >= 0 && advisory.followUpDays <= 365));
+    }
+
     function isValidMessage(data) {
       return data.keys().hasAll(['senderId', 'senderRole', 'type', 'createdAt']) &&
+             data.keys().hasOnly(['senderId', 'senderRole', 'type', 'text', 'audioUrl', 'imageUrl', 'advisory', 'createdAt']) &&
              isStr(data.senderId, 1, 128) &&
              data.senderRole in ['farmer', 'expert'] &&
              data.type in ['text', 'voice', 'photo', 'advisory', 'system'] &&
@@ -569,7 +640,7 @@ service cloud.firestore {
              (!data.keys().hasAny(['text']) || isStr(data.text, 1, 4000)) &&
              (!data.keys().hasAny(['audioUrl']) || (data.audioUrl is string && data.audioUrl.size() <= 420000)) &&
              (!data.keys().hasAny(['imageUrl']) || (data.imageUrl is string && data.imageUrl.size() <= 420000)) &&
-             (!data.keys().hasAny(['advisory']) || data.advisory is map);
+             (!data.keys().hasAny(['advisory']) || isValidAdvisory(data.advisory));
     }
 
     // A crop photo shared with the expert: compressed JPEG as base64 text,
@@ -598,6 +669,8 @@ service cloud.firestore {
 
     function isValidEvent(data) {
       return data.keys().hasAll(['type', 'actorId', 'actorRole', 'createdAt']) &&
+             data.keys().hasOnly(['type', 'actorId', 'actorRole', 'note', 'createdAt']) &&
+             (!data.keys().hasAny(['note']) || isStr(data.note, 0, 500)) &&
              isStr(data.type, 1, 64) &&
              isStr(data.actorId, 1, 128) &&
              data.actorRole in ['farmer', 'expert', 'system'] &&
@@ -606,6 +679,8 @@ service cloud.firestore {
 
     function isValidReview(data) {
       return data.keys().hasAll(['consultationId', 'expertId', 'farmerId', 'rating', 'createdAt']) &&
+             data.keys().hasOnly(['consultationId', 'expertId', 'farmerId', 'rating', 'comment', 'createdAt']) &&
+             (!data.keys().hasAny(['comment']) || isStr(data.comment, 0, 1000)) &&
              isStr(data.consultationId, 1, 128) &&
              isStr(data.expertId, 1, 128) &&
              isStr(data.farmerId, 1, 128) &&
@@ -658,7 +733,9 @@ service cloud.firestore {
     match /expert_applications/{applicationId} {
       allow get: if isSignedIn() && (isAdmin() || resource.data.applicantId == request.auth.uid);
       allow list: if isAdmin() || (isSignedIn() && resource.data.applicantId == request.auth.uid);
-      allow create: if isSignedIn() &&
+      // Three fixed ids for each confirmed account, so nobody can fill the admin's list.
+      allow create: if isConfirmedUser() &&
+                    applicationId in [request.auth.uid + '_a1', request.auth.uid + '_a2', request.auth.uid + '_a3'] &&
                     isValidExpertApplication(incoming()) &&
                     hasOnlyExpertApplicationCreateFields(incoming()) &&
                     incoming().applicantId == request.auth.uid &&
@@ -674,7 +751,8 @@ service cloud.firestore {
                      (resource.data.farmerId == request.auth.uid ||
                       (resource.data.expertId == request.auth.uid &&
                        resource.data.consentRevoked == false &&
-                       resource.data.consentExpiresAtMs > request.time.toMillis())));
+                       resource.data.consentExpiresAtMs > request.time.toMillis() &&
+                       isWorkingExpert(request.auth.uid))));
       // NOTE: no consentExpiresAtMs check here on purpose. A list rule is
       // proven against the query's own filters, and a query cannot be filtered
       // on `request.time`, so adding the expiry would make the expert queue
@@ -686,14 +764,16 @@ service cloud.firestore {
                     (isSignedIn() &&
                      (resource.data.farmerId == request.auth.uid ||
                       (resource.data.expertId == request.auth.uid &&
-                       resource.data.consentRevoked == false)));
+                       resource.data.consentRevoked == false &&
+                       isWorkingExpert(request.auth.uid))));
       // Guests may open a consultation: the Experts screen lets a farmer start
       // as a guest and save the account later. Sizes are bounded in isValidConsultation.
-      // Rules cannot count documents, so a guest's request must use one of two
-      // fixed ids. A second write to an id is an update, so a guest account can
-      // never open more than two (src/utils/guestConsultations.ts).
+      // Rules cannot count documents, so a request must use a fixed id: one of
+      // 40 for a confirmed account, one of two for a guest. A second write to an
+      // id is an update, so no account can open more than that and fill an
+      // expert's inbox (src/utils/guestConsultations.ts).
       allow create: if isSignedIn() &&
-                    (!isGuestAuth() ||
+                    ((isConfirmedUser() && consultationId.matches('^' + request.auth.uid + '_r[0-3][0-9]$')) ||
                      consultationId in [request.auth.uid + '_g1', request.auth.uid + '_g2']) &&
                     isValidConsultation(incoming()) &&
                     incoming().farmerId == request.auth.uid &&
@@ -738,6 +818,7 @@ service cloud.firestore {
                       (existing().expertId == request.auth.uid &&
                        existing().consentRevoked == false &&
                        existing().consentExpiresAtMs > request.time.toMillis() &&
+                       isWorkingExpert(request.auth.uid) &&
                        incoming().farmerId == existing().farmerId &&
                        incoming().expertId == existing().expertId &&
                        incoming().createdAt == existing().createdAt &&
@@ -767,7 +848,8 @@ service cloud.firestore {
                       isValidId(messageId);
         allow update: if isConsultationParticipant(consultationId) &&
                       existing().senderId != request.auth.uid &&
-                      incoming().diff(existing()).affectedKeys().hasOnly(['readAt']);
+                      incoming().diff(existing()).affectedKeys().hasOnly(['readAt']) &&
+                      isTimestamp(incoming().readAt);
         allow delete: if false;
       }
 

@@ -4,15 +4,19 @@ import type { Language } from '../utils/translations';
 import type { Tab } from '../nav/tabs';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { useTodayWeather } from '../hooks/useTodayWeather';
+import { useOnReturn } from '../hooks/useOnReturn';
+import { onRecordChange } from '../utils/recordEvents';
 import { signalsSpeech, todaySignals } from '../utils/todaySignals';
 import Card from './ui/Card';
 const HomeCalendarTasks = lazy(() => import('./HomeCalendarTasks'));
 import { AskBar } from './assistant/AskBar';
 import { ASK_HEADING } from '../constants/assistant';
 import AreaWarningStrip from './home/AreaWarningStrip';
+import WeatherWarningCard from './home/WeatherWarningCard';
 import TodayLightsRow from './home/TodayLightsRow';
 import ToolGrid, { type CropDoctorMode } from './home/ToolGrid';
 import { todayForRequest } from './assistant/assistantView';
+import { localHourOf } from '../../netlify/functions/_shared/farm-actions';
 import { useAuth } from './AuthProvider';
 import { dhakaDateString, restoreTask } from '../utils/farmTaskDates';
 import toast from 'react-hot-toast';
@@ -44,6 +48,8 @@ interface Props {
   onAsk: (text: string, channel: 'text' | 'voice') => void;
   /** Opens the expert request with a pre-filled seed (from a crop that is getting worse). */
   onRequestExpert?: (seed: ExpertRequestSeed) => void;
+  /** False while another screen is in front; Home stays mounted behind it. */
+  active?: boolean;
 }
 
 /**
@@ -52,22 +58,34 @@ interface Props {
  * work (one list: crop calendar and reminders), prices, my season, then big
  * doors into the tools a farmer uses most.
  */
-export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetArea, locationName, unreadExpertCount, onAsk, onOpenCropDoctor, onRequestExpert }: Props) {
+export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetArea, locationName, unreadExpertCount, onAsk, onOpenCropDoctor, onRequestExpert, active = true }: Props) {
   const { location } = useAppSettings();
   const { state, retry } = useTodayWeather(location);
   const bn = lang === 'bn';
 
-  const signals = state.status === 'ready' ? todaySignals(state.weather) : [];
+  const hourNow = localHourOf(new Date()) ?? undefined;
+  const signals = state.status === 'ready' ? todaySignals(state.weather, hourNow) : [];
 
   // The farmer's own reminders, such as "check the crop again" after a diagnosis.
   const { user } = useAuth();
   const uid = user?.uid ?? null;
   const [tasks, setTasks] = useState<FarmTask[]>([]);
+  const today = dhakaDateString();
+  // Read again when a reminder is added elsewhere, and on a new day. Nothing is
+  // read while another screen is in front: `outdated` waits for Home to open.
+  const [taskLoad, setTaskLoad] = useState(0);
+  const [outdated, setOutdated] = useState(false);
+  useEffect(() => onRecordChange(() => setOutdated(true)), []);
   useEffect(() => {
-    if (!uid) {
-      setTasks([]);
-      return;
-    }
+    if (!active || !outdated) return;
+    setOutdated(false);
+    setTaskLoad((n) => n + 1);
+  }, [active, outdated]);
+  const [, setSeen] = useState('');
+  useOnReturn(() => setSeen(`${dhakaDateString()} ${localHourOf(new Date())}`)); // draws Home again on a new day, and when it gets dark
+  useEffect(() => setTasks([]), [uid]);
+  useEffect(() => {
+    if (!uid) return;
     let cancelled = false;
     // The task service brings the database library, so it is loaded on demand.
     import('../services/farmTasks')
@@ -75,7 +93,7 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
       .then((list) => { if (!cancelled) setTasks(list); })
       .catch((error) => console.warn('Could not load reminders:', error));
     return () => { cancelled = true; };
-  }, [uid]);
+  }, [uid, today, taskLoad]);
 
   const finishTask = useCallback((taskId: string) => {
     if (!uid) return;
@@ -90,8 +108,6 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
         toast.error(bn ? 'কাজটি সম্পন্ন হিসেবে রাখা যায়নি। আবার চেষ্টা করুন।' : 'Could not mark the task done. Please try again.');
       });
   }, [uid, tasks, bn]);
-
-  const today = dhakaDateString();
 
   // A follow-up that is due asks "how is the crop now?" (at most two cards);
   // reminders, later follow-ups and any extra ones go in the one task list.
@@ -132,6 +148,10 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
         />
       </Card>
 
+      {state.status === 'ready' && (
+        <WeatherWarningCard lang={lang} alerts={state.alerts} onOpenWeather={() => onNavigate('weather-advisory')} />
+      )}
+
       <Card>
         {!location ? (
           <div className="text-center space-y-3 py-2">
@@ -155,6 +175,7 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
             lang={lang}
             signals={signals}
             weather={state.weather}
+            fetchedAt={state.fetchedAt}
             locationName={locationName}
             onSetArea={onSetArea}
             onOpenWeather={() => onNavigate('weather-advisory')}
@@ -184,7 +205,7 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
       </Card>
 
       <Suspense fallback={null}>
-        <HomeCalendarTasks lang={lang} onNavigate={onNavigate} signals={signals} reminders={listed} onReminderDone={finishTask} />
+        <HomeCalendarTasks lang={lang} onNavigate={onNavigate} signals={signals} reminders={listed} onReminderDone={finishTask} inFront={active} />
       </Suspense>
 
       <Suspense fallback={null}>
@@ -192,7 +213,7 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
       </Suspense>
 
       <Suspense fallback={null}>
-        <MySeasonCard lang={lang} uid={uid} onNavigate={onNavigate} />
+        <MySeasonCard lang={lang} uid={uid} onNavigate={onNavigate} active={active} />
       </Suspense>
 
       <Suspense fallback={null}>

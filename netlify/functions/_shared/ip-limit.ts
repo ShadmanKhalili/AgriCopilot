@@ -36,6 +36,7 @@
  * would throttle real farmers during a traffic spike. It only bites on
  * traffic no human would generate.
  */
+import { addressGroup } from './client-ip.ts';
 
 /** How long one window lasts. */
 const WINDOW_MS = 60_000;
@@ -141,7 +142,7 @@ export const checkIpRateLimit = (
   const now = Date.now();
   sweep(now);
 
-  const key = `${scope}|${ip}`;
+  const key = `${scope}|${addressGroup(ip)}`;
   const window = buckets.get(key);
   if (!window || now - window.startedAt >= WINDOW_MS) {
     buckets.set(key, { startedAt: now, count: 1 });

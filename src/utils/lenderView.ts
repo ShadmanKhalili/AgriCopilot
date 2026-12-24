@@ -16,7 +16,7 @@ import {
   type SeasonTotals,
   type Tenure,
 } from '../../netlify/functions/_shared/farm-record-model';
-import { recordTotals } from './farmRecordView';
+import { cropLeftOf, recordTotals, type CropLeft } from './farmRecordView';
 
 /** Seasons shown at most. */
 export const LENDER_SEASON_LIMIT = 3;
@@ -52,6 +52,8 @@ export interface LenderSeasonRow {
   soldMon: number;
   /** Sales minus costs; null unless both a sale and a cost are written. */
   net: number | null;
+  /** What those sales leave out (unsold crop, or no harvest amount written). */
+  left: CropLeft;
   harvestMon: number | null;
   /** Harvest in mon per bigha (33 decimals), one decimal; null without a harvest. */
   yieldPerBigha: number | null;
@@ -67,6 +69,10 @@ export interface LenderSummary {
     net: number | null;
     /** Sales from seasons with no costs written (left out of the net). */
     incomeWithoutCosts: number;
+    /** Harvested but not in the sales, in the seasons shown. */
+    unsoldMon: number;
+    /** Seasons shown with no harvest amount written. */
+    harvestNotWritten: number;
   };
   /** Dates covered by the rows shown. */
   from: string | null;
@@ -75,12 +81,16 @@ export interface LenderSummary {
   notShown: number;
 }
 
-/** A season counts as finished once it is harvested or something was sold from it. */
+/**
+ * A season counts as finished once it is harvested. Vegetables are sold while the
+ * crop still grows, so a sale alone does not finish a season marked as growing,
+ * and a harvest of 0 there means "nothing yet".
+ */
 export const isFinishedSeason = (s: LenderSeasonInput): boolean =>
   s.season.stage === 'harvested' ||
   isDay(s.season.harvestDate) ||
-  typeof s.season.harvestMon === 'number' ||
-  s.sales.length > 0;
+  (typeof s.season.harvestMon === 'number' && (s.season.harvestMon > 0 || (s.season.stage !== 'growing' && s.season.stage !== 'planned'))) ||
+  (s.sales.length > 0 && s.season.stage !== 'growing' && s.season.stage !== 'planned');
 
 const days = (s: LenderSeasonInput): string[] =>
   [
@@ -138,6 +148,7 @@ export function lenderSummary(
       revenue: s.totals.revenue,
       soldMon: s.totals.soldMon,
       net: s.totals.profit,
+      left: cropLeftOf(s.season, s.totals.soldMon),
       harvestMon,
       yieldPerBigha: yieldPerBigha(harvestMon, s.season.landSize, s.season.landUnit),
     };
@@ -155,6 +166,8 @@ export function lenderSummary(
       harvestMon: sum.harvestMon,
       net: sum.profit,
       incomeWithoutCosts: sum.incomeWithoutCosts,
+      unsoldMon: Math.round(rows.reduce((total, r) => total + (r.left.unsold ?? 0), 0) * 100) / 100,
+      harvestNotWritten: rows.filter((r) => r.left.unsold === null).length,
     },
     from: froms[0] ?? null,
     to: tos[tos.length - 1] ?? null,

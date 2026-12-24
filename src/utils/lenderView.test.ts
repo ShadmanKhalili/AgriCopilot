@@ -101,3 +101,23 @@ describe('lenderSummary', () => {
     expect(s.notShown).toBe(1);
   });
 });
+
+describe('unsold crop in the lender view', () => {
+  it('leaves out a season still growing, and names what is unsold', () => {
+    const cost = [{ date: '2026-01-02', amount: 30000 }];
+    const sale = [{ date: '2026-03-01', quantityMon: 10, pricePerMon: 1000 }];
+    const s = lenderSummary({
+      plots: [],
+      seasons: [
+        season('part', { stage: 'harvested', harvestMon: 40 }, cost, sale),
+        season('growing', { stage: 'growing' }, cost, sale),
+        season('unknown', { stage: 'harvested' }, cost, sale),
+      ],
+    });
+    expect(s.rows.map((r) => r.id).sort()).toEqual(['part', 'unknown']);
+    expect(s.rows.find((r) => r.id === 'part')!.left).toEqual({ unsold: 30, growing: false });
+    expect(s.totals.unsoldMon).toBe(30);
+    expect(s.totals.harvestNotWritten).toBe(1);
+    expect(s.notShown).toBe(1);
+  });
+});

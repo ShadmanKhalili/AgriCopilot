@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  costsOnlyAhead,
+  cropFailed,
   MAX_LAND_SIZE,
   PLOT_NAME_MAX,
   cleanPlotInput,
@@ -173,6 +175,32 @@ describe('seasonTotals', () => {
     const totals = seasonTotals([{ amount: 5000 }, { amount: NaN }], [{ quantityMon: 2, pricePerMon: 1000 }]);
     expect(totals.costTotal).toBe(5000);
     expect(totals.profit).toBe(-3000);
+  });
+});
+
+describe('a failed crop and an unsold crop', () => {
+  const costs = [{ amount: 9000 }];
+
+  it('a season with nothing harvested loses its costs', () => {
+    expect(cropFailed({ stage: 'harvested', harvestMon: 0 })).toBe(true);
+    expect(cropFailed({ stage: 'growing', harvestDate: '2026-11-01', harvestMon: 0 })).toBe(true);
+    expect(seasonTotals(costs, [], { stage: 'harvested', harvestMon: 0 }).profit).toBe(-9000);
+  });
+
+  it('a season still growing, or with no amount written, has no result yet', () => {
+    expect(seasonTotals(costs, [], { stage: 'growing', harvestMon: 0 }).profit).toBeNull();
+    expect(seasonTotals(costs, [], { stage: 'harvested' }).profit).toBeNull();
+    expect(seasonTotals(costs, []).profit).toBeNull();
+    expect(seasonTotals([], [], { stage: 'harvested', harvestMon: 0 }).profit).toBeNull();
+  });
+
+  it('costs above the sales are not a loss while crop is left, or its amount is unknown', () => {
+    expect(costsOnlyAhead(-5000, 40, 10)).toBe(true);
+    expect(costsOnlyAhead(-5000, undefined, 10)).toBe(true);
+    expect(costsOnlyAhead(-5000, 10, 10)).toBe(false);
+    expect(costsOnlyAhead(-5000, 0, 0)).toBe(false);
+    expect(costsOnlyAhead(5000, 40, 10)).toBe(false);
+    expect(costsOnlyAhead(null, 40, 10)).toBe(false);
   });
 });
 

@@ -22,6 +22,14 @@ import { Language } from '../utils/translations';
 import { toBn } from '../utils/banglaNum';
 import { timeLabel } from '../utils/bnTime';
 import DataStatusBadge from './DataStatusBadge';
+import {
+  FARM_THRESHOLDS,
+  fertiliseAction,
+  irrigateAction,
+  sprayAction,
+  type ActionReason,
+} from '../../netlify/functions/_shared/farm-actions';
+import { isDaylightSprayHour, localHourOf, rainAhead } from '../../netlify/functions/_shared/spray-window';
 
 export interface HourlyPoint {
   time: string;
@@ -140,20 +148,23 @@ export default function MicroclimateRadarSimulator({
   const SkyIcon = sky === 'rain' ? CloudRain : sky === 'cloudy' ? Cloud : sky === 'partly' ? CloudSun : Sun;
   const showWindStreaks = wind !== null && wind >= 15;
 
-  // Field work rules for the selected hour. Each rule needs its inputs to be real;
-  // if one is missing the result is null and "no data" is shown instead of a verdict.
-  //   Spraying:   rain chance <= 20% AND wind <= 15 km/h AND temp <= 32 C
-  //   Fertilizer: rain chance <= 35% AND wind <= 18 km/h
-  //   Harvest / drying: rain chance <= 20%
-  //   Irrigation: rain chance >= 25% -> hold; otherwise temp >= 26 C -> consider; else no special need
-  const sprayOk = rainProb === null || wind === null || temp === null ? null : rainProb <= 20 && wind <= 15 && temp <= 32;
-  const fertOk = rainProb === null || wind === null ? null : rainProb <= 35 && wind <= 18;
-  const harvestOk = rainProb === null ? null : rainProb <= 20;
-  const irrigation: 'hold' | 'consider' | 'none' | null =
-    rainProb === null ? null
-      : rainProb >= 25 ? 'hold'
-      : temp !== null && temp >= 26 ? 'consider'
-      : 'none';
+  // Field work for the selected hour: the same shared rules as Home and the
+  // assistant (netlify/functions/_shared/farm-actions.ts), never limits of its own.
+  const input = { temp: temp ?? undefined, windSpeed: wind ?? undefined, rainChance: rainProb ?? undefined };
+  const hour = localHourOf(activePoint.rawTime);
+  const daylight = hour === null || isDaylightSprayHour(hour);
+  // Rain in the 12 hours after the work washes it off too, so those hours count.
+  const rainAfter = rainAhead(timeline.map((p) => p.rainProb), Math.min(selectedHour, totalHours - 1)) ?? undefined;
+  const lasting = { ...input, rainChance: rainAfter ?? (rainProb !== null && rainProb >= FARM_THRESHOLDS.RAIN_POSSIBLE ? rainProb : undefined) };
+  const spray = sprayAction(lasting);
+  const fertilise = fertiliseAction(lasting);
+  const irrigate = irrigateAction(input);
+  const sprayOk = spray.reason === 'no_data' ? null : daylight && spray.status === 'go';
+  const fertOk = fertilise.reason === 'no_data' ? null : fertilise.status === 'go';
+  const harvestOk = rainProb === null ? null : daylight && rainProb < FARM_THRESHOLDS.RAIN_POSSIBLE;
+  const sprayWhy: Partial<Record<ActionReason, string>> = bn
+    ? { rain_likely: 'বৃষ্টি হতে পারে, স্প্রে করবেন না', rain_possible: 'বৃষ্টি হতে পারে, অপেক্ষা করুন', wind_strong: 'বাতাস বেশি, স্প্রে করবেন না', wind_breezy: 'বাতাস আছে, শান্ত সময়ে করুন', too_hot: 'খুব গরম, সকাল বা বিকেলে করুন' }
+    : { rain_likely: 'Rain is likely, do not spray', rain_possible: 'Rain is possible, wait', wind_strong: 'Too windy, do not spray', wind_breezy: 'Breezy, pick a calm time', too_hot: 'Too hot, spray in the morning or late afternoon' };
 
   const noData = bn ? 'তথ্য নেই' : 'No data';
 
@@ -381,23 +392,23 @@ export default function MicroclimateRadarSimulator({
                   <span className="text-sm opacity-90 leading-tight block">
                     {sprayOk === null ? noData
                       : sprayOk ? (bn ? 'উপযুক্ত সময়' : 'Suitable time')
-                      : (bn ? 'স্প্রে বন্ধ রাখুন (বৃষ্টি/বাতাস/গরম)' : 'Hold spraying (rain/wind/heat)')}
+                      : spray.status !== 'go' ? sprayWhy[spray.reason]
+                      : (bn ? 'রাতে স্প্রে করবেন না' : 'Do not spray at night')}
                   </span>
                 </div>
               </div>
 
               {/* Irrigation */}
               <div className={`p-2.5 rounded-2xl border flex items-start gap-2 ${
-                irrigation === 'consider' ? 'bg-blue-950/40 border-blue-500/30 text-blue-200' : 'bg-slate-800/40 border-slate-700/40 text-gray-300'
+                irrigate.status === 'stop' ? warnBox : 'bg-blue-950/40 border-blue-500/30 text-blue-200'
               }`}>
-                {irrigation === 'consider' ? <Droplets className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" /> : <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />}
+                {irrigate.status === 'stop' ? <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" /> : <Droplets className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />}
                 <div>
                   <span className="font-bold block text-sm">{bn ? 'সেচ' : 'Irrigation'}</span>
                   <span className="text-sm opacity-90 leading-tight block">
-                    {irrigation === null ? noData
-                      : irrigation === 'hold' ? (bn ? 'বৃষ্টির সম্ভাবনা আছে, সেচ স্থগিত রাখুন' : 'Rain is possible, hold irrigation')
-                      : irrigation === 'consider' ? (bn ? 'গরম ও বৃষ্টি কম, মাটি দেখে সেচ দিন' : 'Hot and dry, irrigate if soil is dry')
-                      : (bn ? 'পূর্বাভাস অনুযায়ী বিশেষ প্রয়োজন নেই' : 'No special need from the forecast')}
+                    {irrigate.status === 'stop'
+                      ? (bn ? 'বৃষ্টি হতে পারে, এখন সেচ দেবেন না' : 'Rain is likely, do not irrigate now')
+                      : (bn ? 'মাটি দেখে সেচ দিন' : 'Check the soil, then decide')}
                   </span>
                 </div>
               </div>
@@ -410,7 +421,7 @@ export default function MicroclimateRadarSimulator({
                   <span className="text-sm opacity-90 leading-tight block">
                     {fertOk === null ? noData
                       : fertOk ? (bn ? 'উপযুক্ত সময়' : 'Suitable time')
-                      : (bn ? 'ধুয়ে যাওয়ার ঝুঁকি' : 'Risk of washout')}
+                      : (bn ? 'বৃষ্টিতে ধুয়ে যেতে পারে, অপেক্ষা করুন' : 'Rain may wash it away, wait')}
                   </span>
                 </div>
               </div>
@@ -423,7 +434,8 @@ export default function MicroclimateRadarSimulator({
                   <span className="text-sm opacity-90 leading-tight block">
                     {harvestOk === null ? noData
                       : harvestOk ? (bn ? 'রোদে শুকানোর জন্য ভালো' : 'Good for drying')
-                      : (bn ? 'ফসল ঢেকে রাখুন' : 'Cover the harvest')}
+                      : !daylight ? (bn ? 'রাতে শুকানো যাবে না, ঢেকে রাখুন' : 'Night: keep it covered')
+                      : (bn ? 'বৃষ্টি হতে পারে, ঢেকে রাখুন' : 'Rain is possible, keep it covered')}
                   </span>
                 </div>
               </div>

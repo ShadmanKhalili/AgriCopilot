@@ -1,4 +1,5 @@
-import { isChunkLoadError } from '../utils/appUpdate';
+import { isChunkLoadError, isNewVersionLive } from '../utils/appUpdate';
+import { pageLang } from '../utils/authErrors';
 import * as React from 'react';
 import { AlertTriangle, RefreshCcw, Home } from 'lucide-react';
 import type { Language } from '../utils/translations';
@@ -33,18 +34,23 @@ export class ErrorBoundary extends React.Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    if (isChunkLoadError(error) && typeof window !== 'undefined') {
-      const storageKey = 'app_chunk_auto_reload';
-      const lastReload = Number(sessionStorage.getItem(storageKey) || 0);
-      const now = Date.now();
-      // Auto-reload once within a 15-second window to fetch fresh bundle
-      if (now - lastReload > 15000) {
-        sessionStorage.setItem(storageKey, String(now));
-        window.location.reload();
-        return;
-      }
-    }
     console.error('Uncaught error:', error, errorInfo);
+    // The whole app could not start because its files were replaced by a newer
+    // version: load that one. Never for a single tool (a reload would throw away a
+    // photo or a half-written request in another tab; UpdatePrompt offers it
+    // instead), and never when the phone is only offline.
+    if (this.props.variant === 'compact' || !isChunkLoadError(error) || typeof window === 'undefined') return;
+    void isNewVersionLive().then((live) => {
+      if (!live) return;
+      try {
+        const key = 'app_chunk_auto_reload';
+        if (Date.now() - Number(sessionStorage.getItem(key) || 0) < 15_000) return;
+        sessionStorage.setItem(key, String(Date.now()));
+      } catch {
+        return; // without a memory of the last reload it could go round and round
+      }
+      window.location.reload();
+    });
   }
 
   private handleReset = () => {
@@ -68,42 +74,24 @@ export class ErrorBoundary extends React.Component<Props, State> {
         return this.renderCompactFallback();
       }
 
-      let errorMessage = "Something went wrong.";
-      let isFirestoreError = false;
-
-      try {
-        if (this.state.error?.message) {
-          const parsed = JSON.parse(this.state.error.message);
-          if (parsed.error && parsed.operationType) {
-            errorMessage = `Firestore Error: ${parsed.error} (${parsed.operationType} on ${parsed.path})`;
-            isFirestoreError = true;
-          }
-        }
-      } catch (e) {
-        errorMessage = this.state.error?.message || errorMessage;
-      }
-
+      const bn = (this.props.lang ?? pageLang()) === 'bn';
       return (
         <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-          <div className="max-w-md w-full bg-white rounded-3xl shadow-xl border border-red-100 p-8 text-center">
-            <div className="bg-red-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-6">
-              <AlertTriangle className="w-8 h-8 text-red-600" />
+          <div className="max-w-md w-full bg-white rounded-3xl shadow-xl border border-red-100 p-6 text-center">
+            <div className="bg-red-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+              <AlertTriangle className="w-8 h-8 text-red-700" aria-hidden="true" />
             </div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">Application Error</h2>
-            <p className="text-gray-600 mb-8 leading-relaxed">
-              {errorMessage}
+            <h2 className="text-2xl font-bold text-gray-900 mb-2">{bn ? 'অ্যাপটি খোলা যায়নি' : 'The app could not open'}</h2>
+            <p className="text-base text-gray-800 mb-6 leading-relaxed">
+              {bn ? 'ইন্টারনেট আছে কি না দেখুন, তারপর আবার খুলুন। আপনার খাতার তথ্য হারায়নি।' : 'Check your internet, then open it again. Your saved records are not lost.'}
             </p>
-            {isFirestoreError && (
-              <p className="text-xs text-gray-400 mb-6 bg-gray-50 p-3 rounded-xl border border-gray-100 font-mono break-all">
-                {this.state.error?.message}
-              </p>
-            )}
             <button
+              type="button"
               onClick={this.handleReset}
-              className="w-full bg-green-600 text-white font-bold py-4 rounded-xl hover:bg-green-500 transition-all flex items-center justify-center space-x-2 shadow-lg shadow-green-200"
+              className="w-full min-h-[56px] bg-emerald-700 text-white text-lg font-bold rounded-2xl hover:bg-emerald-800 flex items-center justify-center gap-2"
             >
-              <RefreshCcw className="w-5 h-5" />
-              <span>Reload Application</span>
+              <RefreshCcw className="w-5 h-5" aria-hidden="true" />
+              <span>{bn ? 'আবার খুলুন' : 'Open again'}</span>
             </button>
           </div>
         </div>
@@ -119,45 +107,42 @@ export class ErrorBoundary extends React.Component<Props, State> {
    * recoverable annoyance instead of a full application wipe.
    */
   private renderCompactFallback() {
-    const lang: Language = this.props.lang || 'bn';
-    const isBn = lang === 'bn';
+    const isBn = (this.props.lang ?? pageLang()) === 'bn';
+    // The screen's file was not on the phone and could not be fetched.
+    const notLoaded = isChunkLoadError(this.state.error);
 
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center" role="alert">
         <div className="bg-red-100 w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4">
-          <AlertTriangle className="w-7 h-7 text-red-600" />
+          <AlertTriangle className="w-7 h-7 text-red-700" aria-hidden="true" />
         </div>
-        <h3 className="text-lg font-bold text-gray-900 mb-1">
-          {isBn ? 'এই টুলটি লোড করা যায়নি' : 'This tool failed to load'}
+        <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
+          {notLoaded
+            ? isBn ? 'এই পাতাটি আনা যায়নি' : 'This screen could not be fetched'
+            : isBn ? 'এই পাতায় একটি সমস্যা হয়েছে' : 'Something went wrong on this screen'}
         </h3>
-        <p className="text-xs text-gray-500 mb-4">
-          {isBn ? 'This tool failed to load' : 'এই টুলটি লোড করা যায়নি'}
+        <p className="text-base text-gray-800 dark:text-stone-200 mb-6 leading-relaxed max-w-sm">
+          {notLoaded
+            ? isBn ? 'ইন্টারনেট আছে কি না দেখে আবার চেষ্টা করুন। বাকি অ্যাপ চলছে।' : 'Check your internet and try again. The rest of the app still works.'
+            : isBn ? 'আবার চেষ্টা করুন, অথবা হোমে ফিরে যান। বাকি অ্যাপ চলছে।' : 'Try again, or go back to Home. The rest of the app still works.'}
         </p>
-        <p className="text-sm text-gray-600 mb-6 leading-relaxed max-w-sm">
-          {isBn
-            ? 'বাকি সেবাগুলো স্বাভাবিকভাবেই কাজ করছে। আবার চেষ্টা করুন অথবা হোমে ফিরে যান।'
-            : 'The rest of the app still works. Try again, or go back to home.'}
-        </p>
-        {this.state.error?.message && (
-          <p className="text-xs text-gray-400 mb-6 bg-gray-50 p-3 rounded-xl border border-gray-100 font-mono break-all max-w-sm">
-            {this.state.error.message}
-          </p>
-        )}
-        <div className="flex flex-col sm:flex-row gap-3 w-full max-w-xs">
+        <div className="flex flex-col gap-3 w-full max-w-xs">
           <button
+            type="button"
             onClick={this.handleRetry}
-            className="flex-1 bg-green-600 text-white font-bold py-3 px-4 rounded-xl hover:bg-green-500 transition-all flex items-center justify-center space-x-2 shadow-lg shadow-green-200"
+            className="min-h-[56px] bg-emerald-700 text-white text-lg font-bold px-4 rounded-2xl hover:bg-emerald-800 flex items-center justify-center gap-2"
           >
-            <RefreshCcw className="w-4 h-4" />
-            <span>{isBn ? 'আবার চেষ্টা করুন' : 'Retry'}</span>
+            <RefreshCcw className="w-5 h-5" aria-hidden="true" />
+            <span>{isBn ? 'আবার চেষ্টা করুন' : 'Try again'}</span>
           </button>
           {this.props.onGoHome && (
             <button
+              type="button"
               onClick={this.handleGoHome}
-              className="flex-1 bg-white text-gray-700 font-bold py-3 px-4 rounded-xl hover:bg-gray-50 transition-all flex items-center justify-center space-x-2 border border-gray-200"
+              className="min-h-[56px] bg-white dark:bg-stone-800 text-gray-900 dark:text-white text-lg font-bold px-4 rounded-2xl flex items-center justify-center gap-2 border-2 border-gray-300 dark:border-stone-600"
             >
-              <Home className="w-4 h-4" />
-              <span>{isBn ? 'হোমে ফিরুন' : 'Go to home'}</span>
+              <Home className="w-5 h-5" aria-hidden="true" />
+              <span>{isBn ? 'হোমে ফিরুন' : 'Go to Home'}</span>
             </button>
           )}
         </div>

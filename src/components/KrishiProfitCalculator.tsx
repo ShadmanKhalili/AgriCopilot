@@ -5,6 +5,7 @@ import {
   RotateCcw, ShieldCheck, PieChart, Coins,
   Waves, Bot, Mic, BookmarkPlus
 } from 'lucide-react';
+import { toBn } from '../utils/banglaNum';
 import { motion } from 'motion/react';
 import toast from 'react-hot-toast';
 import { copyText } from '../utils/clipboard';
@@ -110,6 +111,8 @@ export default function KrishiProfitCalculator({ lang, initialCrop, onCropSelect
 
   // Cost items state (calculated based on benchmark * land ratio, but editable)
   const [customCosts, setCustomCosts] = useState<Record<string, number>>({});
+  /** A saved plan keeps only its total cost, so an opened plan cannot say whether the land is rented. */
+  const [rentUnknown, setRentUnknown] = useState(false);
   const [customYieldMon, setCustomYieldMon] = useState<number | null>(null);
   const [customPricePerMon, setCustomPricePerMon] = useState<number | null>(null);
 
@@ -139,6 +142,7 @@ export default function KrishiProfitCalculator({ lang, initialCrop, onCropSelect
   }, [currentBenchmark, landRatio, customCosts]);
 
   const updateCostItem = (key: keyof typeof currentBenchmark.perBighaCosts, val: number) => {
+    if ((key as string) === 'lease') setRentUnknown(false);
     setCustomCosts(prev => ({
       ...prev,
       [key]: Math.max(0, val)
@@ -172,6 +176,7 @@ export default function KrishiProfitCalculator({ lang, initialCrop, onCropSelect
 
   const resetToDefaults = () => {
     setCustomCosts({});
+    setRentUnknown(false);
     setCustomYieldMon(null);
     setCustomPricePerMon(null);
     toast.success(lang === 'bn' ? 'সাধারণ হিসাবে ফেরানো হয়েছে' : 'Reset to typical figures');
@@ -208,6 +213,7 @@ export default function KrishiProfitCalculator({ lang, initialCrop, onCropSelect
     setLandSize(plan.landSize);
     setLandUnit(plan.landUnit);
     setCustomCosts(costItemsForTotal(CROP_BENCHMARKS[key], ratio, plan.plannedCost));
+    setRentUnknown(true);
     setCustomYieldMon(plan.expectedYieldMon);
     setCustomPricePerMon(plan.expectedPricePerMon);
     setEditingId(plan.id);
@@ -221,24 +227,22 @@ export default function KrishiProfitCalculator({ lang, initialCrop, onCropSelect
   };
 
   const copySummarySlip = async () => {
-    const tenureNote = costs.lease > 0 
+    const tenureNote = rentUnknown ? '' : costs.lease > 0 
       ? (lang === 'bn' ? `📑 জমির ধরন: বর্গা/ইজারা (লিজ ফি: ৳${costs.lease.toLocaleString()} টাকা)` : `📑 Land Tenure: Leased/Sharecrop (Rent: ৳${costs.lease.toLocaleString()} BDT)`)
       : (lang === 'bn' ? `📑 জমির ধরন: নিজস্ব জমি` : `📑 Land Tenure: Owner-Operated`);
 
     const text = lang === 'bn'
-      ? `🌾 ফসল উৎপাদন খরচ ও নিট লাভ হিসাব (${currentBenchmark.nameBn})
+      ? toBn(`🌾 ফসল উৎপাদন খরচ ও নিট লাভ হিসাব (${currentBenchmark.nameBn})
 📐 জমির পরিমাণ: ${landSize} ${landUnit === 'decimal' ? 'শতাংশ' : landUnit === 'bigha' ? 'বিঘা' : landUnit === 'acre' ? 'একর' : 'কাঠা'}
-${tenureNote}
-💰 মোট উৎপাদন খরচ: ৳${totalCost.toLocaleString()} টাকা
+${tenureNote ? `${tenureNote}\n` : ''}💰 মোট উৎপাদন খরচ: ৳${totalCost.toLocaleString()} টাকা
 ⚖️ প্রতি মণ উৎপাদন খরচ (ব্রেক-ইভেন): ৳${breakEvenCostPerMon.toLocaleString()} / মণ (৳${breakEvenCostPerKg}/কেজি)
 📦 আনুমানিক মোট ফলন: ${totalYieldMon} মণ (${Math.round(totalYieldMon * 40)} কেজি)
 💵 প্রত্যাশিত বিক্রয়মূল্য: ৳${pricePerMon.toLocaleString()} / মণ
-📈 নিট লাভ / ক্ষতি: ৳${netProfit.toLocaleString()} টাকা (ROI: ${roiPercentage}%)
-💡 পরামর্শ: ফড়িয়ার কাছে ৳${breakEvenCostPerMon} টাকার নিচে বিক্রি করবেন না।`
+📈 নিট লাভ / ক্ষতি: ৳${netProfit.toLocaleString()} টাকা (খরচের ${roiPercentage}%)
+💡 পরামর্শ: ফড়িয়ার কাছে ৳${breakEvenCostPerMon} টাকার নিচে বিক্রি করবেন না।`)
       : `🌾 Crop Production Cost & Profit Statement (${currentBenchmark.nameEn})
 📐 Land Area: ${landSize} ${landUnit} (${normalizedDecimals.toFixed(1)} Decimals)
-${tenureNote}
-💰 Total Production Cost: ৳${totalCost.toLocaleString()} BDT
+${tenureNote ? `${tenureNote}\n` : ''}💰 Total Production Cost: ৳${totalCost.toLocaleString()} BDT
 ⚖️ Break-Even Cost per Mon: ৳${breakEvenCostPerMon.toLocaleString()} / Mon (৳${breakEvenCostPerKg}/kg)
 📦 Estimated Harvest: ${totalYieldMon} Mon (${Math.round(totalYieldMon * 40)} kg)
 💵 Selling Market Price: ৳${pricePerMon.toLocaleString()} / Mon
@@ -326,7 +330,7 @@ ${tenureNote}
                 {lang === 'bn' ? '২. জমির পরিমাণ ও একক' : '2. Land Area & Unit'}
               </label>
               <span className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
-                ≈ {normalizedDecimals.toFixed(1)} {lang === 'bn' ? 'শতাংশ' : 'Dec'}
+                ≈ {lang === 'bn' ? `${toBn(normalizedDecimals.toFixed(1))} শতাংশ` : `${normalizedDecimals.toFixed(1)} Dec`}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -363,7 +367,7 @@ ${tenureNote}
                   key={preset.label}
                   type="button"
                   onClick={() => changeLand(preset.val, preset.unit as typeof landUnit)}
-                  className="text-xs min-h-9 px-3 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 transition-colors cursor-pointer"
+                  className="text-sm min-h-[48px] px-3 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 transition-colors cursor-pointer"
                 >
                   {preset.label}
                 </button>
@@ -395,7 +399,7 @@ ${tenureNote}
             <div className="flex items-center justify-between text-[11px] text-stone-400">
               <span>{lang === 'bn' ? 'সাধারণ ফলন; নিজের ফলন দিন' : 'Typical yield; enter your own'}</span>
               <span className="font-mono tabular-nums font-medium text-stone-600 dark:text-stone-300">
-                ≈ {Math.round(totalYieldMon * 40).toLocaleString()} kg
+                ≈ {lang === 'bn' ? `${toBn(Math.round(totalYieldMon * 40).toLocaleString('en-IN'))} কেজি` : `${Math.round(totalYieldMon * 40).toLocaleString('en-IN')} kg`}
               </span>
             </div>
           </div>
@@ -447,7 +451,7 @@ ${tenureNote}
             <AgriCurrency amount={totalCost} />
           </div>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 tabular-nums">
-            {lang === 'bn' ? `${normalizedDecimals.toFixed(1)} শতাংশ জমির মোট খরচ` : `For ${normalizedDecimals.toFixed(1)} decimals`}
+            {lang === 'bn' ? `${toBn(normalizedDecimals.toFixed(1))} শতাংশ জমির মোট খরচ` : `For ${normalizedDecimals.toFixed(1)} decimals`}
           </p>
         </motion.div>
 
@@ -485,7 +489,7 @@ ${tenureNote}
             <AgriCurrency amount={grossRevenue} />
           </div>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 tabular-nums flex items-baseline gap-1">
-            <span>{totalYieldMon} {lang === 'bn' ? 'মণ' : 'Mon'} ×</span>
+            <span>{lang === 'bn' ? `${toBn(totalYieldMon)} মণ` : `${totalYieldMon} Mon`} ×</span>
             <AgriCurrency amount={pricePerMon} />
           </p>
         </motion.div>
@@ -510,7 +514,7 @@ ${tenureNote}
             <AgriCurrency amount={Math.abs(netProfit)} />
           </div>
           <p className="text-xs text-white/90 font-medium mt-1 tabular-nums">
-            ROI: {roiPercentage}% ({isProfitable ? (lang === 'bn' ? 'লাভজনক' : 'Profitable') : (lang === 'bn' ? 'ক্ষতিকর' : 'Loss')})
+            {lang === 'bn' ? `খরচের তুলনায় লাভ: ${toBn(roiPercentage)}% (${isProfitable ? 'লাভ' : 'লোকসান'})` : `ROI: ${roiPercentage}% (${isProfitable ? 'Profitable' : 'Loss'})`}
           </p>
         </motion.div>
       </div>
@@ -581,12 +585,12 @@ ${tenureNote}
                 <span className="text-xs sm:text-sm font-semibold text-stone-900 dark:text-stone-100">
                   {lang === 'bn' ? '৮. জমি বর্গা / লিজ ফি (প্রযোজ্য ক্ষেত্রে)' : '8. Land Lease / Rent (Optional)'}
                 </span>
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => updateCostItem('lease' as any, 0)}
-                    className={`text-[11px] font-medium px-2 py-0.5 rounded border transition-colors cursor-pointer ${
-                      costs.lease === 0 ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300' : 'bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400'
+                    className={`text-sm font-bold min-h-[48px] px-3 rounded-xl border transition-colors cursor-pointer ${
+                      costs.lease === 0 && !rentUnknown ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300' : 'bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400'
                     }`}
                   >
                     {lang === 'bn' ? 'নিজ জমি (৳০)' : 'Own Land (৳0)'}
@@ -594,7 +598,7 @@ ${tenureNote}
                   <button
                     type="button"
                     onClick={() => updateCostItem('lease' as any, Math.round(5000 * landRatio))}
-                    className={`text-[11px] font-medium px-2 py-0.5 rounded border transition-colors cursor-pointer ${
+                    className={`text-sm font-bold min-h-[48px] px-3 rounded-xl border transition-colors cursor-pointer ${
                       costs.lease > 0 ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300' : 'bg-white dark:bg-stone-800 border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400'
                     }`}
                   >
@@ -642,12 +646,12 @@ ${tenureNote}
         <div className="flex items-center space-x-2.5 text-amber-900 dark:text-amber-300">
           <ShieldCheck className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0" />
           <h4 className="text-sm sm:text-base font-bold">
-            {lang === 'bn' ? 'ফরিয়া ও বেপারীদের সাথে দরদামের কৌশল (Fair Price Guide)' : 'Intermediary Bargaining Strategy'}
+            {lang === 'bn' ? 'ফরিয়া ও বেপারীদের সাথে দরদামের কৌশল ' : 'Intermediary Bargaining Strategy'}
           </h4>
         </div>
-        <p className="text-sm text-amber-950 leading-relaxed font-medium">
+        <p className="text-sm text-amber-950 dark:text-amber-100 leading-relaxed font-medium">
           {lang === 'bn'
-            ? `আপনার প্রতি মণ ${currentBenchmark.nameBn} উৎপাদনে এই হিসাব অনুযায়ী খরচ ৳${breakEvenCostPerMon} টাকা (৳${breakEvenCostPerKg}/কেজি)। এই খরচের হিসাবে স্থানীয় ফড়িয়া বা পাইকাররা এর চেয়ে কম দাম অফার করলে আপনার লোকসান হবে। বিক্রির আগে নিকটস্থ আড়তের দর জেনে নিন।`
+            ? `আপনার প্রতি মণ ${currentBenchmark.nameBn} উৎপাদনে এই হিসাব অনুযায়ী খরচ ৳${toBn(breakEvenCostPerMon)} (কেজিতে ৳${toBn(breakEvenCostPerKg)})। ফড়িয়া বা পাইকার এর চেয়ে কম দাম দিলে আপনার লোকসান হবে। বিক্রির আগে নিকটস্থ আড়তের দর জেনে নিন।`
             : `By this estimate, your cost to produce 1 Mon of ${currentBenchmark.nameEn} is ৳${breakEvenCostPerMon} BDT (৳${breakEvenCostPerKg}/kg). Reject any local middleman offer lower than this threshold to protect your baseline investment.`}
         </p>
       </div>

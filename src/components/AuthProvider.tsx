@@ -1,7 +1,20 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useReducer, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth, signInWithGoogle, logout, signUpWithEmail, loginWithEmail, signInAsGuest as startGuestSession, linkGuestWithGoogle, isGuestUser } from '../firebase';
 import { handleFirestoreError, OperationType } from '../utils/firestoreErrorHandler';
+import { clearPersonalDeviceData } from '../utils/deviceData';
+import { readSavedAdvice, setAdviceAside, takeAdviceBack } from '../utils/savedAdvice';
+import {
+  guestSignOutQuestion,
+  isAccountTaken,
+  isSignInCancelled,
+  leaveGuestQuestion,
+  savedSheetsQuestion,
+  pageLang,
+  signInErrorText,
+  unsentSignOutQuestion,
+} from '../utils/authErrors';
 
 export interface UserProfile {
   uid: string;
@@ -38,13 +51,19 @@ interface AuthContextType {
   isExpert: boolean;
   /** True while the signed-in user is an anonymous guest (no email/Google yet). */
   isGuest: boolean;
-  signIn: () => Promise<void>;
+  /**
+   * Google sign-in. A guest keeps their record (Google is added to it). Shows its
+   * own message when it fails and never throws; true when signed in.
+   */
+  signIn: () => Promise<boolean>;
   /** One-tap anonymous session — no email, password or Google account. */
   signInAsGuest: () => Promise<void>;
-  /** Convert the current guest into a Google account without losing data. */
-  saveGuestAccount: () => Promise<void>;
-  signUpWithEmail: (email: string, password: string, name: string) => Promise<void>;
-  loginWithEmail: (email: string, password: string) => Promise<void>;
+  /** Convert the current guest into a Google account without losing data. Shows its own messages; true when saved. */
+  saveGuestAccount: () => Promise<boolean>;
+  /** `mailSent` is false when the account was made but the email to confirm it did not go out. */
+  signUpWithEmail: (email: string, password: string, name: string) => Promise<{ mailSent: boolean }>;
+  /** False when a guest chose to stay with the guest record. */
+  loginWithEmail: (email: string, password: string) => Promise<boolean>;
   signOut: () => Promise<void>;
 }
 
@@ -57,11 +76,11 @@ const AuthContext = createContext<AuthContextType>({
   isAdmin: false,
   isExpert: false,
   isGuest: false,
-  signIn: async () => {},
+  signIn: async () => false,
   signInAsGuest: async () => {},
-  saveGuestAccount: async () => {},
-  signUpWithEmail: async () => {},
-  loginWithEmail: async () => {},
+  saveGuestAccount: async () => false,
+  signUpWithEmail: async () => ({ mailSent: false }),
+  loginWithEmail: async () => false,
   signOut: async () => {},
 });
 
@@ -73,6 +92,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [isUserKnown, setIsUserKnown] = useState(false);
   const [isAuthReady, setIsAuthReady] = useState(false);
+  // Adding Google or an email to a guest changes the same user object in place.
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  /** True while this page is signing out, so the page is not reloaded twice. */
+  const leavingPhone = useRef(false);
 
   useEffect(() => {
     let unsubSnapshot: (() => void) | null = null;
@@ -85,8 +108,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // profile listener — see the guard before `onSnapshot` below.
     let authChangeId = 0;
 
+    let lastUid: string | null = null;
+    // The same object the sign-in changes in place, so a guest who has since added
+    // an account no longer counts as one.
+    let lastUser: User | null = null;
+
     const handleAuthStateChanged = async (currentUser: User | null) => {
       const changeId = ++authChangeId;
+
+      // Signed out in another tab: start clean here too, so nothing of that
+      // person stays on this screen.
+      if (lastUid && !currentUser && !leavingPhone.current) {
+        const gone = lastUid;
+        lastUid = null;
+        leavingPhone.current = true;
+        // The account may also have been closed from outside (a changed password,
+        // a disabled account). Then nobody else tidies this phone. Records that
+        // never reached the server stay in the database's own store, and advice
+        // sheets wait here for their owner. A guest cannot come back.
+        if (!isGuestUser(lastUser)) setAdviceAside(gone);
+        await import('../services/leavePhone')
+          .then(async (phone) => {
+            await phone.stopAlerts();
+            await phone.forgetPerson(gone, false);
+          })
+          .catch(() => clearPersonalDeviceData());
+        window.location.replace('/');
+        return;
+      }
+      lastUid = currentUser?.uid ?? null;
+      lastUser = currentUser;
+      // Coming from a guest, the phone is about to be cleared and the page loaded again: take them back after that.
+      if (currentUser && !leftGuest.current) takeAdviceBack(currentUser.uid);
 
       // Cleanup previous snapshot if it exists
       if (unsubSnapshot) {
@@ -248,19 +301,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const handleSignUp = async (email: string, password: string, name: string) => {
+  /** Set while a guest moves to an account that exists already: the phone is tidied once they are in. */
+  const leftGuest = useRef<string | null>(null);
+
+  /** Leaving a guest account for one that exists already loses the guest record, so ask. */
+  const leaveGuest = async (): Promise<boolean> => {
+    if (!window.confirm(leaveGuestQuestion(pageLang(), readSavedAdvice().length > 0))) return false;
+    leftGuest.current = auth.currentUser?.uid ?? null;
+    return true;
+  };
+
+  /** The account's own data comes from the server; the guest's chat, sheets and place must not mix into it. */
+  const startCleanAfterGuest = async (signedIn: boolean) => {
+    const guest = leftGuest.current;
+    leftGuest.current = null;
+    if (!guest || !signedIn) return;
+    // Only now, so a wrong password does not switch off the guest's alerts.
+    await import('../services/leavePhone').then(async (phone) => {
+      await phone.stopAlerts();
+      await phone.forgetBriefings(guest);
+    }).catch(() => undefined);
+    clearPersonalDeviceData();
+    window.location.replace('/');
+  };
+
+  const handleGoogle = async (): Promise<boolean> => {
     try {
-      await signUpWithEmail(email, password, name);
+      const done = await signInWithGoogle(leaveGuest);
+      await startCleanAfterGuest(done);
+      redraw();
+      return done;
     } catch (error) {
-      throw error;
+      leftGuest.current = null;
+      toast.error(signInErrorText(error, pageLang(), 'google'), { id: 'sign-in-failed', duration: 7000 });
+      return false;
     }
   };
 
-  const handleLogin = async (email: string, password: string) => {
+  const handleSignUp = async (email: string, password: string, name: string) => {
+    const made = await signUpWithEmail(email, password, name);
+    redraw();
+    return made;
+  };
+
+  const handleLogin = async (email: string, password: string): Promise<boolean> => {
     try {
-      await loginWithEmail(email, password);
-    } catch (error) {
-      throw error;
+      const done = (await loginWithEmail(email, password, leaveGuest)) !== null;
+      await startCleanAfterGuest(done);
+      return done;
+    } finally {
+      leftGuest.current = null; // a wrong password leaves the guest where they were
     }
   };
 
@@ -268,29 +358,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await startGuestSession();
   };
 
-  const handleSaveGuest = async () => {
-    await linkGuestWithGoogle();
+  const handleSaveGuest = async (): Promise<boolean> => {
+    const bn = pageLang() === 'bn';
+    try {
+      await linkGuestWithGoogle();
+      redraw();
+      toast.success(bn ? 'অ্যাকাউন্ট সংরক্ষিত হয়েছে।' : 'Account saved.');
+      return true;
+    } catch (error) {
+      if (isSignInCancelled(error)) return false;
+      const text = signInErrorText(error, pageLang(), 'google');
+      toast.error(
+        isAccountTaken(error) ? `${text} ${bn ? 'অন্য গুগল অ্যাকাউন্ট ব্যবহার করুন।' : 'Use another Google account.'}` : text,
+        { duration: 7000 }
+      );
+      return false;
+    }
   };
 
   const handleSignOut = async () => {
+    const leaving = auth.currentUser;
+    if (!leaving || leavingPhone.current) return;
+    const lang = pageLang();
     // Anonymous accounts are unrecoverable once signed out. Make that explicit
     // so a farmer cannot accidentally destroy open expert requests.
-    if (isGuestUser(auth.currentUser)) {
-      const confirmed = window.confirm(
-        'আপনি গেস্ট হিসেবে আছেন। সাইন আউট করলে এই ডিভাইসের অনুরোধ, চ্যাট ও পরামর্শ আর ফিরে পাওয়া যাবে না।\n\nYou are using a guest account. Signing out permanently loses this device\'s requests and chats.'
-      );
-      if (!confirmed) return;
-    }
-    const leavingUid = auth.currentUser?.uid ?? null;
-    await logout();
-    // This phone must not keep the briefing of the account that just left.
-    if (leavingUid) {
-      try {
-        const { clearBriefingCaches } = await import('../services/briefing');
-        await clearBriefingCaches(leavingUid);
-      } catch {
-        // Clearing is best effort; reads are per account anyway.
+    if (isGuestUser(leaving) && !window.confirm(guestSignOutQuestion(lang))) return;
+    if (!isGuestUser(leaving) && readSavedAdvice().length > 0 && !window.confirm(savedSheetsQuestion(lang))) return;
+
+    leavingPhone.current = true;
+    const waiting = toast.loading(lang === 'bn' ? 'বের হচ্ছে...' : 'Signing out...');
+    try {
+      const phone = await import('../services/leavePhone').catch(() => null);
+      const allSent = phone ? await phone.sendWhatIsWaiting(leaving.uid) : false;
+      if (!allSent && !isGuestUser(leaving) && !window.confirm(unsentSignOutQuestion(lang))) {
+        leavingPhone.current = false;
+        return;
       }
+      await phone?.stopAlerts();
+      await logout();
+      if (phone) await phone.forgetPerson(leaving.uid, allSent);
+      else clearPersonalDeviceData();
+      // A fresh page: the photos, chat and answers held in memory go as well.
+      window.location.replace('/');
+    } catch (error) {
+      leavingPhone.current = false;
+      console.warn('Sign-out failed', error);
+      toast.error(lang === 'bn' ? 'বের হওয়া যায়নি। আবার চেষ্টা করুন।' : 'Could not sign out. Please try again.');
+    } finally {
+      toast.dismiss(waiting);
     }
   };
 
@@ -309,7 +424,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isAdmin: userRole === 'admin',
       isExpert: userRole === 'expert' || userRole === 'org_admin',
       isGuest: isGuestUser(user),
-      signIn: signInWithGoogle, 
+      signIn: handleGoogle,
       signInAsGuest: handleSignInAsGuest,
       saveGuestAccount: handleSaveGuest,
       signUpWithEmail: handleSignUp,

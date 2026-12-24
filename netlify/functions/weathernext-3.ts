@@ -2,8 +2,9 @@ import { Handler } from '@netlify/functions';
 import axios from 'axios';
 import { checkIpRateLimit, extractClientIpFromHeaders, weatherCallsPerIpPerMinute } from './_shared/ip-limit.ts';
 import { farmActionsFromFeed } from './_shared/farm-actions.ts';
-import { isSafeSprayWindowHour } from './_shared/spray-window.ts';
+import { isSafeSprayWindowHour, rainAhead } from './_shared/spray-window.ts';
 import { normalizeWeatherQuery, serverWeatherKey } from './_shared/weather-request.ts';
+import { mayPayForWeather } from './_shared/weather-budget.ts';
 import { OPEN_METEO_DAILY_PARAM, dateKeyInZone, mergeDailyForecast } from './_shared/daily-merge.ts';
 
 /**
@@ -76,6 +77,17 @@ const fetchOpenMeteoDaily = async (lat: number, lon: number, timezone: string): 
   }
 };
 
+/** One decimal, or null for a value the feed did not give. */
+const oneDecimal = (v: number | null): number | null => (v === null ? null : parseFloat(v.toFixed(1)));
+
+/** Damp-air disease risk. Without a humidity or dew point reading there is no verdict, so no alert. */
+const blightRisk = (humidity: number | null, dewPointDepression: number | null): 'low' | 'moderate' | 'high' | null => {
+  if (humidity === null || dewPointDepression === null) return null;
+  if (humidity > 82 && dewPointDepression < 2.5) return 'high';
+  if (humidity > 72 && dewPointDepression < 4.0) return 'moderate';
+  return 'low';
+};
+
 export const handler: Handler = async (event) => {
   if (event.httpMethod !== 'GET') {
     return { statusCode: 405, body: JSON.stringify({ error: 'Method Not Allowed' }) };
@@ -135,7 +147,7 @@ export const handler: Handler = async (event) => {
     // =========================================================================
     // PATHWAY 1: Live Google Maps Platform Weather API (Google Weather API)
     // =========================================================================
-    if (googleKey) {
+    if (googleKey && (await mayPayForWeather(lat, lon))) {
       try {
         console.log(`[AgroCast AI][netlify] Initiating live Google Maps Weather API request for (${lat.toFixed(4)}, ${lon.toFixed(4)})`);
 
@@ -186,12 +198,17 @@ export const handler: Handler = async (event) => {
         const forecastHours = hourlyRes.data?.forecastHours || [];
         const publicAlertsData = alertsRes.data?.weatherAlerts || [];
 
-        if (currentCond && forecastHours.length > 0) {
+        // No measured temperature means no usable reading: fall through to the other
+        // forecast below instead of showing a made-up 28 degrees.
+        const hasReading = typeof currentCond?.temperature?.degrees === 'number' && Number.isFinite(currentCond.temperature.degrees);
+        if (hasReading && forecastHours.length > 0) {
           console.log(`[AgroCast AI][netlify] Live Google Weather API lookup successful! ${forecastHours.length} hours received.`);
 
-          const currentTemp = currentCond.temperature?.degrees ?? 28;
-          const currentHumidity = currentCond.relativeHumidity ?? 60;
-          const currentDewPoint = currentCond.dewPoint?.degrees ?? (currentTemp - ((100 - currentHumidity) / 5));
+          const currentTemp: number = currentCond.temperature.degrees;
+          // Unknown humidity stays null: it is shown as a dash and raises no disease alert.
+          const currentHumidity: number | null = currentCond.relativeHumidity ?? null;
+          const currentDewPoint: number | null = currentCond.dewPoint?.degrees
+            ?? (currentHumidity === null ? null : currentTemp - ((100 - currentHumidity) / 5));
           // The feed's own wind reading, or undefined. The 6 km/h below is only a stand-in for
           // derived numbers (gust, 100 m wind); it is never reported as the current wind.
           const currentWindReading: number | undefined = currentCond.wind?.speed?.value;
@@ -203,23 +220,19 @@ export const handler: Handler = async (event) => {
           const currentShortwave = Math.round(currentDNI * 0.85);
 
           // Dew Point Depression (Plant Pathology & Fungal Spore Germination Metric)
-          const dewPointDepression = Math.max(0, currentTemp - currentDewPoint);
-          let fungalBlightRisk: 'low' | 'moderate' | 'high' = 'low';
-          if (currentHumidity > 82 && dewPointDepression < 2.5) {
-            fungalBlightRisk = 'high';
-          } else if (currentHumidity > 72 && dewPointDepression < 4.0) {
-            fungalBlightRisk = 'moderate';
-          }
+          const dewPointDepression = currentDewPoint === null ? null : Math.max(0, currentTemp - currentDewPoint);
+          const fungalBlightRisk = blightRisk(currentHumidity, dewPointDepression);
 
           // Map hourly series
           const hourlyTimes: string[] = [];
-          const hourlyTemps: number[] = [];
-          const hourlyHumidities: number[] = [];
-          const hourlyDewPoints: number[] = [];
-          const hourlyRainProbs: number[] = [];
-          const hourlyRainQpfs: number[] = [];
-          const hourlyWinds10m: number[] = [];
-          const hourlyWinds100m: number[] = [];
+          // A value the feed did not send is null, never a stand-in: 0% rain would read as "safe".
+          const hourlyTemps: Array<number | null> = [];
+          const hourlyHumidities: Array<number | null> = [];
+          const hourlyDewPoints: Array<number | null> = [];
+          const hourlyRainProbs: Array<number | null> = [];
+          const hourlyRainQpfs: Array<number | null> = [];
+          const hourlyWinds10m: Array<number | null> = [];
+          const hourlyWinds100m: Array<number | null> = [];
           const hourlyWeatherCodes: number[] = [];
           const hourlyConditions: string[] = [];
           const hourlyDNIs: number[] = [];
@@ -244,13 +257,14 @@ export const handler: Handler = async (event) => {
           for (let i = 0; i < forecastHours.length; i++) {
             const item = forecastHours[i];
             const intervalTime = item.interval?.startTime || new Date(Date.now() + i * 3600000).toISOString();
-            const hTemp = item.temperature?.degrees ?? currentTemp;
-            const hHumidity = item.relativeHumidity ?? currentHumidity;
-            const hDewPoint = item.dewPoint?.degrees ?? (hTemp - ((100 - hHumidity) / 5));
-            const hRainProb = item.precipitation?.probability?.percent ?? 0;
-            const hRainQpf = item.precipitation?.qpf?.quantity ?? 0;
-            const hWind = item.wind?.speed?.value ?? currentWind;
-            const hWind100 = parseFloat((hWind * 1.38).toFixed(1));
+            const hTemp: number | null = item.temperature?.degrees ?? null;
+            const hHumidity: number | null = item.relativeHumidity ?? null;
+            const hDewPoint: number | null = item.dewPoint?.degrees
+              ?? (hTemp === null || hHumidity === null ? null : hTemp - ((100 - hHumidity) / 5));
+            const hRainProb: number | null = item.precipitation?.probability?.percent ?? null;
+            const hRainQpf: number | null = item.precipitation?.qpf?.quantity ?? null;
+            const hWind: number | null = item.wind?.speed?.value ?? null;
+            const hWind100 = hWind === null ? null : parseFloat((hWind * 1.38).toFixed(1));
             const hCond = item.weatherCondition?.description?.text || item.weatherCondition?.type || 'Clear';
             const hCloud = item.cloudCover ?? 20;
             const hDNI = item.isDaytime ? Math.max(0, Math.round((100 - hCloud) * 7.5)) : 0;
@@ -266,8 +280,8 @@ export const handler: Handler = async (event) => {
             hourlyConditions.push(hCond);
             hourlyDNIs.push(hDNI);
 
-            totalExpectedRain += hRainQpf;
-            if (hRainProb > maxRainProb) maxRainProb = hRainProb;
+            totalExpectedRain += hRainQpf ?? 0;
+            if (hRainProb !== null && hRainProb > maxRainProb) maxRainProb = hRainProb;
 
             // Derive weather code
             let wCode = 0;
@@ -279,21 +293,13 @@ export const handler: Handler = async (event) => {
             else if (condLower.includes('cloud') || condLower.includes('overcast')) wCode = 3;
             hourlyWeatherCodes.push(wCode);
 
+            // The charts and the spray window use whole hours only: one with a missing reading is left out.
+            if (hTemp === null || hRainProb === null || hRainQpf === null || hWind === null || hWind100 === null) continue;
+
             // Probabilistic risk envelope calculation for this hour (P10, P50, P90)
             const p10 = Math.max(0, parseFloat((hRainQpf * 0.55).toFixed(2)));
             const p50 = parseFloat(hRainQpf.toFixed(2));
             const p90 = parseFloat((hRainQpf * 1.5 + (hRainProb > 40 ? 1.5 : 0.1)).toFixed(2));
-
-            // Same rule as the spray advice (shared engine), so the window can never contradict it.
-            // Daytime only (Dhaka 6 AM to 7 PM), and an hour with no wind or rain reading is not safe.
-            const isSafe = isSafeSprayWindowHour({
-              time: intervalTime,
-              temp: hTemp,
-              windSpeed: item.wind?.speed?.value,
-              rainChance: item.precipitation?.probability?.percent,
-              isDaytime: typeof item.isDaytime === 'boolean' ? item.isDaytime : undefined,
-            });
-
 
             const displayDate = new Date(intervalTime);
             // Google Weather API returns UTC (Z) timestamps — label them in Bangladesh time
@@ -311,7 +317,20 @@ export const handler: Handler = async (event) => {
               windSpeed: hWind,
               wind100m: hWind100,
               condition: hCond,
-              isSafeSpray: isSafe
+              isSafeSpray: false // decided below, when the hours after it are known
+            });
+          }
+
+          // Same rule as the spray advice (shared engine), so the window can never contradict it.
+          for (const point of hourlySpread) {
+            const at = hourlyTimes.indexOf(point.time);
+            const isDaytime = forecastHours[at]?.isDaytime;
+            point.isSafeSpray = isSafeSprayWindowHour({
+              time: point.time,
+              temp: point.temp,
+              windSpeed: point.windSpeed,
+              rainAhead: rainAhead(hourlyRainProbs, at),
+              isDaytime: typeof isDaytime === 'boolean' ? isDaytime : undefined,
             });
           }
 
@@ -386,6 +405,8 @@ export const handler: Handler = async (event) => {
             if (hourlySpread[i].isSafeSpray && hourlySpread[i + 1]?.isSafeSpray && hourlySpread[i + 2]?.isSafeSpray) {
               const sDate = new Date(hourlySpread[i].time);
               const eDate = new Date(hourlySpread[i + 2].time);
+              // An hour with a missing reading was left out above, so check the three really follow each other.
+              if (eDate.getTime() - sDate.getTime() !== 2 * 3600000) continue;
               const formatTime = (d: Date) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Dhaka' });
               const dhakaDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
               const dayLabel = dhakaDay(sDate) === dhakaDay(new Date())
@@ -433,7 +454,7 @@ export const handler: Handler = async (event) => {
           }
 
           // 2. Synthesize precision Agro-Climatic Alerts from real-time Google conditions
-          if (currentHumidity > 82 && dewPointDepression < 2.5) {
+          if (fungalBlightRisk === 'high') {
             alerts.push({
               id: `blight-risk-${gridLat}-${gridLon}`,
               event: "Fungal Blight Critical Risk (Late Blight / Rice Blast)",
@@ -444,7 +465,7 @@ export const handler: Handler = async (event) => {
               description: `Humidity is ${Math.round(Number(currentHumidity))}% and the air is very damp, so fungal diseases like blight can spread fast.`,
               effective: new Date().toISOString(),
               expires: new Date(Date.now() + 86400000).toISOString(),
-              agroImpact: "Check potato and boro rice seedbeds today. Spray a fungicide before the disease shows.",
+              agroImpact: "Check potato and boro rice seedbeds today. If you see signs of disease, ask your local agriculture officer or call 16123.",
               dataSource: {
                 name: "Google Maps Weather API & Agronomic Pathology Engine",
                 authorityUri: "https://developers.google.com/maps/documentation/weather"
@@ -463,7 +484,7 @@ export const handler: Handler = async (event) => {
               description: "Strong heat dries the soil fast and can hurt flowering crops and farm animals.",
               effective: new Date().toISOString(),
               expires: new Date(Date.now() + 43200000).toISOString(),
-              agroImpact: "Keep 5-7 cm of water in paddy fields. Do not spray in the midday heat. Give animals shade and water.",
+              agroImpact: "Keep 5-7 cm of water in paddy fields (not in the last two weeks before harvest). Do not spray in the midday heat. Give animals shade and water.",
               dataSource: {
                 name: "Google Maps Weather API Telemetry",
                 authorityUri: "https://developers.google.com/maps/documentation/weather"
@@ -519,7 +540,7 @@ export const handler: Handler = async (event) => {
             version: "1.0-live-gmp",
             source: "google_weather_api",
             daily_sources: mergedDaily.sources,
-            resolution: "0.05° (~5 km spatial grid)",
+            resolution: "position rounded to 0.05° (about 5 km)",
             grid_coordinates: { latitude: gridLat, longitude: gridLon },
             data_sources: {
               forecast: "Google Maps Platform Weather API (weather.googleapis.com)",
@@ -542,8 +563,8 @@ export const handler: Handler = async (event) => {
               wind_shear_ratio: parseFloat((current100mWind / Math.max(1, currentWind)).toFixed(2)),
               direct_normal_irradiance_wm2: currentDNI,
               shortwave_radiation_wm2: currentShortwave,
-              dew_point_celsius: parseFloat(currentDewPoint.toFixed(1)),
-              dew_point_depression_celsius: parseFloat(dewPointDepression.toFixed(1)),
+              dew_point_celsius: oneDecimal(currentDewPoint),
+              dew_point_depression_celsius: oneDecimal(dewPointDepression),
               fungal_blight_risk: fungalBlightRisk,
               heat_index_celsius: currentCond.heatIndex?.degrees,
               air_pressure_hpa: currentCond.airPressure?.meanSeaLevelMillibars,
@@ -559,9 +580,9 @@ export const handler: Handler = async (event) => {
               wind_speed_100m: current100mWind,
               direct_normal_irradiance: currentDNI,
               surface_pressure: currentCond.airPressure?.meanSeaLevelMillibars,
-              precipitation: currentCond.precipitation?.qpf?.quantity || 0,
-              precipitation_probability: currentCond.precipitation?.probability?.percent || 0,
-              uv_index: currentCond.uvIndex || 3,
+              precipitation: currentCond.precipitation?.qpf?.quantity ?? null,
+              precipitation_probability: currentCond.precipitation?.probability?.percent ?? null,
+              uv_index: currentCond.uvIndex ?? null,
               condition: currentConditionText,
               icon_base_uri: currentCond.weatherCondition?.iconBaseUri,
               is_daytime: currentCond.isDaytime
@@ -626,9 +647,12 @@ export const handler: Handler = async (event) => {
         if (idx !== -1) currentIndex = idx;
       }
 
-      const currentTemp = current.temperature_2m ?? (hourly.temperature_2m ? hourly.temperature_2m[currentIndex] : 26);
-      const currentHumidity = current.relative_humidity_2m ?? (hourly.relative_humidity_2m ? hourly.relative_humidity_2m[currentIndex] : 65);
-      const currentDewPoint = hourly.dew_point_2m ? hourly.dew_point_2m[currentIndex] : (currentTemp - ((100 - currentHumidity) / 5));
+      const currentTemp = current.temperature_2m ?? hourly.temperature_2m?.[currentIndex];
+      // No temperature at all: say the forecast failed rather than show a made-up one.
+      if (typeof currentTemp !== 'number') throw new Error('the forecast has no current temperature');
+      const currentHumidity: number | null = current.relative_humidity_2m ?? hourly.relative_humidity_2m?.[currentIndex] ?? null;
+      const currentDewPoint: number | null = hourly.dew_point_2m?.[currentIndex]
+        ?? (currentHumidity === null ? null : currentTemp - ((100 - currentHumidity) / 5));
       // The feed's own wind reading, or undefined. The 8 km/h below is only a stand-in for
       // derived numbers (100 m wind, hourly gaps); it is never reported as the current wind.
       const current10mWindReading: number | undefined = current.wind_speed_10m ?? (hourly.wind_speed_10m ? hourly.wind_speed_10m[currentIndex] : undefined);
@@ -638,15 +662,10 @@ export const handler: Handler = async (event) => {
       const currentShortwave = hourly.shortwave_radiation ? hourly.shortwave_radiation[currentIndex] : 0;
       const currentSoilMoisture = hourly.soil_moisture_0_to_7cm ? hourly.soil_moisture_0_to_7cm[currentIndex] : undefined;
 
-      const dewPointDepression = Math.max(0, currentTemp - currentDewPoint);
-      let fungalBlightRisk: 'low' | 'moderate' | 'high' = 'low';
-      if (currentHumidity > 82 && dewPointDepression < 2.5) {
-        fungalBlightRisk = 'high';
-      } else if (currentHumidity > 72 && dewPointDepression < 4.0) {
-        fungalBlightRisk = 'moderate';
-      }
+      const dewPointDepression = currentDewPoint === null ? null : Math.max(0, currentTemp - currentDewPoint);
+      const fungalBlightRisk = blightRisk(currentHumidity, dewPointDepression);
 
-      const rainProbMax = daily.precipitation_probability_max?.[0] ?? 10;
+      const rainProbMax = daily.precipitation_probability_max?.[0] ?? 0; // only for the alert and spread below
       const expectedRainSum = daily.precipitation_sum?.[0] ?? 0;
 
       const rainP10 = Math.max(0, parseFloat((expectedRainSum * 0.6).toFixed(1)));
@@ -672,17 +691,18 @@ export const handler: Handler = async (event) => {
         const maxH = Math.min(currentIndex + 48, hourly.time.length);
         for (let i = currentIndex; i < maxH; i++) {
           const hTime = hourly.time[i];
-          const hTemp = hourly.temperature_2m?.[i] ?? currentTemp;
-          const hProb = hourly.precipitation_probability?.[i] ?? 0;
-          const hPrecip = hourly.precipitation?.[i] ?? 0;
-          const hWind = hourly.wind_speed_10m?.[i] ?? current10mWind;
+          const hTemp = hourly.temperature_2m?.[i];
+          const hProb = hourly.precipitation_probability?.[i];
+          const hPrecip = hourly.precipitation?.[i];
+          const hWind = hourly.wind_speed_10m?.[i];
+          // Whole hours only: a missing reading is never drawn as 0% rain or calm wind.
+          if (![hTemp, hProb, hPrecip, hWind].every((v) => typeof v === 'number')) continue;
           const hWind100 = hourly.wind_speed_100m?.[i] ?? (hWind * 1.35);
-          // Daytime only, and an hour with no wind or rain reading is not safe.
           const isSafe = isSafeSprayWindowHour({
             time: hTime,
             temp: hTemp,
             windSpeed: hourly.wind_speed_10m?.[i],
-            rainChance: hourly.precipitation_probability?.[i],
+            rainAhead: rainAhead(hourly.precipitation_probability, i),
           });
           const d = new Date(hTime);
 
@@ -730,7 +750,7 @@ export const handler: Handler = async (event) => {
             sumTemp += tVal ?? 0;
             if (rProb > maxRainProbLocal) maxRainProbLocal = rProb;
 
-            if (typeof tVal !== 'number' || !isSafeSprayWindowHour({ time: times[idx], temp: tVal, windSpeed: w10, rainChance: rProb })) {
+            if (typeof tVal !== 'number' || !isSafeSprayWindowHour({ time: times[idx], temp: tVal, windSpeed: w10, rainAhead: rainAhead(rainProbs, idx) })) {
               isSafe = false;
               break;
             }
@@ -776,7 +796,7 @@ export const handler: Handler = async (event) => {
           description: `Humidity is ${Math.round(Number(currentHumidity))}% and the air is very damp, so fungal diseases like blight can spread fast.`,
           effective: new Date().toISOString(),
           expires: new Date(Date.now() + 86400000).toISOString(),
-          agroImpact: "Check potato and boro rice seedbeds today. Spray a fungicide before the disease shows.",
+          agroImpact: "Check potato and boro rice seedbeds today. If you see signs of disease, ask your local agriculture officer or call 16123.",
           dataSource: {
             name: "Agro-Meteorological Pathology Model",
             authorityUri: "https://open-meteo.com"
@@ -805,11 +825,11 @@ export const handler: Handler = async (event) => {
 
       weatherPayload = {
         model: "AgroCast AI",
-        provider: "Open-Meteo (5 km grid)",
+        provider: "Open-Meteo",
         version: "1.0-ensemble",
         source: "ensemble_synthesis",
         daily_sources: (Array.isArray(daily.time) ? daily.time : []).map(() => "open-meteo"),
-        resolution: "0.05° (~5 km spatial grid)",
+        resolution: "position rounded to 0.05° (about 5 km)",
         grid_coordinates: { latitude: gridLat, longitude: gridLon },
         data_sources: {
           forecast: "Open-Meteo high-resolution model data (api.open-meteo.com)",
@@ -827,8 +847,8 @@ export const handler: Handler = async (event) => {
           wind_shear_ratio: parseFloat((current100mWind / Math.max(1, current10mWind)).toFixed(2)),
           direct_normal_irradiance_wm2: currentDNI,
           shortwave_radiation_wm2: currentShortwave,
-          dew_point_celsius: parseFloat(currentDewPoint.toFixed(1)),
-          dew_point_depression_celsius: parseFloat(dewPointDepression.toFixed(1)),
+          dew_point_celsius: oneDecimal(currentDewPoint),
+          dew_point_depression_celsius: oneDecimal(dewPointDepression),
           fungal_blight_risk: fungalBlightRisk,
           soil_moisture_0_7cm: currentSoilMoisture,
           evapotranspiration_et0_mm: daily.et0_fao_evapotranspiration?.[0],

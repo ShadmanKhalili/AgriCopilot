@@ -182,26 +182,13 @@ export function getCachedMarket(cropKey: string, locationKey: string): CacheEntr
  */
 export function formatCacheAge(timestamp: number, lang: 'bn' | 'en'): string {
   const diffMinutes = Math.max(1, Math.floor((Date.now() - timestamp) / (1000 * 60)));
-  const date = new Date(timestamp);
-  const timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  
-  if (diffMinutes < 60) {
-    return lang === 'bn' 
-      ? `${toBengaliDigits(diffMinutes)} মিনিট আগের ক্যাশ (${timeStr})` 
-      : `Cached ${diffMinutes}m ago (${timeStr})`;
-  }
-  
+  const bn = lang === 'bn';
+
+  if (diffMinutes < 60) return bn ? `${toBengaliDigits(diffMinutes)} মিনিট আগের` : `${diffMinutes} min ago`;
   const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) {
-    return lang === 'bn' 
-      ? `${toBengaliDigits(diffHours)} ঘণ্টা আগের ক্যাশ (${timeStr})` 
-      : `Cached ${diffHours}h ago (${timeStr})`;
-  }
-  
+  if (diffHours < 24) return bn ? `${toBengaliDigits(diffHours)} ঘণ্টা আগের` : `${diffHours} h ago`;
   const diffDays = Math.floor(diffHours / 24);
-  return lang === 'bn' 
-    ? `${toBengaliDigits(diffDays)} দিন আগের ক্যাশ` 
-    : `Cached ${diffDays}d ago`;
+  return bn ? `${toBengaliDigits(diffDays)} দিন আগের` : `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
 }
 
 function toBengaliDigits(num: number): string {
@@ -299,52 +286,11 @@ export async function getCacheSummary(): Promise<CacheSummary> {
 }
 
 /**
- * Manually flushes local caches and service worker caches, then notifies active components to re-sync
+ * Asks the open screens to fetch again. Nothing is deleted: what is saved stays
+ * until something newer has really arrived, so a lost signal costs nothing.
  */
-export async function forceRefreshLocalCaches(): Promise<{ clearedCount: number; newSyncTimestamp: number }> {
-  let clearedCount = 0;
-  try {
-    const keysToRemove: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && (key.startsWith(WEATHER_CACHE_PREFIX) || key.startsWith(MARKET_CACHE_PREFIX))) {
-        keysToRemove.push(key);
-      }
-    }
-    keysToRemove.forEach(k => {
-      localStorage.removeItem(k);
-      clearedCount++;
-    });
-
-    // Reset or invalidate service worker caches for API routes
-    if (typeof window !== 'undefined' && 'caches' in window) {
-      try {
-        const cacheNames = await window.caches.keys();
-        for (const name of cacheNames) {
-          if (name.includes('weather') || name.includes('agri-')) {
-            await window.caches.delete(name);
-          }
-        }
-      } catch (cacheErr) {
-        console.warn('Could not clear browser CacheStorage:', cacheErr);
-      }
-    }
-  } catch (err) {
-    console.warn('Error clearing local caches:', err);
-  }
-
-  const now = Date.now();
-  recordGlobalSync(now);
-
-  // Dispatch custom broadcast event so active views (WeatherAdvisory, MarketConnect, etc.) immediately refresh
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('agri:force-refresh-cache', { detail: { timestamp: now } }));
-  }
-
-  return {
-    clearedCount,
-    newSyncTimestamp: now
-  };
+export function askForFreshData(): void {
+  window.dispatchEvent(new CustomEvent('agri:force-refresh-cache', { detail: { timestamp: Date.now() } }));
 }
 
 /**
@@ -352,7 +298,7 @@ export async function forceRefreshLocalCaches(): Promise<{ clearedCount: number;
  */
 export function formatExactSyncTime(timestamp: number | null, lang: 'bn' | 'en'): string {
   if (!timestamp) {
-    return lang === 'bn' ? 'কোনো পূর্ববর্তী সিঙ্ক রেকর্ড নেই' : 'No previous sync record';
+    return lang === 'bn' ? 'এখনো কিছু আনা হয়নি' : 'No previous sync record';
   }
 
   const date = new Date(timestamp);

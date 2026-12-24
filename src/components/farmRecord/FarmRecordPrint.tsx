@@ -15,6 +15,8 @@ import {
   monText,
   plotNameFor,
   plotSizeText,
+  cropLeftNote,
+  cropLeftOf,
   profitView,
   recordTotals,
   takaText,
@@ -44,9 +46,11 @@ export default function FarmRecordPrint({ lang, record, score, farmerName, distr
   const num = (v: number) => (bn ? toBn(v) : String(v));
   const { plots, seasons } = record;
   const totals = recordTotals(seasons.map((s) => ({ totals: s.totals, harvestMon: s.season.harvestMon })));
+  const lefts = seasons.filter((s) => s.totals.profit !== null).map((s) => cropLeftOf(s.season, s.totals.soldMon));
   const total = profitView(
     { profit: totals.profit, revenue: totals.incomeWithoutCosts, costCount: 0 },
-    lang
+    lang,
+    { unsold: lefts.some((l) => l.unsold === null) ? null : lefts.reduce((sum, l) => sum + (l.unsold ?? 0), 0), growing: lefts.some((l) => l.growing) }
   );
   const place = [upazila, district].filter(Boolean).join(', ');
 
@@ -113,7 +117,7 @@ export default function FarmRecordPrint({ lang, record, score, farmerName, distr
               <tr>
                 <th className={HEAD}>{t('ফসল', 'Crop')}</th>
                 <th className={HEAD}>{t('জমি', 'Land')}</th>
-                <th className={HEAD}>{t('বোনা', 'Sown')}</th>
+                <th className={HEAD}>{t('লাগানো', 'Planted')}</th>
                 <th className={HEAD}>{t('ফলন', 'Harvest')}</th>
                 <th className={`${HEAD} text-right`}>{t('খরচ', 'Costs')}</th>
                 <th className={`${HEAD} text-right`}>{t('বিক্রির আয়', 'Sales')}</th>
@@ -122,7 +126,8 @@ export default function FarmRecordPrint({ lang, record, score, farmerName, distr
             </thead>
             <tbody>
               {seasons.map(({ season, totals: st }) => {
-                const pv = profitView(st, lang);
+                const left = cropLeftOf(season, st.soldMon);
+                const pv = profitView(st, lang, left);
                 const plot = plotNameFor(plots, season.plotId);
                 return (
                   <tr key={season.id} className="break-inside-avoid">
@@ -152,7 +157,12 @@ export default function FarmRecordPrint({ lang, record, score, farmerName, distr
                         '-'
                       )}
                     </td>
-                    <td className={NUM}>{pv.tone ? pv.text : '-'}</td>
+                    <td className={NUM}>
+                      {pv.tone ? pv.text : '-'}
+                      {pv.tone && pv.tone !== 'no_costs' && cropLeftNote(left, lang) && (
+                        <span className="block text-[9pt]">{cropLeftNote(left, lang)}</span>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
@@ -170,8 +180,8 @@ export default function FarmRecordPrint({ lang, record, score, farmerName, distr
         )}
         <p className="mt-1 text-[9pt]">
           {t(
-            'লাভ বা ক্ষতি = বিক্রির আয় - লেখা খরচ। শুধু যে মৌসুমে বিক্রি ও খরচ দুটোই লেখা আছে, তার হিসাব ধরা হয়েছে।',
-            'Profit or loss = money from sales minus the costs noted. Only seasons with both a sale and costs noted are counted.'
+            'লাভ বা ক্ষতি = বিক্রির আয় - লেখা খরচ। যে মৌসুমে বিক্রি ও খরচ দুটোই লেখা আছে, শুধু তার হিসাব ধরা হয়েছে; ফসল নষ্ট হলে (০ মণ) পুরো খরচ ক্ষতি।',
+            'Profit or loss = money from sales minus the costs noted. Only seasons with both a sale and costs noted are counted; a failed crop (0 mon) loses all its costs.'
           )}
           {totals.profit !== null && totals.incomeWithoutCosts > 0 && (
             <>

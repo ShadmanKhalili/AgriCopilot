@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { toBn } from '../utils/banglaNum';
 import { MapPin, Navigation, Search, Check, X, Loader2, Compass } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { geoData, savedFarmSpot, District, Upazila } from '../utils/geoData';
@@ -207,7 +208,7 @@ export default function RegionModal({
             {/* Districts Column */}
             <div className="overflow-y-auto p-3 max-h-56 sm:max-h-80 custom-scrollbar">
               <div className="text-[11px] font-black uppercase tracking-wider text-gray-400 px-2 py-1 mb-1">
-                {lang === 'bn' ? 'জেলাসমূহ' : 'Districts'} ({filteredDistricts.length})
+                {lang === 'bn' ? 'জেলাসমূহ' : 'Districts'} ({lang === 'bn' ? toBn(filteredDistricts.length) : filteredDistricts.length})
               </div>
               <div className="space-y-1">
                 {filteredDistricts.map((district) => {

@@ -1,3 +1,4 @@
+import { withoutDosesIn } from '../utils/doseFilter';
 import { fixSchemeLinks } from '../utils/schemeLinks';
 import { createSlotLimiter } from './aiQueue';
 import type { GoogleGenAI } from '@google/genai';
@@ -328,7 +329,8 @@ const outputRules = (lang: string) => `
       WRITING RULES:
       - Write all farmer-facing text in ${lang === 'bn' ? 'Bangla' : 'English'}.${lang === 'bn' ? ' Use only Bengali script, plus Latin letters for an international product or chemical name that has no common Bangla spelling.' : ''} Never use characters from any other script, such as Japanese, Chinese, Korean, Hindi or Arabic. Check every name for this before you answer.
       - Name a pesticide or fungicide only if you are sure of its spelling and that it is sold in Bangladesh. Otherwise describe the type of product and tell the farmer to ask their local SAAO or a licensed dealer.
-      - Never invent a dose, price, phone number, scheme or statistic. If you do not know, say so.`;
+      - Never give a pesticide or fertiliser dose, mixing rate or brand name, even if you are sure of it, and never state a number of days to wait before harvest. Say to follow the product label and ask the local agriculture officer (SAAO).
+      - Never invent a price, phone number, scheme or statistic. If you do not know, say so.`;
 
 /**
  * Rules for reading crop photos. Without them the model gave 85-90% to drawings
@@ -601,7 +603,7 @@ ${outputRules(lang)}
       - 'possibleDiseases': AT LEAST 3 ranked candidate conditions. Every candidate must carry a score and the evidence behind it. This is the most important field for accuracy: a bare list of names is useless, because the farmer cannot tell a well-supported guess from a wild one.
       - 'differentialDiagnosis': An explanation of why it is the final disease and NOT the others.
       - DO NOT provide specific chemical/nutrient percentages (e.g., N/P/K %) as these cannot be reliably diagnosed from images alone. Instead, suggest general nutritional health based on vigor and color.
-      - STRICT LEGAL & REGULATORY SAFETY: Under Bangladesh Pesticide Rules & DAE standards, STRICTLY FORBIDDEN from recommending banned, restricted, or WHO Class Ia/Ib chemicals (e.g., Paraquat, Endosulfan, Monocrotophos, Dichlorvos, Phosphamidon, Carbofuran). Always recommend Integrated Pest Management (IPM), biological controls, or DAE-registered modern compounds (e.g., Chlorantraniliprole, Cartap, Mancozeb, Azoxystrobin, Trichoderma). For any chemical recommendation, you MUST explicitly state the Pre-Harvest Interval (PHI / অপেক্ষমাণ সময়) and recommend consulting the local DAE Sub-Assistant Agriculture Officer (SAAO / উপ-সহকারী কৃষি কর্মকর্তা).
+      - STRICT LEGAL & REGULATORY SAFETY: Under Bangladesh Pesticide Rules & DAE standards, STRICTLY FORBIDDEN from recommending banned, restricted, or WHO Class Ia/Ib chemicals (e.g., Paraquat, Endosulfan, Monocrotophos, Dichlorvos, Phosphamidon, Carbofuran). Always recommend Integrated Pest Management (IPM), biological controls, or DAE-registered modern compounds (e.g., Chlorantraniliprole, Cartap, Mancozeb, Azoxystrobin, Trichoderma). For any chemical recommendation, tell the farmer to keep the Pre-Harvest Interval (PHI / অপেক্ষমাণ সময়) printed on the label, without stating a number, and recommend consulting the local DAE Sub-Assistant Agriculture Officer (SAAO / উপ-সহকারী কৃষি কর্মকর্তা).
       
       Return the response in the following JSON format:
       {
@@ -674,7 +676,7 @@ ${outputRules(lang)}
         throw new Error("AI returned an empty response.");
       }
       
-      return parseJsonResponse(response.text);
+      return withoutDosesIn(parseJsonResponse(response.text));
     } catch (error) {
       console.error("AI Service Error (Diagnose Crop):", error);
       // If the upstream rejected the request schema or the media resolution,
@@ -746,8 +748,8 @@ ${outputRules(lang)}
       
       STEP 3: FINAL ASSESSMENT
       - Give your most likely diagnosis and say how sure you are.
-      - Name the type of treatment. Give a dose only if it is the standard rate you are sure of, and tell the farmer to follow the product label and confirm with the local SAAO.
-      - Tell the farmer to follow the pre-harvest interval on the product label. Do not invent one.
+      - Name the type of treatment. Give no dose or mixing rate: tell the farmer to follow the product label and ask the local SAAO.
+      - Tell the farmer to follow the pre-harvest interval on the product label. Do not state one.
 
       CRITICAL: Translate all fields to ${lang === 'bn' ? 'Bangla' : 'English'}.
       
@@ -760,7 +762,7 @@ ${outputRules(lang)}
         "differentialReasoning": "The evidence that supports your conclusion and makes the alternatives less likely (markdown).",
         "detailedDiagnosis": "Final expert conclusion with physiological context (markdown).",
         "recoveryTimeline": "Actionable timeline: Day 1, Week 1, Month 1 (markdown).",
-        "advancedTreatment": "Chemical and organic options with safety rules. Follow the rules above on doses (markdown).",
+        "advancedTreatment": "Chemical and organic options with safety rules. No doses, mixing rates, brand names or waiting days (markdown).",
         "environmentalContext": "General seasonal conditions that favour this problem, from general knowledge (markdown).",
         "biologicalCause": "Technical Pathogen details (provide this last)."
       }`;
@@ -805,7 +807,7 @@ ${outputRules(lang)}
         throw new Error("AI returned an empty response.");
       }
       
-      return parseJsonResponse(response.text);
+      return withoutDosesIn(parseJsonResponse(response.text));
     } catch (error) {
       console.error("AI Service Error (Deep Diagnose Crop):", error);
       // Drop the optional media-resolution strictness and let the retry go
@@ -1137,7 +1139,7 @@ export const getPlantingRecommendations = async (
         Number.isFinite(satelliteData.ndvi) &&
         Number.isFinite(satelliteData.ndmi)
       ) {
-        satelliteContext = `SATELLITE DATA (clear images of the last 30 days, about 200 m around the farmer's saved position, so it covers several plots and may not be their field): NDVI (greenness): ${satelliteData.ndvi.toFixed(2)}, NDMI (wetness): ${satelliteData.ndmi.toFixed(2)}. Treat it as weak background only. Never use it to say a crop is sick, or to advise irrigation or fertiliser.`;
+        satelliteContext = `SATELLITE DATA (clear image ${/^\d{4}-\d{2}-\d{2}$/.test(String(satelliteData.imageDate)) ? `taken on ${satelliteData.imageDate}` : 'of the last 30 days'}, about 200 m around the farmer's saved position, so it covers several plots and may not be their field): NDVI (greenness): ${satelliteData.ndvi.toFixed(2)}, NDMI (wetness): ${satelliteData.ndmi.toFixed(2)}. Treat it as weak background only. Never use it to say a crop is sick, or to advise irrigation or fertiliser.`;
       }
 
       const prompt = `You are an expert agricultural recommendation engine for Bangladesh.${outputRules(lang)}
@@ -1159,6 +1161,7 @@ export const getPlantingRecommendations = async (
       - Recommend the Top 3 crops.
       - Suggest 1-2 crops to AVOID.
       - Suggest 1 diversification crop.
+      - Give no profit, margin, price or yield number: you have no price or cost data here.
       - Language: ${lang === 'bn' ? 'Bangla' : 'English'}.
 
       RESPONSE FORMAT (JSON):
@@ -1166,7 +1169,6 @@ export const getPlantingRecommendations = async (
         "recommended": [
           {
             "crop": "Crop Name",
-            "expectedMargin": "Estimated net margin",
             "reasons": ["Reason 1"],
             "detailedAnalysis": "...",
             "riskLevel": "Low" | "Medium" | "High",
@@ -1196,13 +1198,12 @@ export const getPlantingRecommendations = async (
                 type: Type.OBJECT,
                 properties: {
                   crop: { type: Type.STRING },
-                  expectedMargin: { type: Type.STRING },
                   reasons: { type: Type.ARRAY, items: { type: Type.STRING } },
                   detailedAnalysis: { type: Type.STRING },
                   riskLevel: { type: Type.STRING },
                   riskReason: { type: Type.STRING }
                 },
-                required: ['crop', 'expectedMargin', 'reasons', 'detailedAnalysis', 'riskLevel', 'riskReason']
+                required: ['crop', 'reasons', 'detailedAnalysis', 'riskLevel', 'riskReason']
               }
             },
             avoid: {
@@ -1238,7 +1239,7 @@ export const getPlantingRecommendations = async (
         model: getModelName(isAdvanced)
       });
       
-      return parseJsonResponse(response.text);
+      return withoutDosesIn(parseJsonResponse(response.text));
     } catch (error) {
       console.error("AI Service Error (Planting Recommendations):", error);
       throw error;

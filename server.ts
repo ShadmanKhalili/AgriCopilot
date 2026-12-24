@@ -209,7 +209,9 @@ async function startServer() {
           // AdSense's invalid-traffic check (sodar) runs in a frame here.
           "https://ep2.adtrafficquality.google"
         ],
-        "frame-ancestors": ["'self'", "https://*.google.com", "https://*.googleusercontent.com", "https://*.web.app", "https://*.firebaseapp.com"],
+        // The AI Studio preview shows this server inside its own page. The live site
+        // is served by Netlify, where netlify.toml allows no other site to frame it.
+        "frame-ancestors": isProduction ? ["'self'", "https://aistudio.google.com", "https://ai.studio", "https://*.usercontent.goog"] : null,
       },
     },
     crossOriginEmbedderPolicy: false,

@@ -17,9 +17,12 @@ interface Props {
 /** Who runs the scheme: government, NGO or a private company. */
 export default function ProviderFilter({ lang, value, onChange, counts }: Props) {
   const bn = lang === 'bn';
+  // With only one kind of provider there is nothing to choose.
+  if (value === 'all' && FILTERS.filter((f) => f !== 'all' && counts[f] > 0).length < 2) return null;
   return (
     <div role="group" aria-label={bn ? 'কারা দিচ্ছে' : 'Who offers it'} className="flex flex-wrap gap-2">
-      {FILTERS.map((f) => {
+      {/* A choice that would show nothing is left out. */}
+      {FILTERS.filter((f) => f === 'all' || f === value || counts[f] > 0).map((f) => {
         const active = value === f;
         const count = bn ? toBn(counts[f]) : String(counts[f]);
         return (

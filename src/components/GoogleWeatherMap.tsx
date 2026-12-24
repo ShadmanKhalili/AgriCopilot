@@ -153,7 +153,7 @@ export default function GoogleWeatherMap({ coords, temp, condition, rainChance, 
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h4 className="text-sm sm:text-sm font-bold text-stone-900 dark:text-stone-100">
-                {lang === 'bn' ? 'খামার ও মাইক্রোক্লাইমেট অবস্থান মানচিত্র' : 'Farm & Microclimate Location Map'}
+                {lang === 'bn' ? 'খামারের মানচিত্র' : 'Farm & Microclimate Location Map'}
               </h4>
               <span className="inline-flex items-center gap-1 text-sm font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60">
                 <ShieldCheck className="w-2.5 h-2.5" />

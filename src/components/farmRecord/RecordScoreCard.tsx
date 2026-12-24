@@ -119,7 +119,7 @@ export default function RecordScoreCard({ lang }: Props) {
 
       {!uid && (
         <p className="text-base font-semibold text-stone-800 dark:text-stone-200">
-          {bn ? 'আপনার খামার রেকর্ড স্কোর পেতে সাইন ইন করুন।' : 'Sign in to get your farm record score.'}
+          {bn ? 'আপনার খামার রেকর্ড স্কোর পেতে ঢুকুন।' : 'Sign in to get your farm record score.'}
         </p>
       )}
 

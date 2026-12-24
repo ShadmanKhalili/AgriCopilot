@@ -12,7 +12,7 @@
  * `provided`. The verdicts always come from `farm-actions.ts`.
  */
 
-import { dayConditionsFromFeed, farmActions, todayActionInput, todayConditionsFromFeed, type TodayConditions } from './farm-actions.ts';
+import { dayConditionsFromFeed, farmActions, localHourOf, SPRAY_LAST_HOUR, todayActionInput, todayConditionsFromFeed, type TodayConditions } from './farm-actions.ts';
 import { dhakaDay, type PriceFacts, type RuleFact, type WeatherFacts } from './farmer-context.ts';
 import type { TodayReading } from './assistant-core.ts';
 import { canonicalCrop, feedProvider, matchMarket } from './assistant-tools.ts';
@@ -85,10 +85,19 @@ const factsFromConditions = (c: TodayConditions, asOf: string | null, source: st
   rules: farmActions(todayActionInput(c)).map((a) => ({ kind: a.kind, status: a.status, reason: a.reason })),
 });
 
+/**
+ * A briefing is for the day: made before dawn it must not say "it is night", for
+ * it is read all morning. Made after dark it is only read that evening, so then
+ * the night rule holds.
+ */
+const forTheDay = (c: TodayConditions): TodayConditions =>
+  ({ ...c, hour: c.hour !== undefined && c.hour > SPRAY_LAST_HOUR ? c.hour : undefined });
+
 /** Today's weather and the three verdicts from the weather feed; null when it has no current reading. */
 export const todayFactsFromFeed = (feed: unknown): TodayFacts | null => {
-  const c = todayConditionsFromFeed(feed);
-  if (!c) return null;
+  const now = todayConditionsFromFeed(feed);
+  if (!now) return null;
+  const c = forTheDay(now);
   const time = (feed as any)?.current?.time;
   return factsFromConditions(c, typeof time === 'string' ? time.slice(0, 40) : null, feedProvider(feed));
 };
@@ -108,14 +117,17 @@ export const dayFactsFromFeed = (feed: unknown): TodayFacts | null => {
 /** Today's weather and verdicts from the phone's own checked reading (`validateTodayReading`). */
 export const todayFactsFromReading = (reading: TodayReading): TodayFacts =>
   factsFromConditions(
-    {
+    forTheDay({
       temp: reading.temp,
+      tempRestOfDay: reading.tempRestOfDay,
+      windRestOfDay: reading.windRestOfDay,
+      hour: localHourOf(reading.readingAt) ?? undefined,
       humidity: reading.humidity ?? undefined,
       windSpeed: reading.windSpeed ?? undefined,
       rainChanceToday: reading.rainChanceToday ?? undefined,
       rainChanceNext12h: reading.rainChanceNext12h ?? undefined,
       soilMoisture: reading.soilMoisture ?? undefined,
-    },
+    }),
     reading.readingAt,
     null
   );

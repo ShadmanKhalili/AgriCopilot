@@ -11,7 +11,7 @@ import { fixSchemeRecord } from '../utils/schemeLinks';
 import { CURRENT_PDF_SCHEMES, SEED_ELIGIBILITY_TAGS, seedGovSchemes } from '../data/seedSchemes';
 import ReactMarkdown from 'react-markdown';
 import { ASSISTANT_NAME } from '../constants/names';
-import { topicLabel } from './schemes/topicLabels';
+import { topicLabel, topicsOf } from './schemes/topicLabels';
 import toast from 'react-hot-toast';
 import { useUiMode } from '../context/useUiMode';
 import ListenButton from './ui/ListenButton';
@@ -21,6 +21,7 @@ import { mainCropLabel } from '../data/mainCrops';
 import {
   filterByProvider, matchSchemes, resolveEligibilityTags, type EligibilityTags, type ProviderFilter as ProviderChoice,
 } from '../utils/schemeMatch';
+import { onePerTopic } from '../utils/schemeTopics';
 import type { GovScheme } from './schemes/types';
 import FullSchemeCard from './schemes/FullSchemeCard';
 import ForYouSection from './schemes/ForYouSection';
@@ -43,6 +44,13 @@ interface ChatMessage {
   role: 'user' | 'model';
   text: string;
 }
+
+/** Schemes written and checked by hand, kept over a copy the AI search found. */
+const CHECKED_BY_ID = new Map((CURRENT_PDF_SCHEMES as GovScheme[]).map((s) => [s.id, s]));
+const CHECKED_IDS: ReadonlySet<string> = new Set(CHECKED_BY_ID.keys());
+
+/** Cards shown in "For you" before "Show more". */
+const FOR_YOU_SHOWN = 5;
 
 export default function GovSchemes({ lang, globalLocation }: Props) {
   const [isSyncing, setIsSyncing] = useState(false);
@@ -124,18 +132,20 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
   // Ensure UI-level uniqueness by ID and Title
   const deduplicatedSchemes = React.useMemo(() => {
     const seen = new Set();
-    return rawSchemes.filter(scheme => {
+    const unique = rawSchemes.filter(scheme => {
       const titleKey = scheme.title?.en?.toLowerCase().trim();
       if (seen.has(scheme.id) || (titleKey && seen.has(titleKey))) return false;
       seen.add(scheme.id);
       if (titleKey) seen.add(titleKey);
       return true;
     });
+    // A checked scheme is shown in its checked words, whatever a later search wrote over the saved copy.
+    return onePerTopic(unique, CHECKED_IDS).map((s) => (CHECKED_BY_ID.has(s.id) ? { ...s, ...CHECKED_BY_ID.get(s.id)! } : s));
   }, [rawSchemes]);
 
   const uniqueTags = React.useMemo(() => [
     'All', 
-    ...Array.from(new Set(deduplicatedSchemes.flatMap(s => s.tags || [])))
+    ...Array.from(new Set(deduplicatedSchemes.flatMap(s => topicsOf(s.tags))))
   ], [deduplicatedSchemes]);
 
   // Eligibility tags: the record's own, else the seeded ones for the same id
@@ -150,7 +160,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
   const topicSchemes = React.useMemo(() => {
     return selectedTag === 'All'
       ? deduplicatedSchemes
-      : deduplicatedSchemes.filter(s => s.tags?.includes(selectedTag));
+      : deduplicatedSchemes.filter(s => topicsOf(s.tags).includes(selectedTag));
   }, [deduplicatedSchemes, selectedTag]);
 
   const providerCounts = React.useMemo(() => {
@@ -182,6 +192,8 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
     [deduplicatedSchemes, mainCrop, place?.district, landFacts.landDecimals, landFacts.tenure, tagsOf]
   );
 
+  const forYouIds = React.useMemo(() => new Set(forYou.slice(0, FOR_YOU_SHOWN).map((m) => m.scheme.id)), [forYou]);
+
   // Real-time listener for schemes
   useEffect(() => {
     const q = query(collection(db, 'gov_schemes'), orderBy('lastUpdated', 'desc'));
@@ -195,7 +207,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
       handleFirestoreError(error, OperationType.GET, 'gov_schemes');
     });
 
-    return () => unsubscribe();
+  return () => unsubscribe();
   }, []);
 
   const handleSync = async () => {
@@ -243,7 +255,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
     <motion.div 
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="space-y-4 md:space-y-6 w-full px-4"
+      className="easy-read space-y-4 md:space-y-6 w-full px-4"
     >
       {simple ? (
       <div className="rounded-3xl bg-white dark:bg-[#0c1c13] border border-stone-200 dark:border-emerald-900/50 p-4 shadow-sm flex items-center gap-3">
@@ -321,7 +333,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
                       <div className="flex items-center gap-3">
                         {isSyncing ? <Loader2 className="w-5 h-5 animate-spin" /> : <RefreshCcw className="w-5 h-5" />}
                         <div className="flex flex-col items-start">
-                          <span>{isSyncing ? (lang === 'bn' ? 'এআই সিঙ্কিং শুরু...' : 'INITIALIZING SYNC...') : (lang === 'bn' ? 'এআই দিয়ে সিঙ্ক করুন' : 'TRIGGER AI SYNC')}</span>
+                          <span>{isSyncing ? (lang === 'bn' ? 'এআই দিয়ে আনা হচ্ছে...' : 'INITIALIZING SYNC...') : (lang === 'bn' ? 'এআই দিয়ে সিঙ্ক করুন' : 'TRIGGER AI SYNC')}</span>
                           {isSyncing && (
                             <motion.span 
                               initial={{ opacity: 0, y: 5 }}
@@ -352,9 +364,6 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 border-t border-white/10 pt-10">
                 {[
                   { label: 'Active Catalogs', value: allSchemes.length, icon: Globe, color: 'text-blue-400' },
-                  { label: 'Search Index', value: 'Google Cloud', icon: Search, color: 'text-emerald-400' },
-                  { label: 'Security Level', value: 'Level 5', icon: ShieldCheck, color: 'text-orange-400' },
-                  { label: 'Last System Sync', value: 'Synced', icon: Clock, color: 'text-purple-400' }
                 ].map((stat, i) => (
                   <motion.div 
                     key={i} 
@@ -384,7 +393,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
             {plotsLoaded && (
               <LandFactsCard lang={lang} facts={landFacts} answers={landAnswers} onSave={setLandAnswers} guest={isGuest || !user} />
             )}
-            <ForYouSection lang={lang} matches={forYou} labels={farmerLabels} onAsk={handleStartChat} />
+            <ForYouSection lang={lang} matches={forYou} labels={farmerLabels} onAsk={handleStartChat} initialCount={FOR_YOU_SHOWN} />
             <AllSchemesSection
               lang={lang}
               schemes={filteredSchemes}
@@ -395,6 +404,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
               topic={selectedTag}
               onTopicChange={setSelectedTag}
               onAsk={handleStartChat}
+              alreadyShown={forYouIds}
             />
           </>
         ) : (
@@ -431,7 +441,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
                         : 'bg-white text-gray-400 border-gray-100 hover:border-blue-200 hover:text-blue-600'
                     }`}
                   >
-                    {topicLabel(tag, lang === 'bn')}
+                    {tag === 'All' ? (lang === 'bn' ? 'সব বিভাগ' : 'All topics') : topicLabel(tag, lang === 'bn')}
                   </motion.button>
                 ))}
               </div>

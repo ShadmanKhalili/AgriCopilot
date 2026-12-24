@@ -181,7 +181,7 @@ describe('weekSignalsFromFeed', () => {
   it('chooses the headline by rule from the day', () => {
     const headlines = weekSignalsFromFeed(feed).map((d) => d.headline.en);
     expect(headlines).toEqual([
-      'Good day to spray and fertilise. Irrigate too.',
+      'Good day to spray and fertilise. Check the field and irrigate too.',
       'Rain likely. Do not spray or fertilise.',
       'Rain possible. Check the sky before spraying or fertilising.',
       'Hot day. Spray early morning or evening.',

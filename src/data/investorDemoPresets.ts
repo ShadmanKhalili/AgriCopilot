@@ -34,7 +34,6 @@ export interface DemoPreset {
   organicStepsEn: string[];
   chemicalStepsBn: string[];
   chemicalStepsEn: string[];
-  harvestIntervalDays: number;
   pitchNoteBn: string;
   pitchNoteEn: string;
   sampleVoicePromptBn: string;
@@ -310,30 +309,29 @@ export const INVESTOR_DEMO_PRESETS: DemoPreset[] = [
     culturalStepsBn: [
       'জমির দাঁড়ানো পানি অবিলম্বে নিষ্কাশন করে ৩ দিন জমি শুকিয়ে নিন।',
       'ইউরিয়া সারের উপরিপ্রয়োগ সম্পূর্ণ বন্ধ রাখুন।',
-      'প্রতি বিঘায় অতিরিক্ত ৫ কেজি পটাশ (MOP) সার প্রয়োগ করুন।'
+      'পটাশ (MOP) সার লাগবে কি না, উপ-সহকারী কৃষি কর্মকর্তার কাছে জেনে নিন।'
     ],
     culturalStepsEn: [
       'Drain standing field water immediately and dry the plot for 3 days.',
       'Completely suspend all top-dressing urea fertilizer.',
-      'Apply additional 5 kg Muriate of Potash (MOP) per bigha to reinforce cell walls.'
+      'Ask the local agriculture officer whether the field needs potash (MOP).'
     ],
     organicStepsBn: [
-      'জৈব নিম নির্যাস ৫% বা প্রতি লিটার পানিতে ৫ গ্রাম তাজা কাঁচা গোবর ও চুন গুলে পাতলা করে স্প্রে করুন।',
-      'সুডোমোনাস ফ্লুরোসেন্স (Pseudomonas fluorescens) প্রতি লিটারে ৫ গ্রাম মিশিয়ে স্প্রে করুন।'
+      'নিম নির্যাস স্প্রে করা যায়। মাত্রা প্যাকেটের লেবেল দেখে নিন।',
+      'সুডোমোনাস ফ্লুরোসেন্স (Pseudomonas fluorescens) ব্যবহার করা যায়। মাত্রা প্যাকেটের লেবেল দেখে নিন।'
     ],
     organicStepsEn: [
-      'Foliar spray 5% fresh neem kernel extract or mild bio-lime slurry.',
-      'Apply beneficial antagonistic biocontrol Pseudomonas fluorescens @ 5g/L.'
+      'Neem extract can be sprayed. Follow the label.',
+      'Pseudomonas fluorescens can be used. Follow the label.'
     ],
     chemicalStepsBn: [
-      'কপার হাইড্রোক্সাইড (যেমন: চ্যাম্প ৭৭ ডব্লিউপি) প্রতি লিটার পানিতে ২ গ্রাম হারে মিশিয়ে স্প্রে করুন।',
-      'অথবা থিওভিট বা কাসুগামাইসিন (কাসুমিন ২% এল) প্রতি লিটারে ২ মিলি হারে মিশিয়ে বিকেলে স্প্রে করুন।'
+      'কপার হাইড্রোক্সাইড জাতীয় ওষুধ। মাত্রা প্যাকেটের লেবেল দেখে নিন।',
+      'অথবা কাসুগামাইসিন জাতীয় ওষুধ, বিকেলে। কেনার আগে কৃষি কর্মকর্তাকে জিজ্ঞেস করুন।'
     ],
     chemicalStepsEn: [
-      'Copper Hydroxide (Champ 77 WP) @ 2g per liter of clean water.',
-      'Or Kasugamycin 2% SL (Kasumin) @ 2ml/L applied during clear non-rainy afternoon.'
+      'A copper hydroxide product. Follow the label.',
+      'Or a kasugamycin product, on a dry afternoon. Ask the agriculture officer before buying.'
     ],
-    harvestIntervalDays: 14,
     pitchNoteBn: 'বাংলাদেশের প্রধান খাদ্য শস্য। বার্ষিক ৪৫০ মিলিয়ন ডলারের সম্ভাব্য ফসলহানি রক্ষা করে।',
     pitchNoteEn: '#1 Staple crop in Bangladesh; safeguards $450M annual crop loss across 11M hectares.',
     sampleVoicePromptBn: 'আমি দেখছি ধানের পাতায় ঢেউ খেলানো দাগ ও অগ্রভাগ শুকিয়ে যাওয়া। এটি জ্যান্থোমোনাস ব্যাকটিরিয়াল ব্লাইট। জমিতে পানি জমে আছে কি না জানাবেন কি?',
@@ -386,22 +384,21 @@ export const INVESTOR_DEMO_PRESETS: DemoPreset[] = [
       'Avoid overhead sprinkler irrigation.'
     ],
     organicStepsBn: [
-      'বোর্দো মিশ্রণ (১% কপার সালফেট ও চুন) কুয়াশাচ্ছন্ন আবহাওয়ার আগেই স্প্রে করুন।',
+      'কুয়াশার আগে বোর্দো মিশ্রণ স্প্রে করা যায়। বানানোর নিয়ম কৃষি কর্মকর্তার কাছে জেনে নিন।',
       'ট্রাইকোডার্মা ভিরিডি (Trichoderma viride) মাটিতে প্রয়োগ করুন।'
     ],
     organicStepsEn: [
-      'Apply preventive 1% Bordeaux mixture prior to prolonged fog.',
+      'Bordeaux mixture can be sprayed before long fog. Ask the agriculture officer how to make it.',
       'Soil drench with Trichoderma viride bio-antagonist.'
     ],
     chemicalStepsBn: [
-      'সাইমোক্সানিল ৮% + ম্যানকোজেব ৬৪% (যেমন: কারজেট এম৮) প্রতি লিটার পানিতে ২.৫ গ্রাম হারে মিশিয়ে স্প্রে করুন।',
-      'অথবা মেটাল্যাক্সিল + ম্যানকোজেব (রিডোমিল গোল্ড) প্রতি লিটারে ২ গ্রাম হারে ৭ দিন পরপর ২ বার প্রয়োগ করুন।'
+      'সাইমোক্সানিল ও ম্যানকোজেব মেশানো ওষুধ। মাত্রা প্যাকেটের লেবেল দেখে নিন।',
+      'অথবা মেটাল্যাক্সিল ও ম্যানকোজেব মেশানো ওষুধ। কেনার আগে কৃষি কর্মকর্তাকে জিজ্ঞেস করুন।'
     ],
     chemicalStepsEn: [
-      'Cymoxanil 8% + Mancozeb 64% (Curzate M8) @ 2.5g/L water.',
-      'Or Metalaxyl + Mancozeb (Ridomil Gold) @ 2g/L water sprayed with thorough canopy coverage.'
+      'A cymoxanil and mancozeb product. Follow the label.',
+      'Or a metalaxyl and mancozeb product. Ask the agriculture officer before buying.'
     ],
-    harvestIntervalDays: 7,
     pitchNoteBn: 'উচ্চ মূল্যের শীতকালীন সবজি। ৪৮ ঘণ্টার মধ্যে সম্পূর্ণ জমি নষ্ট হওয়া থেকে রক্ষা করে।',
     pitchNoteEn: 'High-value vegetable; early AI detection prevents 100% loss within 48h fog window.',
     sampleVoicePromptBn: 'টমেটো পাতার গায়ে গাঢ় বাদামি ছোপ ও উল্টোপিঠে সাদা ছত্রাক দেখছি। এটি মারাত্মক লেট ব্লাইট। অবিলম্বে স্প্রে করা প্রয়োজন।',
@@ -454,22 +451,21 @@ export const INVESTOR_DEMO_PRESETS: DemoPreset[] = [
       'Ensure balanced container moisture without waterlogging.'
     ],
     organicStepsBn: [
-      'নিম তেল (প্রতি লিটার পানিতে ৫ মিলি + সামান্য ডিটারজেন্ট) মিশিয়ে ৭ দিন পরপর স্প্রে করুন।',
-      'সাবান পানির হালকা স্প্রে (প্রতি লিটারে ২ গ্রাম) পোকার কীড়া দমন করে।'
+      'নিম তেল স্প্রে করা যায়। মাত্রা প্যাকেটের লেবেল দেখে নিন।',
+      'সাবান পানির হালকা স্প্রে পোকার কীড়া কমাতে পারে।'
     ],
     organicStepsEn: [
-      'Organic cold-pressed Neem Oil @ 5ml/L + 2 drops mild dish soap every 7 days.',
+      'Neem oil can be sprayed. Follow the label.',
       'Foliar spray with biological Bacillus thuringiensis (Bt).'
     ],
     chemicalStepsBn: [
-      'ইমিডাক্লোপ্রিড (যেমন: এডমায়ার ২০ এসএল) প্রতি লিটার পানিতে ০.৫ মিলি হারে স্প্রে করুন।',
-      'ক্যাংকার প্রতিরোধে কপার অক্সিক্লোরাইড (যেমন: কুপ্রোফিক্স) প্রতি লিটারে ২ গ্রাম মিশিয়ে স্প্রে করুন।'
+      'ইমিডাক্লোপ্রিড জাতীয় ওষুধ। মাত্রা প্যাকেটের লেবেল দেখে নিন।',
+      'ক্যাংকারের জন্য কপার অক্সিক্লোরাইড জাতীয় ওষুধ। কেনার আগে কৃষি কর্মকর্তাকে জিজ্ঞেস করুন।'
     ],
     chemicalStepsEn: [
-      'Imidacloprid 20 SL (Admire) @ 0.5ml/L targeting new flush growth.',
-      'Copper Oxychloride (Cuproxat/Kuprofix) @ 2g/L for bacterial canker suppression.'
+      'An imidacloprid product on new growth. Follow the label.',
+      'A copper oxychloride product for canker. Ask the agriculture officer before buying.'
     ],
-    harvestIntervalDays: 10,
     pitchNoteBn: 'ঢাকা-চট্টগ্রামের ৩৫ লাখ শহুরে ছাদ বাগানিদের জন্য অ্যাপের পরিধি বিস্তৃত করার চমৎকার উদাহরণ।',
     pitchNoteEn: 'Demonstrates TAM expansion into 3.5M urban rooftop gardeners across Dhaka & Chittagong.',
     sampleVoicePromptBn: 'আপনার কাগজি লেবুর পাতার রুপালি সুড়ঙ্গ লিফ মাইনার পোকার কাজ। আর উঁচু বাদামি দাগগুলো ক্যাংকার। টবের পানি দেওয়ার নিয়ম কেমন?',
@@ -530,14 +526,13 @@ export const INVESTOR_DEMO_PRESETS: DemoPreset[] = [
       'Repot into well-aerated chunky aroid mix (orchid bark + perlite + coco coir).'
     ],
     chemicalStepsBn: [
-      'কার্বেনডাজিম (যেমন: ব্য়াভিস্টিন ৫০ ডব্লিউপি) প্রতি লিটার পানিতে ১ গ্রাম গুলে শেকড়ের গোড়ায় ঢালুন।',
-      'হাইড্রোজেন পারঅক্সাইড ৩% দ্রবণের ২ চামচ প্রতি লিটার পানিতে মিশিয়ে শেকড়ে অক্সিজেন সরবরাহ বৃদ্ধি করুন।'
+      'শেকড়ের গোড়ায় কার্বেনডাজিম জাতীয় ওষুধ। কেনার আগে কৃষি কর্মকর্তাকে জিজ্ঞেস করুন।',
+      'আবার পানি দেওয়ার আগে মাটি ভালো করে শুকাতে দিন।'
     ],
     chemicalStepsEn: [
-      'Carbendazim (Bavistin 50 WP) @ 1g/L applied as gentle root drench.',
-      'Or 3% Hydrogen Peroxide (2 tsp/L water) root wash to kill anaerobic pathogens and re-oxygenate root zone.'
+      'A carbendazim product on the roots. Ask the agriculture officer before buying.',
+      'Let the soil dry well before watering again.'
     ],
-    harvestIntervalDays: 0,
     pitchNoteBn: 'লাইফস্টাইল ও আধুনিক অ্যাপার্টমেন্ট প্ল্যান্ট কেয়ার প্রদর্শন করে আন্তর্জাতিক বিনিয়োগকারীদের নজর কাড়ে।',
     pitchNoteEn: 'Highlights consumer lifestyle botany and indoor plant health for global scalability.',
     sampleVoicePromptBn: 'মনস্টেরা পাতার নিচের এই হলুদ হওয়া অতিরিক্ত পানির কারণে হয়েছে। শেকড় পর্যাপ্ত অক্সিজেন পাচ্ছে না। শেষ কবে পানি দিয়েছিলেন?',

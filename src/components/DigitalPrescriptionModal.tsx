@@ -18,12 +18,14 @@ import { audioFeedback } from '../utils/audioFeedback';
 import { copyText } from '../utils/clipboard';
 import { speakChecked } from '../utils/speech';
 import toBn from '../utils/banglaNum';
+import { saveAdvice } from '../utils/savedAdvice';
 import {
   toStorablePrescription,
   stableRxId,
   isSeverityUnknown,
   type PrescriptionData,
 } from '../utils/prescriptionData';
+import { severityWord } from '../utils/severity';
 
 // The Rx payload and the rules for filling it live in one place so the
 // farmer-facing card and the admin audit registry can never disagree about
@@ -248,20 +250,20 @@ export default function DigitalPrescriptionModal({
     const text = `📋 ${lang === 'bn' ? 'ফসলের পরামর্শপত্র' : 'Crop advice sheet'} (${rxId})
 ⚠️ ${lang === 'bn' ? 'এআই পরামর্শ, সরকারি ব্যবস্থাপত্র নয়' : 'AI advice, not an official prescription'}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
-🌾 ${lang === 'bn' ? 'ফসল' : 'Crop'}: ${data.crop} (${data.cropStage || 'Field'})
+🌾 ${lang === 'bn' ? 'ফসল' : 'Crop'}: ${data.crop}${data.cropStage ? ` (${data.cropStage})` : ''}
 📍 ${lang === 'bn' ? 'এলাকা' : 'Location'}: ${data.location}
-🔬 ${lang === 'bn' ? 'রোগ নির্ণয়' : 'Diagnosis'}: ${data.diseaseName} (${severityUnknown ? (lang === 'bn' ? 'তীব্রতা জানা নেই — কৃষি অফিসারকে দেখান' : 'Severity unknown — show an agriculture officer') : data.severity})
-📊 ${lang === 'bn' ? 'নির্ভুলতা' : 'Confidence'}: ${data.confidence !== null && data.confidence !== undefined ? `${lang === 'bn' ? toBn(data.confidence) : data.confidence}%` : (lang === 'bn' ? 'মূল্যায়ন করা হয়নি' : 'Not assessed')}
+🔬 ${lang === 'bn' ? 'রোগ নির্ণয়' : 'Diagnosis'}: ${data.diseaseName} (${severityUnknown ? (lang === 'bn' ? 'তীব্রতা জানা নেই — কৃষি অফিসারকে দেখান' : 'Severity unknown — show an agriculture officer') : severityWord(data.severity, lang)})
+📊 ${lang === 'bn' ? 'এআই-এর নিজের অনুমান' : "The AI's own estimate"}: ${data.confidence !== null && data.confidence !== undefined ? `${lang === 'bn' ? toBn(data.confidence) : data.confidence}%` : (lang === 'bn' ? 'মূল্যায়ন করা হয়নি' : 'Not assessed')}
 
 💊 ${data.chemicalGated ? (lang === 'bn' ? 'রাসায়নিক চিকিৎসা স্থগিত — কৃষি কর্মকর্তার অনুমোদন ছাড়া স্প্রে করবেন না' : 'Chemical treatment withheld — do not spray without an agriculture officer\'s approval') : (lang === 'bn' ? 'এআই পরামর্শ — বোতলের লেবেল মিলিয়ে নিন' : 'AI suggestion — check the product label')}:
 ${data.chemicalGated ? '' : data.chemicalSteps.map((s, i) => `${i + 1}. ${s}`).join('\n')}
-
+${data.organicSteps.length > 0 ? `
 🌱 ${lang === 'bn' ? 'জৈব পদ্ধতি' : 'Organic Protocol'}:
-${data.organicSteps.map((s, i) => `• ${s}`).join('\n')}
-
+${data.organicSteps.map((s) => `• ${s}`).join('\n')}
+` : ''}
 🏛️ ${lang === 'bn' ? 'কৃষি কল সেন্টার' : 'Krishi Helpline'}: 16123
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
-KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
+${lang === 'bn' ? 'স্মার্ট কৃষি সেবা অ্যাপের এআই পরামর্শ। স্প্রে করার আগে কৃষি অফিসারকে দেখান।' : 'AI advice from the AgriCopilot app. Show an agriculture officer before you spray.'}`;
 
     if (!(await copyText(text))) {
       toast.error(lang === 'bn' ? 'কপি করা যায়নি' : 'Could not copy');
@@ -276,35 +278,24 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
   const handleSaveToDossier = async () => {
     if (isSaving) return;
     setIsSaving(true);
-    const saveLocally = () => {
-      try {
-        const existing = JSON.parse(localStorage.getItem('farmer_saved_prescriptions') || '[]');
-        // Keep the whole card, not just three fields — the local dossier is
-        // the only copy a farmer has when the audit registry write is
-        // refused, so a trimmed copy would lose the regimen.
-        existing.unshift({ ...data, date: currentDate });
-        localStorage.setItem('farmer_saved_prescriptions', JSON.stringify(existing.slice(0, 20)));
-        toast.success(lang === 'bn' ? 'এই ফোনে সংরক্ষিত হয়েছে।' : 'Saved on this phone.');
-      } catch (e) {
-        toast.error(lang === 'bn' ? 'সংরক্ষণ করা যায়নি' : 'Error saving');
-      }
-    };
+    // Kept on this phone, whole, and listed again under "Crop doctor".
+    let kept = false;
     try {
-      // The Firestore rules only accept a prescription filed by a signed-in
-      // owner. A signed-out visitor is kept on the local dossier instead of
-      // writing an `anonymous` row into the national audit registry.
-      if (!user) {
-        saveLocally();
-        return;
+      saveAdvice(data, currentDate);
+      kept = true;
+    } catch (e) {
+      console.warn('The advice sheet could not be kept on this phone:', e);
+    }
+    if (kept) toast.success(lang === 'bn' ? 'এই ফোনে রাখা হলো। ফসলের ডাক্তার পাতার নিচে পাবেন।' : 'Kept on this phone, at the bottom of the Crop doctor screen.');
+    else toast.error(lang === 'bn' ? 'এই ফোনে রাখা গেল না। ফোনে জায়গা আছে কি না দেখুন।' : 'Could not be kept on this phone. Check its free space.');
+    try {
+      // A signed-in farmer's sheet also goes to the list an agriculture officer
+      // can check. A visitor who is not signed in has no account to file it under.
+      if (user) {
+        await addDoc(collection(db, 'prescriptions'), toStorablePrescription(data, user.uid, user.displayName || ''));
       }
-      await addDoc(
-        collection(db, 'prescriptions'),
-        toStorablePrescription(data, user.uid, user.displayName || '')
-      );
-      toast.success(lang === 'bn' ? 'খামারের খাতায় সংরক্ষিত হয়েছে।' : 'Saved to your farm record.');
     } catch (err) {
-      console.warn("Could not save to firestore, falling back to local:", err);
-      saveLocally();
+      console.warn('The advice sheet was not sent to the registry:', err);
     } finally {
       setIsSaving(false);
     }
@@ -342,38 +333,38 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
               type="button"
               onClick={handleSaveToDossier}
               disabled={isSaving}
-              className="p-2 sm:px-3 sm:py-1.5 text-xs font-bold text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all border border-stone-200 dark:border-stone-700 flex items-center gap-1.5 cursor-pointer"
-              title={lang === 'bn' ? 'ডসিয়ারে সেভ করুন' : 'Save to Dossier'}
+              className="min-h-[48px] px-3 text-sm font-bold text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all border border-stone-200 dark:border-stone-700 flex items-center gap-1.5 cursor-pointer"
+              title={lang === 'bn' ? 'এই ফোনে রাখুন' : 'Keep on this phone'}
             >
-              <Award className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span className="hidden sm:inline">{lang === 'bn' ? 'ডসিয়ারে সেভ' : 'Save'}</span>
+              <Award className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <span>{lang === 'bn' ? 'ফোনে রাখুন' : 'Keep'}</span>
             </button>
 
             <button
               type="button"
               onClick={handleCopyText}
-              className="p-2 sm:px-3 sm:py-1.5 text-xs font-bold text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all border border-stone-200 dark:border-stone-700 flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[48px] px-3 text-sm font-bold text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all border border-stone-200 dark:border-stone-700 flex items-center gap-1.5 cursor-pointer"
               title={lang === 'bn' ? 'কপি করুন' : 'Copy'}
             >
-              {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{isCopied ? (lang === 'bn' ? 'কপি হয়েছে' : 'Copied') : (lang === 'bn' ? 'কপি' : 'Copy')}</span>
+              {isCopied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+              <span>{isCopied ? (lang === 'bn' ? 'কপি হয়েছে' : 'Copied') : (lang === 'bn' ? 'কপি' : 'Copy')}</span>
             </button>
 
             <button
               type="button"
               onClick={handlePrint}
-              className="p-2 sm:px-3 sm:py-1.5 text-xs font-bold text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all border border-stone-200 dark:border-stone-700 flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[48px] px-3 text-sm font-bold text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all border border-stone-200 dark:border-stone-700 flex items-center gap-1.5 cursor-pointer"
               title={lang === 'bn' ? 'প্রিন্ট করুন' : 'Print'}
             >
-              <Printer className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{lang === 'bn' ? 'প্রিন্ট' : 'Print'}</span>
+              <Printer className="w-4 h-4" />
+              <span>{lang === 'bn' ? 'প্রিন্ট' : 'Print'}</span>
             </button>
 
             <button
               type="button"
               onClick={handleReadAloud}
               disabled={isSpeechLoading}
-              className={`p-2 sm:px-3 sm:py-1.5 text-xs font-bold rounded-xl transition-all border flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+              className={`min-h-[48px] px-3 text-sm font-bold rounded-xl transition-all border flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
                 isSpeaking
                   ? 'bg-emerald-600 text-white border-emerald-500'
                   : 'text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border-stone-200 dark:border-stone-700'
@@ -381,13 +372,13 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
               title={lang === 'bn' ? 'পরামর্শপত্র শুনুন' : 'Listen to the advice sheet'}
             >
               {isSpeechLoading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin" />
               ) : isSpeaking ? (
-                <Square className="w-3.5 h-3.5 fill-current" />
+                <Square className="w-4 h-4 fill-current" />
               ) : (
-                <Volume2 className="w-3.5 h-3.5" />
+                <Volume2 className="w-4 h-4" />
               )}
-              <span className="hidden sm:inline">
+              <span>
                 {isSpeaking ? (lang === 'bn' ? 'থামান' : 'Stop') : (lang === 'bn' ? 'শুনুন' : 'Listen')}
               </span>
             </button>
@@ -396,9 +387,9 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
               type="button"
               onClick={handleDownloadImage}
               disabled={isExporting}
-              className="px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
+              className="min-h-[48px] px-3 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-700 rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
             >
-              <ArrowDownToLine className="w-3.5 h-3.5" />
+              <ArrowDownToLine className="w-4 h-4" />
               <span>{lang === 'bn' ? 'ডাউনলোড' : 'Download PNG'}</span>
             </button>
 
@@ -407,7 +398,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
               onClick={onClose}
               aria-label={lang === 'bn' ? 'পরামর্শপত্র বন্ধ করুন' : 'Close advice sheet'}
               title={lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-100 rounded-xl hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer shrink-0"
+              className="min-h-[48px] min-w-[48px] flex items-center justify-center text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-100 rounded-xl hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
@@ -517,7 +508,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
                   </h3>
                   {data.pathogen && (
                     <p className="text-xs font-mono italic text-emerald-200">
-                      Causal Pathogen: {data.pathogen}
+                      {lang === 'bn' ? 'জীবাণু' : 'Causal pathogen'}: {data.pathogen}
                     </p>
                   )}
                 </div>
@@ -539,16 +530,16 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
                   }`}>
                     {severityUnknown
                       ? (lang === 'bn' ? 'তীব্রতা জানা নেই — কৃষি অফিসারকে দেখান' : 'Severity unknown — show an agriculture officer')
-                      : (lang === 'bn' ? `তীব্রতা: ${data.severity}` : `Severity: ${data.severity}`)}
+                      : (lang === 'bn' ? `তীব্রতা: ${severityWord(data.severity, lang)}` : `Severity: ${data.severity}`)}
                   </div>
                   {/* Confidence or Not Assessed */}
                   {data.confidence !== null && data.confidence !== undefined ? (
                     <div className="bg-white/10 px-3 py-1 rounded-xl text-xs font-bold text-white border border-white/20">
-                      {lang === 'bn' ? toBn(data.confidence) : data.confidence}% {lang === 'bn' ? 'সঠিকতা' : 'Confidence'}
+                      {lang === 'bn' ? `এআই-এর নিজের অনুমান: ${toBn(data.confidence)}%` : `The AI's own estimate: ${data.confidence}%`}
                     </div>
                   ) : (
                     <div className="bg-amber-500/20 text-amber-200 border border-amber-400/40 px-3 py-1 rounded-xl text-xs font-bold">
-                      {lang === 'bn' ? 'সঠিকতা: যাচাই করা হয়নি' : 'Confidence: Not Assessed'}
+                      {lang === 'bn' ? 'কতটা নিশ্চিত: জানা নেই' : 'How sure: not known'}
                     </div>
                   )}
                 </div>
@@ -770,7 +761,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
                       : 'This is an AI-generated advisory. Confirm with your local agriculture officer before applying any chemical.'}
                   </p>
                   <p className="text-[11px] text-emerald-800 font-semibold mt-1">
-                    📞 Helpline: 16123 (Krishi Call Centre) • Free Farmer Support
+                    📞 Helpline: 16123 (Krishi Call Centre)
                   </p>
                 </div>
               </div>
@@ -793,7 +784,7 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-bold text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 rounded-xl"
+            className="min-h-[48px] px-4 text-base font-bold text-stone-800 dark:text-stone-100 bg-stone-100 dark:bg-stone-800 rounded-xl"
           >
             {lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
           </button>
@@ -801,10 +792,10 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
             type="button"
             onClick={handleDownloadImage}
             disabled={isExporting}
-            className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 rounded-xl flex items-center gap-1.5 shadow-sm"
+            className="min-h-[48px] px-4 text-base font-bold text-white bg-emerald-700 rounded-xl flex items-center gap-1.5 shadow-sm"
           >
             <Download className="w-4 h-4" />
-            <span>{lang === 'bn' ? 'পরামর্শপত্র ডাউনলোড' : 'Download advice sheet'}</span>
+            <span>{lang === 'bn' ? 'ডাউনলোড' : 'Download'}</span>
           </button>
         </div>
 

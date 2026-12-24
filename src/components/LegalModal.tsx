@@ -72,7 +72,7 @@ export default function LegalModal({ isOpen, onClose, lang }: Props) {
               </h3>
               <p>
                 {lang === 'bn' 
-                ? 'AgriCopilot সেবা প্রদানের জন্য আপনার জিপিএস লোকেশন (GPS), আপলোড করা ফসলের ছবি এবং ব্যবহারকারীর ডেটা (অ্যাকাউন্টের তথ্য) সংগ্রহ করে। এর উদ্দেশ্য শুধুমাত্র রোগ নির্ণয়, কৃষি পরামর্শ এবং স্থানীয় বাজারদর জানানো।'
+                ? 'AgriCopilot সেবা প্রদানের জন্য আপনার জিপিএস লোকেশন (GPS), দেওয়া ফসলের ছবি এবং ব্যবহারকারীর ডেটা (অ্যাকাউন্টের তথ্য) সংগ্রহ করে। এর উদ্দেশ্য শুধুমাত্র রোগ নির্ণয়, কৃষি পরামর্শ এবং স্থানীয় বাজারদর জানানো।'
                 : 'AgriCopilot collects your physical GPS location, uploaded crop images, and basic user account data to provide localized disease diagnosis, localized planting advice, and market insights.'}
               </p>
             </section>
@@ -84,7 +84,7 @@ export default function LegalModal({ isOpen, onClose, lang }: Props) {
               </h3>
               <p>
                 {lang === 'bn' 
-                ? 'আমরা আপনার আপলোড করা ছবিগুলো বিশ্লেষণের জন্য Google AI সিস্টেমে পাঠাই। আমাদের সিস্টেমে ছবিগুলো সাময়িকভাবে বা আপনার অ্যাকাউন্টে ইতিহাস হিসেবে রাখা হতে পারে। এই ছবি উন্মুক্ত সাধারণ এআই মডেল প্রশিক্ষণের জন্য ব্যবহার করা হয় না।'
+                ? 'আমরা আপনার দেওয়া ছবিগুলো বিশ্লেষণের জন্য Google AI সিস্টেমে পাঠাই। আমাদের সিস্টেমে ছবিগুলো সাময়িকভাবে বা আপনার অ্যাকাউন্টে ইতিহাস হিসেবে রাখা হতে পারে। এই ছবি উন্মুক্ত সাধারণ এআই মডেল প্রশিক্ষণের জন্য ব্যবহার করা হয় না।'
                 : 'Images you upload are processed securely through Google AI to provide a diagnosis. They are temporarily processed and stored securely in your private history. These images are NOT used to train public foundational AI models.'}
               </p>
             </section>

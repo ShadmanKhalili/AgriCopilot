@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { toBn } from '../utils/banglaNum';
 import { 
   Waves, Sun, Droplets, Sprout, 
   PhoneCall, CheckCircle2, AlertCircle, ArrowRight,
@@ -10,15 +11,14 @@ import { findNearestLocation } from '../utils/geoData';
 import { getDistrictClimateRisks, type StressType } from '../utils/climateZones';
 import { RESILIENT_VARIETIES, SEASON_LABELS, SHORT_SOURCE, type VarietySource } from '../data/resilientVarieties';
 import { STRESS_TOLERANCE_LABELS } from '../utils/varietyAdvice';
-import { useUiMode } from '../context/useUiMode';
 import ListenButton from './ui/ListenButton';
 
 /** One card in the guide: a row of the shared variety table, with its stress. */
 export interface StressVariety {
   id: string;
-  name: string;
+  name: { bn: string; en: string };
   breeder: string;
-  seasonLabel: string;
+  seasonLabel: { bn: string; en: string };
   stressType: StressType;
   note: { bn: string; en: string } | null;
 }
@@ -28,9 +28,9 @@ export interface StressVariety {
 export const STRESS_VARIETIES: StressVariety[] = RESILIENT_VARIETIES.flatMap((v) =>
   v.stresses.map((stress) => ({
     id: v.stresses.length > 1 ? `${v.id}:${stress}` : v.id,
-    name: `${v.name.bn} (${v.name.en})`,
+    name: v.name,
     breeder: v.source,
-    seasonLabel: v.season ? `${SEASON_LABELS[v.season].bn} (${SEASON_LABELS[v.season].en})` : 'একাধিক মৌসুম (Several seasons)',
+    seasonLabel: v.season ? SEASON_LABELS[v.season] : { bn: 'একাধিক মৌসুম', en: 'Several seasons' },
     stressType: stress,
     note: v.note ?? null,
   }))
@@ -49,7 +49,6 @@ type StressFilter = 'auto' | 'all' | StressType;
 
 export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLocation, onSetLocation }: Props) {
   const bn = lang === 'bn';
-  const simple = useUiMode() === 'simple';
   // "auto" = show the risks that matter in the farmer's district. It is the
   // default so a coastal farmer never lands on drought-zone varieties first.
   const [selectedStress, setSelectedStress] = useState<StressFilter>('auto');
@@ -132,7 +131,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
         return {
           labelBn: 'উপকূলীয় লবণাক্ততা',
           labelEn: 'Coastal Salinity',
-          metricTitleBn: 'লবণাক্ততা সহনশীলতা সূচক (EC Meter)',
+          metricTitleBn: 'লবণাক্ততা কতটা সহ্য করে',
           metricTitleEn: 'Salinity Tolerance Metric (EC Meter)',
           icon: Droplets,
           colorText: 'text-teal-800',
@@ -200,7 +199,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
       : 'No district-specific risk mapping for this area — showing all varieties.';
 
   return (
-    <div className={`w-full max-w-7xl mx-auto space-y-6 pb-12 ${simple ? 'easy-read' : ''}`}>
+    <div className="easy-read w-full max-w-7xl mx-auto space-y-6 pb-12">
       {/* Header Banner */}
       <div className="bg-gradient-to-br from-emerald-950 via-teal-950 to-slate-950 rounded-3xl p-6 md:p-8 text-white relative overflow-hidden shadow-xl border border-emerald-800/40">
         <div className="absolute -top-24 -right-24 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -223,16 +222,14 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
 
           {/* Quick Helpline Hotline */}
           <div className="bg-white/10 backdrop-blur-md border border-white/20 p-4 rounded-2xl self-start md:self-auto space-y-1.5 shrink-0">
-            <div className="flex items-center space-x-2 text-xs font-bold text-emerald-200">
-              <PhoneCall className="w-4 h-4 text-emerald-400" />
-              <span>{lang === 'bn' ? 'কৃষি জরুরি হেল্পলাইন' : 'Agri Emergency Helpline'}</span>
-            </div>
-            <div className="text-2xl font-black text-white font-mono tracking-wider">
-              16123 / 333
-            </div>
-            <p className="text-[11px] text-emerald-200/80 font-medium">
-              {lang === 'bn' ? 'সকাল ৯টা - বিকাল ৫টা (বিনামূল্যে)' : 'Toll-Free Agricultural Support'}
-            </p>
+            <p className="text-sm font-bold text-emerald-100">{bn ? 'কৃষি কল সেন্টার (সরকারি)' : 'Krishi Call Centre (government)'}</p>
+            <a
+              href="tel:16123"
+              className="inline-flex min-h-12 items-center gap-2 px-4 rounded-xl bg-white text-emerald-950 text-lg font-black"
+            >
+              <PhoneCall className="w-5 h-5" aria-hidden="true" />
+              {bn ? '১৬১২৩ কল করুন' : 'Call 16123'}
+            </a>
           </div>
         </div>
       </div>
@@ -367,7 +364,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
                 : 'text-stone-600 hover:bg-stone-100'
             }`}
           >
-            {bn ? 'সব জাত' : 'All Varieties'} ({STRESS_VARIETIES.length})
+            {bn ? 'সব জাত' : 'All Varieties'} ({bn ? toBn(STRESS_VARIETIES.length) : STRESS_VARIETIES.length})
           </motion.button>
 
           <motion.button
@@ -437,7 +434,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
         >
           <Scale className="w-3.5 h-3.5 text-emerald-700" />
           <span>
-            {lang === 'bn' ? `পাশাপাশি তুলনা (${comparisonIds.length})` : `Compare (${comparisonIds.length})`}
+            {lang === 'bn' ? `পাশাপাশি তুলনা (${toBn(comparisonIds.length)})` : `Compare (${comparisonIds.length})`}
           </span>
         </motion.button>
       </div>
@@ -471,7 +468,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
                     </span>
                   </div>
                   <span className="text-[11px] font-mono font-bold bg-black/25 px-2.5 py-0.5 rounded-md border border-white/20">
-                    {variety.breeder}
+                    {SHORT_SOURCE[variety.breeder as VarietySource][lang]}
                   </span>
                 </div>
 
@@ -480,17 +477,17 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
                   <div className="flex items-start justify-between gap-3">
                   <div>
                     <h2 className="text-xl font-black text-stone-900 tracking-tight">
-                      {variety.name}
+                      {variety.name[lang]}
                     </h2>
                     <div className="text-xs font-bold text-stone-500 mt-1 flex items-center space-x-2">
-                      <span className="bg-stone-100 text-stone-700 px-2 py-0.5 rounded-md">{variety.seasonLabel}</span>
+                      <span className="bg-stone-100 text-stone-700 px-2 py-0.5 rounded-md">{variety.seasonLabel[lang]}</span>
                     </div>
                   </div>
                   <ListenButton
                     lang={lang}
                     variant="icon"
                     className="shrink-0"
-                    text={`${variety.name}. ${variety.seasonLabel}. ${STRESS_TOLERANCE_LABELS[variety.stressType][lang]}. ${variety.note ? variety.note[lang] : ''}`}
+                    text={`${variety.name[lang]}. ${variety.seasonLabel[lang]}. ${STRESS_TOLERANCE_LABELS[variety.stressType][lang]}. ${variety.note ? variety.note[lang] : ''}`}
                   />
                   </div>
 
@@ -560,7 +557,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
                 <div className="flex items-center space-x-2 min-w-0">
                   <Scale className="w-5 h-5 text-emerald-700 shrink-0" />
                   <h3 className="text-lg sm:text-xl font-black text-stone-900 truncate">
-                    {lang === 'bn' ? 'জাতের সরাসরি তুলনা (Comparison Matrix)' : 'Side-by-Side Variety Comparison'}
+                    {lang === 'bn' ? 'জাতের পাশাপাশি তুলনা' : 'Side-by-Side Variety Comparison'}
                   </h3>
                 </div>
                 <button
@@ -586,8 +583,8 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
                         <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border mb-2 ${theme.colorBadge}`}>
                           {lang === 'bn' ? theme.labelBn : theme.labelEn}
                         </span>
-                        <h4 className="text-lg font-black text-stone-900">{variety.name}</h4>
-                        <p className="text-xs text-stone-500">{variety.breeder} • {variety.seasonLabel}</p>
+                        <h4 className="text-lg font-black text-stone-900">{variety.name[lang]}</h4>
+                        <p className="text-xs text-stone-500">{variety.breeder} • {variety.seasonLabel[lang]}</p>
                       </div>
 
                       <div className="space-y-2 pt-2 border-t border-stone-200 text-xs">
@@ -598,7 +595,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
 
                         <div>
                           <div className="font-bold text-stone-500 uppercase text-[11px]">{lang === 'bn' ? 'মৌসুম' : 'Season'}</div>
-                          <div className="font-bold text-stone-900">{variety.seasonLabel}</div>
+                          <div className="font-bold text-stone-900">{variety.seasonLabel[lang]}</div>
                         </div>
 
                         {variety.note && (
@@ -657,7 +654,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
               </li>
               <li className="flex items-start space-x-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-sky-600 shrink-0 mt-0.5" />
-                <span>{lang === 'bn' ? 'প্রতি লিটার পানিতে ২০ গ্রাম ইউরিয়া ও ১০ গ্রাম পটাশ গুলে পাতায় স্প্রে করুন।' : 'Foliar spray 20g Urea + 10g MOP per liter to revive shocked roots.'}</span>
+                <span>{lang === 'bn' ? 'কোন সার কতটুকু দেবেন, তা আগে কৃষি কর্মকর্তার কাছে জেনে নিন।' : 'Ask your agriculture officer which fertiliser to give, and how much, before applying any.'}</span>
               </li>
               <li className="flex items-start space-x-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-sky-600 shrink-0 mt-0.5" />
@@ -679,7 +676,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
               </li>
               <li className="flex items-start space-x-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0 mt-0.5" />
-                <span>{lang === 'bn' ? 'বিঘায় ৮-১০ কেজি জিপসাম প্রয়োগ করুন যাতে ক্যালসিয়াম সোডিয়ামকে প্রতিস্থাপন করে।' : 'Apply 8-10kg Gypsum per Bigha to displace toxic sodium ions.'}</span>
+                <span>{lang === 'bn' ? 'মাটি পরীক্ষা করান। জিপসাম লাগবে কি না ও কতটুকু, তা কৃষি কর্মকর্তার কাছে জেনে নিন।' : 'Get the soil tested. Ask your agriculture officer whether gypsum is needed, and how much.'}</span>
               </li>
               <li className="flex items-start space-x-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 shrink-0 mt-0.5" />
@@ -705,7 +702,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
               </li>
               <li className="flex items-start space-x-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                <span>{lang === 'bn' ? 'গাছের তাপ চাপ কমাতে ০.৫% পটাশিয়াম নাইট্রেট বা বোরন স্প্রে করুন।' : 'Foliar spray 0.5% Potassium Nitrate/Boron to minimize heat shock.'}</span>
+                <span>{lang === 'bn' ? 'গরমে গাছ নেতিয়ে পড়লে কী করবেন, তা কৃষি কর্মকর্তা বা ১৬১২৩ নম্বরে জেনে নিন।' : 'If plants wilt in the heat, ask your agriculture officer or call 16123 before spraying anything.'}</span>
               </li>
             </ul>
           </div>

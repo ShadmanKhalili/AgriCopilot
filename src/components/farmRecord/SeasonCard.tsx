@@ -7,6 +7,7 @@ import {
   MAX_QUANTITY_MON,
   SALE_LIMIT,
   SEASON_STAGES,
+  cropFailed,
   type Plot,
   type SaleInput,
   type Sale,
@@ -20,6 +21,8 @@ import {
   monText,
   plotNameFor,
   plotSizeText,
+  cropLeftNote,
+  cropLeftOf,
   profitView,
   takaText,
 } from '../../utils/farmRecordView';
@@ -29,6 +32,7 @@ import Chip, { FIELD_CLASS, LABEL_CLASS } from './Chip';
 import SaleForm from './SaleForm';
 import SeasonSummaryCard from './SeasonSummaryCard';
 import SeasonForecastPanel from './SeasonForecastPanel';
+import { plantingWords } from '../../../netlify/functions/_shared/planting-words';
 import { isSeasonHarvested } from '../../utils/seasonSummary';
 
 interface Props {
@@ -58,8 +62,10 @@ export default function SeasonCard({ lang, record, plots, onProgress, onAddSale,
   const [harvest, setHarvest] = useState<number | null>(season.harvestMon ?? null);
 
   const crop = cropDisplay(season.crop, lang);
+  const planting = plantingWords(season.crop);
   const plotName = plotNameFor(plots, season.plotId);
-  const profit = profitView(totals, lang);
+  const left = cropLeftOf(season, totals.soldMon);
+  const profit = profitView(totals, lang, left);
   const panelId = `farm-season-${season.id}`;
   const harvestCleared = harvest === null && season.harvestMon != null;
   const harvestChanged =
@@ -76,7 +82,7 @@ export default function SeasonCard({ lang, record, plots, onProgress, onAddSale,
     const sowing = field === 'sowingDate' ? value : season.sowingDate;
     const harvestDay = field === 'harvestDate' ? value : season.harvestDate;
     if (sowing && harvestDay && harvestDay < sowing) {
-      toast.error(bn ? 'কাটার তারিখ বোনার তারিখের আগে হতে পারে না।' : 'The harvest date cannot be before the sowing date.');
+      toast.error(bn ? 'কাটার তারিখ লাগানোর তারিখের আগে হতে পারে না।' : 'The harvest date cannot be before the planting date.');
       return;
     }
     onProgress(season.id, { [field]: value });
@@ -119,12 +125,15 @@ export default function SeasonCard({ lang, record, plots, onProgress, onAddSale,
               className={`block text-base font-black ${
                 profit.tone === 'profit'
                   ? 'text-emerald-800 dark:text-emerald-300'
-                  : profit.tone === 'no_costs'
+                  : profit.tone === 'no_costs' || profit.tone === 'open'
                     ? 'text-stone-700 dark:text-stone-300'
                     : 'text-rose-800 dark:text-rose-300'
               }`}
             >
               {profit.text}
+              {profit.tone !== 'no_costs' && cropLeftNote(left, lang) && (
+                <span className="block font-normal text-stone-700 dark:text-stone-300">{cropLeftNote(left, lang)}</span>
+              )}
             </span>
           )}
         </span>
@@ -179,7 +188,7 @@ export default function SeasonCard({ lang, record, plots, onProgress, onAddSale,
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor={`${panelId}-sow`} className={LABEL_CLASS}>{bn ? 'কবে বুনলেন?' : 'Sowing date'}</label>
+              <label htmlFor={`${panelId}-sow`} className={LABEL_CLASS}>{planting.label[lang]}</label>
               <input
                 id={`${panelId}-sow`}
                 type="date"
@@ -188,6 +197,7 @@ export default function SeasonCard({ lang, record, plots, onProgress, onAddSale,
                 onChange={(e) => setDate('sowingDate', e.target.value)}
                 className={FIELD_CLASS}
               />
+              {planting.hint[lang] && <p className="mt-1 text-sm text-stone-700 dark:text-stone-300">{planting.hint[lang]}</p>}
             </div>
             <div>
               <label htmlFor={`${panelId}-har`} className={LABEL_CLASS}>{bn ? 'কবে কাটলেন?' : 'Harvest date'}</label>
@@ -211,6 +221,13 @@ export default function SeasonCard({ lang, record, plots, onProgress, onAddSale,
               onValue={setHarvest}
               suffix={bn ? 'মণ' : 'mon'}
             />
+            {harvest === 0 && !cropFailed(season) && (
+              <p className="mt-2 text-base text-stone-800 dark:text-stone-200">
+                {bn
+                  ? 'ফসল নষ্ট হয়ে কিছুই না পেলে উপরে "কাটা হয়েছে" বেছে নিন। তখন খরচটা ক্ষতি হিসেবে ধরা হবে।'
+                  : 'If the crop failed and gave nothing, choose "Harvested" above. The costs are then counted as a loss.'}
+              </p>
+            )}
             {harvestChanged && (
               <button
                 type="button"

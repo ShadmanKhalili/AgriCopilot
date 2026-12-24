@@ -4,13 +4,15 @@ import type { Language } from '../../utils/translations';
 import { translations } from '../../utils/translations';
 import { toBn } from '../../utils/banglaNum';
 import {
-  CROP_STAGES, GREEN_LABEL, WET_LABEL, WET_NOTE, fieldChecks, greenBand, stageAdvice, wetBand,
+  CROP_STAGES, GREEN_LABEL, OLD_IMAGE_ADVICE, OLD_IMAGE_DAYS, imageAgeDays, imageDateText, WET_LABEL, WET_NOTE, fieldChecks, greenBand, stageAdvice, wetBand,
   type AdviceTone, type CropStage,
 } from '../../utils/satelliteAdvice';
 
 interface Props {
   ndvi: number;
   ndmi: number;
+  /** The day the picture was taken, 'YYYY-MM-DD'. */
+  imageDate: string | null;
   stage: CropStage | null;
   onStage: (stage: CropStage) => void;
   lang: Language;
@@ -25,14 +27,16 @@ const TONE: Record<AdviceTone, string> = {
 };
 
 /** A real satellite reading, with what it can and cannot tell the farmer. */
-export default function SatelliteReading({ ndvi, ndmi, stage, onStage, lang }: Props) {
+export default function SatelliteReading({ ndvi, ndmi, imageDate, stage, onStage, lang }: Props) {
   const [showNumbers, setShowNumbers] = useState(false);
   const t = translations[lang];
   const bn = lang === 'bn';
   const num = (n: number) => (bn ? toBn(n.toFixed(2)) : n.toFixed(2));
   const green = greenBand(ndvi);
   const wet = wetBand(ndmi);
-  const advice = stageAdvice(green, stage);
+  const age = imageAgeDays(imageDate);
+  const old = age === null || age > OLD_IMAGE_DAYS;
+  const advice = old && stage ? OLD_IMAGE_ADVICE : stageAdvice(green, stage);
 
   return (
     <div className="space-y-4">
@@ -43,6 +47,7 @@ export default function SatelliteReading({ ndvi, ndmi, stage, onStage, lang }: P
       </p>
 
       <section className={`${CARD} space-y-4`}>
+        {imageDate && <p className={`text-base font-bold ${old ? 'text-amber-900 dark:text-amber-200' : 'text-stone-900 dark:text-stone-100'}`}>{imageDateText(imageDate, lang)}</p>}
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
             <span className="flex items-center gap-1.5 text-sm text-stone-600 dark:text-stone-400">
@@ -63,8 +68,8 @@ export default function SatelliteReading({ ndvi, ndmi, stage, onStage, lang }: P
         <p className="text-base leading-relaxed text-stone-700 dark:text-stone-300">{WET_NOTE[lang]}</p>
         <p className="text-sm text-stone-600 dark:text-stone-400">
           {bn
-            ? 'উৎস: সেন্টিনেল-২ স্যাটেলাইট, গত ৩০ দিনের পরিষ্কার ছবি থেকে'
-            : 'Source: Sentinel-2 satellite, from clear pictures in the last 30 days'}
+            ? 'উৎস: সেন্টিনেল-২ স্যাটেলাইট, গত ৩০ দিনের সবচেয়ে নতুন পরিষ্কার ছবি'
+            : 'Source: Sentinel-2 satellite, the newest clear picture of the last 30 days'}
         </p>
       </section>
 

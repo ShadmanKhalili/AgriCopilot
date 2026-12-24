@@ -2,16 +2,14 @@ import type { Config } from '@netlify/functions';
 import { FunctionCallingConfigMode, GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { authenticate } from './_shared/auth.ts';
 import { verifyAppCheck } from './_shared/app-check.ts';
-import { countGuestAddress } from './_shared/shared-limit.ts';
+import { chargeAiCall } from './_shared/charge-call.ts';
 import { aiCallsPerIpPerMinute, checkIpRateLimit, extractClientIp } from './_shared/ip-limit.ts';
 import {
   DAILY_CAPACITY_ERROR,
-  chargeGlobalAiCall,
   countAiUsageToday,
   dailyAiLimit,
   dailyLimitMessage,
   getUserPlan,
-  recordAiUsage,
   utcDayNumber,
 } from './_shared/usage-quota.ts';
 import { recordModerationEvent } from './_shared/moderation-events.ts';
@@ -212,15 +210,6 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
       retryAfterSeconds: ipLimit.retryAfterSeconds,
     });
   }
-  // The same for guest accounts, counted across every server instance.
-  const guestAddress = await countGuestAddress(user.isGuest, clientIp);
-  if (guestAddress === 'limited') {
-    return jsonResponse(429, {
-      error: 'Too many guest AI requests from this connection. Please sign in, or try again in an hour.',
-      code: 'ip_limit',
-    });
-  }
-  if (guestAddress === 'unavailable') return jsonResponse(503, { error: BUSY });
 
   // 3. The body.
   let raw: string;
@@ -285,14 +274,19 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
 
   // One `text` unit and one global call per turn, charged before the first model call.
   const charge = async (): Promise<ChargeOutcome> => {
-    const global = await chargeGlobalAiCall('text');
-    if (!global.ok) return { ok: false, status: 429, error: DAILY_CAPACITY_ERROR, code: DAILY_CAPACITY_ERROR };
-    const reserved = await recordAiUsage(user.uid, idToken, dayNumber, 'text');
-    if (!reserved) return { ok: false, status: 503, error: BUSY };
-    const usedNow = await countAiUsageToday(user.uid, idToken, dayNumber);
-    if (usedNow === null) return { ok: false, status: 503, error: BUSY };
-    if (usedNow > limit) return { ok: false, status: 429, error: dailyLimitMessage(plan), limit, used: usedNow };
-    return { ok: true };
+    const paid = await chargeAiCall({ uid: user.uid, isGuest: user.isGuest, idToken, dayNumber, kind: 'text', limit, ip: clientIp });
+    if (paid.ok === true) return { ok: true };
+    if (paid.why === 'limit') return { ok: false, status: 429, error: dailyLimitMessage(plan), limit, used: paid.used };
+    if (paid.why === 'address') {
+      return {
+        ok: false,
+        status: 429,
+        error: 'Too many guest AI requests from this connection. Please sign in, or try again in an hour.',
+        code: 'ip_limit',
+      };
+    }
+    if (paid.why === 'capacity') return { ok: false, status: 429, error: DAILY_CAPACITY_ERROR, code: DAILY_CAPACITY_ERROR };
+    return { ok: false, status: 503, error: BUSY };
   };
 
   const outcome = await runAssistantTurn(req, {

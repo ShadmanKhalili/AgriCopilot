@@ -13,7 +13,7 @@ import { fetchWithTimeout, readJsonWithTimeout } from '../../utils/fetchWithTime
 import { plantingAdvice, soilClassFromText, type PastSeasonInput, type PriceInput } from '../../utils/plantingAdvice';
 import type { SoilClass } from '../../data/plantingGuide';
 import { SHORT_SOURCE } from '../../data/resilientVarieties';
-import { seasonTotals } from '../../../netlify/functions/_shared/farm-record-model';
+import { seasonTotals, unsoldMon } from '../../../netlify/functions/_shared/farm-record-model';
 import {
   adviceHints,
   adviceSpeech,
@@ -132,7 +132,10 @@ export default function PlantingAdviceCard({ lang, globalLocation, onNavigateTab
         await Promise.all(
           seasonsNeedingTotals(seasons).map(async (s) => {
             const [expenses, sales] = await Promise.all([listExpenses(uid, s.id), listSales(uid, s.id)]);
-            netById[s.id] = seasonTotals(expenses, sales).profit;
+            const totals = seasonTotals(expenses, sales, s);
+            // Costs ahead of the sales are not a loss while part of the crop is unsold.
+            const settled = unsoldMon(s.harvestMon, totals.soldMon) === 0;
+            netById[s.id] = totals.profit !== null && (settled || totals.profit > 0) ? totals.profit : null;
           })
         );
         if (!cancelled) setPast(pastSeasonsForAdvice(seasons, netById));

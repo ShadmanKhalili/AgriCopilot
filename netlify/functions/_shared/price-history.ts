@@ -23,6 +23,7 @@
  * under 400 documents. Never throws: every failure is a status.
  */
 
+import { bulletinUnit } from './price-trend.ts';
 import { firestoreDocumentName, fromFirestoreDocument, toFirestoreValue } from './service-account.ts';
 import type { BulletinItem } from './market-prices.ts';
 import { PRICE_HISTORY_COLLECTION, type PriceHistoryItem } from './price-trend.ts';
@@ -65,11 +66,6 @@ export interface SnapshotResult {
 export const RETENTION_DAYS = 400;
 const PRUNE_BATCH = 20;
 
-/**
- * Units as the bulletin prices them. Everything is per kg except eggs, which
- * DAM prices per hali (4 eggs).
- */
-const UNIT_BY_COMMODITY: Record<string, string> = { dhaka_egg: 'hali' };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -88,7 +84,7 @@ export const snapshotItems = (matched: SnapshotBulletin['matched']): Record<stri
     if (!entry?.found || !item || !/^[a-z0-9_]{1,40}$/.test(String(entry.id))) continue;
     const { low, high } = item;
     if (!(Number.isFinite(low) && Number.isFinite(high) && low > 0 && high >= low)) continue;
-    items[entry.id] = { low, high, unit: UNIT_BY_COMMODITY[entry.id] ?? 'kg' };
+    items[entry.id] = { low, high, unit: bulletinUnit(entry.id) };
   }
   return items;
 };

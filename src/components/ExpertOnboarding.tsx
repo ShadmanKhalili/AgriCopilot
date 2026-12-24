@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from './AuthProvider';
+import { auth, hasGuestAllowance, needsEmailVerification } from '../firebase';
 import {
   applyAsExpert,
   describeError,
@@ -87,7 +88,15 @@ export default function ExpertOnboarding({ lang, onClose, onSubmitted }: ExpertO
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user?.uid) {
-      toast.error(bn ? 'আগে সাইন ইন করুন।' : 'Please sign in first.');
+      toast.error(bn ? 'আগে ঢুকুন।' : 'Please sign in first.');
+      return;
+    }
+    if (hasGuestAllowance(auth.currentUser)) {
+      toast.error(
+        needsEmailVerification(auth.currentUser)
+          ? bn ? 'আগে ইমেইলে পাঠানো লিংকে চাপ দিয়ে ইমেইল নিশ্চিত করুন।' : 'First confirm your email with the link we sent.'
+          : bn ? 'আবেদন করতে গুগল বা ইমেইল দিয়ে নিজের অ্যাকাউন্টে ঢুকুন। অতিথি হিসেবে আবেদন করা যায় না।' : 'Sign in with Google or email to apply. A guest cannot apply.'
+      );
       return;
     }
     if (!fullName.trim() || phone.trim().length < 6) {

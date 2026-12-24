@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Minus, Plus } from 'lucide-react';
+import { parseNumberInput } from '../utils/profitPlan';
 
 interface TactileStepperProps {
   value: number;
@@ -51,8 +52,9 @@ export const TactileStepper: React.FC<TactileStepperProps> = ({
 
   const handleBlur = () => {
     setIsEditing(false);
-    const parsed = parseFloat(rawText);
-    if (!isNaN(parsed)) {
+    // Bangla digits and commas count too.
+    const parsed = parseNumberInput(rawText);
+    if (parsed !== null) {
       const clamped = Math.min(max, Math.max(min, parsed));
       onChange(clamped);
       setRawText(String(clamped));
@@ -67,8 +69,9 @@ export const TactileStepper: React.FC<TactileStepperProps> = ({
     }
   };
 
-  const btnPad = size === 'sm' ? 'w-9 h-9 sm:w-10 sm:h-10 min-w-[36px] min-h-[36px]' : 'w-11 h-11 min-w-[44px] min-h-[44px]';
-  const textPad = size === 'sm' ? 'py-1 px-2 text-xs min-h-[36px]' : 'py-1.5 px-3 text-sm min-h-[44px]';
+  const btnPad = 'w-12 h-12 min-w-[48px] min-h-[48px]';
+  const textPad = size === 'sm' ? 'py-1 px-2 text-sm min-h-[48px]' : 'py-1.5 px-3 text-sm min-h-[48px]';
+  const shown = value.toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-IN');
 
   return (
     <div
@@ -88,12 +91,10 @@ export const TactileStepper: React.FC<TactileStepperProps> = ({
       <div className={`relative flex items-center justify-center min-w-[76px] sm:min-w-[96px] text-center border-x border-stone-200/80 dark:border-stone-700/80 bg-white dark:bg-stone-900 ${textPad}`}>
         {isEditing ? (
           <input
-            type="number"
+            type="text"
+            inputMode="decimal"
             value={rawText}
             autoFocus
-            min={min}
-            max={max}
-            step={step}
             aria-label={lang === 'bn' ? `${label || 'মান'} লিখুন` : `Input ${label || 'value'}`}
             onChange={(e) => setRawText(e.target.value)}
             onBlur={handleBlur}
@@ -104,11 +105,11 @@ export const TactileStepper: React.FC<TactileStepperProps> = ({
           <button
             type="button"
             onClick={() => setIsEditing(true)}
-            title={lang === 'bn' ? 'সরাসরি সংখ্যা টাইপ করতে ক্লিক করুন' : 'Click to edit number manually'}
-            aria-label={lang === 'bn' ? `${label ? label + ': ' : ''}${value} ${unit || ''} (সম্পাদনা করতে ক্লিক করুন)` : `${label ? label + ': ' : ''}${value} ${unit || ''} (click to edit)`}
+            title={lang === 'bn' ? 'সংখ্যা লিখতে চাপ দিন' : 'Click to edit number manually'}
+            aria-label={lang === 'bn' ? `${label ? label + ': ' : ''}${shown} ${unit || ''} (লিখতে চাপ দিন)` : `${label ? label + ': ' : ''}${value} ${unit || ''} (click to edit)`}
             className="w-full min-h-9 flex items-baseline justify-center gap-1 font-mono font-bold text-sm sm:text-base text-stone-900 dark:text-stone-100 tabular-nums cursor-text hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
           >
-            <span>{typeof value === 'number' ? value.toLocaleString() : value}</span>
+            <span>{shown}</span>
             {unit && (
               <span className="text-xs font-sans font-medium text-stone-500 dark:text-stone-400 select-none">
                 {unit}

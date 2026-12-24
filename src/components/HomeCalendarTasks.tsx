@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { CalendarDays, ListChecks } from 'lucide-react';
+import { plantingWords } from '../../netlify/functions/_shared/planting-words';
 import type { Language } from '../utils/translations';
 import type { Tab } from '../nav/tabs';
 import { useAppSettings } from '../context/AppSettingsContext';
@@ -23,6 +24,7 @@ import type { FarmTask } from '../services/farmTasks';
 import { areaRisks } from '../utils/climateZones';
 import { describePlace } from '../utils/farmerContext';
 import { sowingPromptVarietyLine } from '../utils/varietyAdvice';
+import { stepWarning } from '../utils/stepWarning';
 
 interface Props {
   lang: Language;
@@ -32,6 +34,8 @@ interface Props {
   /** The farmer's own open reminders and later crop checks, shown in the same list. */
   reminders?: FarmTask[];
   onReminderDone: (taskId: string) => void;
+  /** False while another screen is in front of Home. */
+  inFront?: boolean;
 }
 
 /** How many tasks show before "আরও কাজ দেখুন". */
@@ -65,11 +69,11 @@ interface TaskRow {
  * crop with a calendar.
  * While the season is loading, or if it fails, the reminders still show.
  */
-export default function HomeCalendarTasks({ lang, onNavigate, signals = [], reminders = [], onReminderDone }: Props) {
+export default function HomeCalendarTasks({ lang, onNavigate, signals = [], reminders = [], onReminderDone, inFront = true }: Props) {
   const { mainCrop, place, location } = useAppSettings();
   const [plan, setPlan] = useCropPlan();
   const { user, isUserKnown } = useAuth();
-  const active = useActiveSeason(user?.uid ?? null, lang);
+  const active = useActiveSeason(user?.uid ?? null, lang, inFront);
   const today = dhakaDateString();
   const [dateDraft, setDateDraft] = useState(today);
   const [showAll, setShowAll] = useState(false);
@@ -97,15 +101,17 @@ export default function HomeCalendarTasks({ lang, onNavigate, signals = [], remi
 
   /** "When did you plant?" with a date box; `onSave` gets the chosen day. */
   const askSowingDate = (cropName: string, onSave: (day: string) => void, cropKey?: string) => {
+    const words = plantingWords(cropKey);
     const varietyLine = sowingPromptVarietyLine({ crop: cropKey, risks, month }, lang);
     return (
       <Card>
         <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900 dark:text-white">
           <CalendarDays className="w-6 h-6 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-          <span>{bn ? `${cropName} কবে লাগিয়েছেন?` : `When did you plant your ${cropName.toLowerCase()}?`}</span>
+          <span>{`${cropName}: ${words.question[lang]}`}</span>
         </h2>
         <p className="mt-1 text-base text-stone-700 dark:text-stone-300">
           {bn ? 'তারিখ দিলে কখন সার, সেচ ও পরিচর্যা করবেন তা মনে করিয়ে দেব।' : 'Give the date and we will remind you when to fertilise, irrigate and tend the crop.'}
+          {words.hint[lang] && <span className="block font-bold">{words.hint[lang]}</span>}
         </p>
         <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
           <input
@@ -113,7 +119,7 @@ export default function HomeCalendarTasks({ lang, onNavigate, signals = [], remi
             value={dateDraft}
             max={today}
             onChange={(e) => setDateDraft(e.target.value)}
-            aria-label={bn ? 'লাগানোর তারিখ' : 'Planting date'}
+            aria-label={words.label[lang]}
             className="min-h-[56px] rounded-2xl border-2 border-stone-300 dark:border-emerald-900/60 bg-white dark:bg-[#0c1c13] px-3 text-base font-bold text-stone-900 dark:text-white"
           />
           <button
@@ -199,14 +205,9 @@ export default function HomeCalendarTasks({ lang, onNavigate, signals = [], remi
     return bn ? `${num(days)} দিন পর` : `In ${days} day${days === 1 ? '' : 's'}`;
   };
 
-  // Today's weather can override a calendar task that is due now: the calendar
-  // type field says whether it is fertiliser or spray work.
-  const warningFor = (row: TaskRow): TodaySignal | null => {
-    if (row.daysFromToday > 0) return null;
-    const kind = row.type === 'fertilizer' ? 'fertilise' : row.type === 'pesticide' ? 'spray' : null;
-    const signal = kind ? signals.find((s) => s.kind === kind) : undefined;
-    return signal && signal.status !== 'go' ? signal : null;
-  };
+  // Today's weather can override work that is due now. "Check the crop" is never held back.
+  const warningFor = (row: TaskRow): TodaySignal | null =>
+    row.daysFromToday > 0 || row.onCheckCrop ? null : stepWarning(row.type, `${row.title} ${row.detail}`, signals);
 
   const speech = taskListSpeech(
     shown.map((row) => {

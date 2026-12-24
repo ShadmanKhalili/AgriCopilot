@@ -373,7 +373,7 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
               {t.signIn}
             </h3>
             <p className="text-sm text-slate-500 max-w-sm">
-              {lang === 'bn' ? 'আপনার আগের রোগ নির্ণয় ও সনদ দেখতে সাইন ইন করুন।' : 'Sign in to view your past diagnosis and certificate logs.'}
+              {lang === 'bn' ? 'আপনার আগের রোগ নির্ণয় ও সনদ দেখতে ঢুকুন।' : 'Sign in to view your past diagnosis and certificate logs.'}
             </p>
           </div>
           <button
@@ -406,11 +406,11 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
                 {isGuest ? (
                   <div className="space-y-2">
                     <p className="text-lg font-black text-gray-900 tracking-tight">
-                      {lang === 'bn' ? 'গেস্ট অ্যাকাউন্ট (সাইন-ইন ছাড়া)' : 'Guest account (no sign-in)'}
+                      {lang === 'bn' ? 'অতিথি' : 'Guest account (no sign-in)'}
                     </p>
                     <p className="text-sm font-medium text-gray-500">
                       {lang === 'bn'
-                        ? 'Google যুক্ত করলে এই ডিভাইসের অনুরোধ ও চ্যাট একই অ্যাকাউন্টে সংরক্ষিত থাকবে।'
+                        ? 'গুগল যুক্ত করলে এই ডিভাইসের অনুরোধ ও চ্যাট একই অ্যাকাউন্টে সংরক্ষিত থাকবে।'
                         : 'Link Google to keep this device’s requests and chats on one account.'}
                     </p>
                     <button
@@ -418,21 +418,7 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
                       onClick={async () => {
                         setSavingGuest(true);
                         try {
-                          await saveGuestAccount();
-                          toast.success(lang === 'bn' ? 'অ্যাকাউন্ট সংরক্ষিত হয়েছে।' : 'Account saved.');
-                        } catch (error: any) {
-                          const code = String(error?.code || '');
-                          if (code.includes('popup-closed-by-user') || code.includes('cancelled-popup-request')) return;
-                          if (code.includes('credential-already-in-use') || code.includes('email-already-in-use')) {
-                            toast.error(
-                              lang === 'bn'
-                                ? 'এই Google অ্যাকাউন্ট আগেই ব্যবহার করা হয়েছে। অন্য Google অ্যাকাউন্ট ব্যবহার করুন।'
-                                : 'That Google account is already in use. Try another Google account.',
-                              { duration: 7000 }
-                            );
-                            return;
-                          }
-                          toast.error(error?.message || (lang === 'bn' ? 'অ্যাকাউন্ট সংরক্ষণ করা যায়নি।' : 'Could not save the account.'));
+                          await saveGuestAccount(); // it shows its own messages
                         } finally {
                           setSavingGuest(false);
                         }
@@ -441,7 +427,7 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
                       className="min-h-[48px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-black inline-flex items-center gap-2 active:scale-95 transition-all disabled:opacity-60"
                     >
                       {savingGuest && <Loader2 className="w-4 h-4 animate-spin" />}
-                      {lang === 'bn' ? 'Google যুক্ত করুন' : 'Link Google'}
+                      {lang === 'bn' ? 'গুগল যুক্ত করুন' : 'Link Google'}
                     </button>
                   </div>
                 ) : (
@@ -474,6 +460,9 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
                             onClick={async () => {
                               await auth.currentUser?.reload().catch(() => undefined);
                               if (auth.currentUser?.emailVerified) {
+                                // The old sign-in pass still says "not confirmed", and the
+                                // database believes the pass. Get a new one first.
+                                await auth.currentUser.getIdToken(true).catch(() => undefined);
                                 window.location.reload();
                               } else {
                                 toast.error(lang === 'bn' ? 'এখনও যাচাই হয়নি। ইমেইলের লিংকে চাপ দিন।' : 'Not verified yet. Open the link in the email first.');

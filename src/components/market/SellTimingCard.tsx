@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Clock, Loader2 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import type { Language } from '../../utils/translations';
 import { fetchPriceHistory, type PriceHistoryDoc } from '../../services/priceHistory';
 import { fetchLocalPrice, type LocalPrice } from '../../services/areaReports';
@@ -74,7 +75,7 @@ type HistoryState = { kind: 'loading' } | { kind: 'ready'; days: PriceHistoryDoc
 export default function SellTimingCard({ lang, crop: startCrop, cropName }: Props) {
   const bn = lang === 'bn';
   const { place } = useAppSettings();
-  const { user } = useAuth();
+  const { user, signInAsGuest } = useAuth();
   const [crop, setCrop] = useState(startCrop);
   const [history, setHistory] = useState<HistoryState>({ kind: 'loading' });
   const [local, setLocal] = useState<LocalPrice | null>(null);
@@ -208,6 +209,22 @@ export default function SellTimingCard({ lang, crop: startCrop, cropName }: Prop
           <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
           {bn ? 'দামের ইতিহাস আনা হচ্ছে…' : 'Loading price history…'}
         </p>
+      </Card>
+    );
+  }
+
+  if (!view && !uid) {
+    const start = () => void signInAsGuest().catch(() => toast.error(bn ? 'এখন ঢোকা গেল না। ইন্টারনেট দেখে আবার চেষ্টা করুন।' : 'Could not start. Check your internet and try again.'));
+    return (
+      <Card>
+        {heading}
+        {chipRow}
+        <p className="mt-3 text-base text-stone-700 dark:text-stone-300">
+          {bn ? 'আগের দিনের দাম দেখতে একবার ঢুকতে হবে। অতিথি হিসেবে ঢুকলে নাম বা ফোন নম্বর লাগে না।' : 'To see earlier prices you need to come in once. As a guest you need no name or phone number.'}
+        </p>
+        <button type="button" onClick={start} className="mt-3 w-full min-h-12 rounded-xl bg-emerald-800 text-white text-base font-bold">
+          {bn ? 'অতিথি হিসেবে দেখুন' : 'See it as a guest'}
+        </button>
       </Card>
     );
   }

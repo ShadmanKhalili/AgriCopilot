@@ -1,4 +1,6 @@
 import React from 'react';
+import { useAppSettings } from '../context/AppSettingsContext';
+import { toBn } from './banglaNum';
 
 export interface AgriCurrencyProps {
   amount: number | string;
@@ -13,6 +15,7 @@ export interface AgriCurrencyProps {
  * Standardized Agricultural Currency & Unit Typographic Rhythm
  * Strict glyph tight-binding ৳1,150 with muted secondary unit subscript (/মণ, /কেজি)
  * Completely prevents awkward line wrapping on mobile viewport widths.
+ * In Bangla the digits are Bangla, and "BDT" is left out (৳ says it).
  */
 export const AgriCurrency: React.FC<AgriCurrencyProps> = ({
   amount,
@@ -22,12 +25,10 @@ export const AgriCurrency: React.FC<AgriCurrencyProps> = ({
   unitClassName = '',
   symbol = '৳',
 }) => {
-  const formattedAmount =
-    typeof amount === 'number'
-      ? amount.toLocaleString('en-US')
-      : isNaN(Number(amount))
-      ? amount
-      : Number(amount).toLocaleString('en-US');
+  const bn = useAppSettings().lang === 'bn';
+  const grouped = isNaN(Number(amount)) ? String(amount) : Number(amount).toLocaleString(bn ? 'en-IN' : 'en-US');
+  const formattedAmount = bn ? toBn(grouped) : grouped;
+  const shownUnit = bn && unit === 'BDT' ? undefined : unit;
 
   return (
     <span
@@ -37,11 +38,11 @@ export const AgriCurrency: React.FC<AgriCurrencyProps> = ({
         {symbol}
         {formattedAmount}
       </span>
-      {unit && (
+      {shownUnit && (
         <span
           className={`text-[length:max(0.75em,11px)] font-sans font-normal opacity-70 ml-0.5 select-none ${unitClassName}`}
         >
-          {unit.startsWith('/') ? unit : `/${unit}`}
+          {shownUnit.startsWith('/') ? shownUnit : `/${shownUnit}`}
         </span>
       )}
     </span>

@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { toAsciiDigits } from '../utils/prescriptionData';
 import { useAuth } from './AuthProvider';
 import {
   buildConsentSnapshot,
@@ -754,7 +755,7 @@ export default function ExpertRequestWizard({
                     </span>
                     <input
                       value={phoneNumber}
-                      onChange={(e) => setPhoneNumber(e.target.value.replace(/[^0-9+\- ]/g, ''))}
+                      onChange={(e) => setPhoneNumber(toAsciiDigits(e.target.value).replace(/[^0-9+\- ]/g, '').slice(0, 20))}
                       inputMode="tel"
                       className="mt-1.5 w-full min-h-[48px] px-4 rounded-2xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                       placeholder="01XXXXXXXXX"
@@ -779,8 +780,8 @@ export default function ExpertRequestWizard({
                     </p>
                     <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
                       {bn
-                        ? 'বিনামূল্যে সরকারি কৃষি কল সেন্টারে ফোন করুন: ১৬১২৩ (সকাল ৮টা – রাত ৮টা)'
-                        : 'Call the free government Krishi Call Centre: 16123 (8 AM – 8 PM)'}
+                        ? 'সরকারি কৃষি কল সেন্টারে ফোন করুন: ১৬১২৩'
+                        : 'Call the government Krishi Call Centre: 16123'}
                     </p>
                     <a
                       href="tel:16123"

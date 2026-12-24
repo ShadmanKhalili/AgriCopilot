@@ -1,64 +1,44 @@
 /**
- * Daytime rule for the "safe spraying window".
+ * The "safe spraying window".
  *
- * A window must never fall at night (for example 12 AM to 2 AM), even when the
- * wind and rain are calm. An hour counts only when it starts between 6 AM and
- * 6 PM Bangladesh time, so a three-hour window ends by 7 PM at the latest.
+ * An hour counts only when it is daytime in Bangladesh (it starts between 6 AM
+ * and 5 PM), the shared spray rule says go, and rain stays unlikely for the 12
+ * hours after it too: rain that comes in the evening washes off what was
+ * sprayed at noon. What is not known is never safe.
  *
  * Shared by the Netlify weather function, the local dev server and the browser,
  * so keep it free of Node and browser APIs (Intl is fine).
  */
 
-import { isSafeSprayHour } from './farm-actions.ts';
+import { isDaylightSprayHour, isSafeSprayHour, localHourOf } from './farm-actions.ts';
 
-/** First hour (Dhaka local, 24 h clock) in which spraying may start. */
-export const SPRAY_FIRST_HOUR = 6;
-/** Last hour (Dhaka local) in which a window hour may start; that hour ends at 19:00. */
-export const SPRAY_LAST_HOUR = 18;
+export { isDaylightSprayHour, localHourOf, SPRAY_FIRST_HOUR, SPRAY_LAST_HOUR } from './farm-actions.ts';
 
-const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}T(\d{2}):\d{2}(?::\d{2}(?:\.\d+)?)?$/;
+/** Rain must stay unlikely for this many hours after the spray. */
+export const RAIN_FREE_HOURS = 12;
 
 /**
- * The local clock hour (0-23) of a forecast time, or null when unreadable.
- * A time without a zone, such as Open-Meteo's '2026-11-12T14:00', is already
- * local to the requested zone and is read as written. A time with a zone (Z or
- * an offset), a Date or a number is converted to `timeZone`.
+ * The highest chance of rain in the hour at `index` and the 12 after it, from
+ * hourly chances. Null when any of them is not known, or the forecast ends first.
  */
-export function localHourOf(time: unknown, timeZone: string = 'Asia/Dhaka'): number | null {
-  if (typeof time === 'string') {
-    const m = LOCAL_TIME.exec(time);
-    if (m) return Number(m[1]);
-  }
-  if (time === null || time === undefined || time === '') return null;
-  const d = time instanceof Date ? time : new Date(time as string | number);
-  if (Number.isNaN(d.getTime())) return null;
-  try {
-    const h = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone }).format(d));
-    return Number.isFinite(h) ? h % 24 : null;
-  } catch {
-    return null;
-  }
+export function rainAhead(hourlyChances: readonly unknown[] | null | undefined, index: number): number | null {
+  if (!Array.isArray(hourlyChances) || index < 0) return null;
+  const ahead = hourlyChances.slice(index, index + RAIN_FREE_HOURS + 1);
+  if (ahead.length <= RAIN_FREE_HOURS) return null;
+  return ahead.every((p) => typeof p === 'number' && Number.isFinite(p)) ? Math.max(...(ahead as number[])) : null;
 }
 
-/** True for an hour of the day in which spraying may take place (6 AM to 6:59 PM). */
-export function isDaylightSprayHour(hour: number | null | undefined): boolean {
-  return typeof hour === 'number' && Number.isFinite(hour) && hour >= SPRAY_FIRST_HOUR && hour <= SPRAY_LAST_HOUR;
-}
-
-/**
- * True when this forecast hour can be part of the safe spraying window: it is
- * daytime in Bangladesh, the feed does not say it is dark, and the shared spray
- * rule says go (a missing wind or rain reading is never safe).
- */
+/** True when this forecast hour can be part of the safe spraying window. */
 export function isSafeSprayWindowHour(input: {
   time: unknown;
   temp: number;
   windSpeed?: number | null;
-  rainChance?: number | null;
+  /** From `rainAhead`: this hour and the 12 after it. */
+  rainAhead: number | null | undefined;
   /** The feed's own day/night flag, when it has one. */
   isDaytime?: boolean | null;
 }): boolean {
   if (input.isDaytime === false) return false;
   if (!isDaylightSprayHour(localHourOf(input.time))) return false;
-  return isSafeSprayHour({ temp: input.temp, windSpeed: input.windSpeed, rainChance: input.rainChance });
+  return isSafeSprayHour({ temp: input.temp, windSpeed: input.windSpeed, rainChance: input.rainAhead });
 }
