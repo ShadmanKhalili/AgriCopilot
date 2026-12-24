@@ -3,12 +3,17 @@ import toast from 'react-hot-toast';
 import type { Language } from '../../utils/translations';
 import { deleteSeason, listSeasonsPage, saveSeason } from '../../services/seasons';
 import { withDeviceRecordMoved } from '../../services/deviceRecordMove';
+import { DeviceStorageError } from '../../utils/recordEvents';
 import { sortSeasons, type SeasonInput, type SeasonPlan } from '../../utils/seasonMath';
 
 /** Toast for a write that reached the screen but not the account. */
-export const accountSaveFailed = (lang: Language) =>
+export const accountSaveFailed = (lang: Language, error?: unknown) =>
   toast.error(
-    lang === 'bn'
+    error instanceof DeviceStorageError
+      ? lang === 'bn'
+        ? 'ফোনে জায়গা নেই, তাই রাখা যায়নি। কিছু ছবি বা ভিডিও মুছে আবার চেষ্টা করুন।'
+        : 'Your phone is full, so this was not saved. Delete some photos or videos and try again.'
+      : lang === 'bn'
       ? 'অ্যাকাউন্টে রাখা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।'
       : 'Could not save to your account. Check the internet and try again.'
   );
@@ -59,7 +64,7 @@ export function useSeasonPlans(uid: string | null, lang: Language) {
       const { item, saved } = pending;
       setPlans((prev) => sortSeasons([item, ...prev.filter((p) => p.id !== item.id)]));
       setOpenId(item.id);
-      saved.catch(() => accountSaveFailed(lang));
+      saved.catch((error) => accountSaveFailed(lang, error));
       return item;
     },
     [uid, lang]

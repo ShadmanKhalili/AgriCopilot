@@ -78,7 +78,7 @@ export default function ExpenseNotes({ lang, uid, season }: Props) {
     setCategory(null);
     setFormOpen(false);
     toast.success(bn ? 'খরচ লেখা হয়েছে' : 'Cost noted');
-    saved.catch(() => accountSaveFailed(lang));
+    saved.catch((error) => accountSaveFailed(lang, error));
   };
 
   const remove = async (expense: Expense) => {

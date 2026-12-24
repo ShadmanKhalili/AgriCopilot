@@ -18,6 +18,8 @@ interface Props {
   /** The signed-in farmer, or null for this device's own copy. */
   uid: string | null;
   onNavigate: (tab: Tab) => void;
+  /** False while another screen is in front. */
+  active?: boolean;
 }
 
 type Money = { seasonId: string; totals: SeasonTotals; expenses: Expense[]; sales: Sale[] } | 'error' | null;
@@ -30,9 +32,9 @@ type Money = { seasonId: string; totals: SeasonTotals; expenses: Expense[]; sale
  * library stays out of the first load). With no season it invites the farmer
  * to start one in the profit screen, or to see what to plant.
  */
-export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
+export default function MySeasonCard({ lang, uid, onNavigate, active = true }: Props) {
   const bn = lang === 'bn';
-  const { state, attempt, reload } = useActiveSeason(uid, lang);
+  const { state, attempt, reload } = useActiveSeason(uid, lang, active);
   const season = state.status === 'ready' ? state.season : null;
   const seasonId = season?.id ?? null;
   const [money, setMoney] = useState<Money>(null);
@@ -46,7 +48,9 @@ export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
       return;
     }
     let cancelled = false;
-    setMoney(null);
+    // Reading the same season again keeps the old totals on the screen until the new ones arrive.
+    const keep = (prev: Money): Money => (prev && prev !== 'error' && prev.seasonId === seasonId ? prev : null);
+    setMoney(keep);
     (async () => {
       try {
         const [{ listExpenses }, { listSales }] = await Promise.all([
@@ -57,7 +61,7 @@ export default function MySeasonCard({ lang, uid, onNavigate }: Props) {
         if (!cancelled) setMoney({ seasonId, totals: seasonTotals(expenses, sales), expenses, sales });
       } catch (error) {
         console.warn('Could not load the season money for Home:', error);
-        if (!cancelled) setMoney('error');
+        if (!cancelled) setMoney((prev) => keep(prev) ?? 'error');
       }
     })();
     return () => { cancelled = true; };

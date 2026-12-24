@@ -24,6 +24,7 @@ import {
 } from '../../services/briefing';
 import Card from '../ui/Card';
 import ListenButton from '../ui/ListenButton';
+import { useOnReturn } from '../../hooks/useOnReturn';
 
 interface Props {
   lang: Language;
@@ -131,16 +132,12 @@ export default function BriefingCard({ lang, uid, todayReading, fallbackText }: 
     return load();
   }, [uid, lang, hasPlace, hasReading, load]);
 
-  // Back online with only an old copy on screen: ask again.
-  useEffect(() => {
-    if (!uid || typeof window === 'undefined') return;
-    const onOnline = () => {
-      const now = stateRef.current;
-      if (now.status !== 'ready' || now.from === 'cache') load();
-    };
-    window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
-  }, [uid, load]);
+  // Back in the app (or back online) with an old copy or yesterday's briefing on screen: ask again.
+  useOnReturn(() => {
+    if (!uid) return;
+    const now = stateRef.current;
+    if (now.status === 'error' || (now.status === 'ready' && (now.from === 'cache' || !isTodays(now.briefing, dhakaDateString())))) load();
+  });
 
   // Leaving the card, or the farmer changing, must not leave the phone talking
   // what this card started by itself (the Listen button stops its own speech).

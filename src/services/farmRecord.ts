@@ -43,6 +43,7 @@ seasonTotals,
 } from '../../netlify/functions/_shared/farm-record-model';
 import { sortSeasons, type Expense, type SeasonPlan } from '../utils/seasonMath';
 import { dhakaDateString } from '../utils/farmTaskDates';
+import { announceRecordChange, deviceSaved } from '../utils/recordEvents';
 import {
   LOCAL_SALES_KEY,
   listExpenses,
@@ -108,11 +109,14 @@ const readKey = (key: string, field: string): unknown[] => {
   }
 };
 
-const writeKey = (key: string, field: string, list: unknown[]): void => {
+/** False when the phone could not keep it (storage full or blocked). */
+const writeKey = (key: string, field: string, list: unknown[]): boolean => {
   try {
     window.localStorage.setItem(key, JSON.stringify({ [field]: list }));
+    announceRecordChange();
+    return true;
   } catch {
-    // Storage full or blocked. The screen keeps what it has in memory.
+    return false;
   }
 };
 
@@ -138,7 +142,7 @@ export const readLocalPlots = (): Plot[] =>
     .map((p) => (isRecord(p) ? parsePlot(str(p.id, 128), p) : null))
     .filter((p): p is Plot => p !== null);
 
-const writeLocalPlots = (plots: Plot[]): void => writeKey(LOCAL_PLOTS_KEY, 'plots', sortPlots(plots).slice(0, PLOT_LIMIT));
+const writeLocalPlots = (plots: Plot[]): boolean => writeKey(LOCAL_PLOTS_KEY, 'plots', sortPlots(plots).slice(0, PLOT_LIMIT));
 
 export const listPlots = async (uid: string | null): Promise<Plot[]> => {
   if (!uid) return sortPlots(readLocalPlots());
@@ -174,8 +178,7 @@ export const savePlot = (
       createdAt: stored?.createdAt ?? now,
       updatedAt: now,
     };
-    writeLocalPlots([item, ...plots.filter((p) => p.id !== item.id)]);
-    return { item, saved: Promise.resolve() };
+    return { item, saved: deviceSaved(writeLocalPlots([item, ...plots.filter((p) => p.id !== item.id)])) };
   }
 
   if (id) {
@@ -251,8 +254,7 @@ export const updateSeasonProgress = (
     const merged = cleanSeasonProgress({ ...kept, ...clean });
     const item = { ...kept, ...merged, updatedAt: now };
     store.seasons = [item, ...store.seasons.filter((s) => s.id !== seasonId)];
-    writeLocalStore(store);
-    return { item, saved: Promise.resolve() };
+    return { item, saved: deviceSaved(writeLocalStore(store)) };
   }
 
   // Without `base` the stored sowing date is not known, so the ticks are left as they are.
@@ -263,7 +265,9 @@ export const updateSeasonProgress = (
   const saved = loadFirestore().then(({ db, doc, updateDoc, deleteField }) => {
     const fields: Record<string, unknown> = { ...clean, updatedAt: now };
     for (const key of cleared) fields[key] = deleteField();
-    return updateDoc(doc(db, 'users', uid, 'seasons', seasonId), fields);
+    const written = updateDoc(doc(db, 'users', uid, 'seasons', seasonId), fields);
+    announceRecordChange();
+    return written;
   });
   return { item, saved };
 };
@@ -293,7 +297,7 @@ export const readLocalSales = (): Sale[] =>
     .map((s) => (isRecord(s) ? parseSale(str(s.id, 128), s) : null))
     .filter((s): s is Sale => s !== null);
 
-const writeLocalSales = (sales: Sale[]): void => writeKey(LOCAL_SALES_KEY, 'sales', sales);
+const writeLocalSales = (sales: Sale[]): boolean => writeKey(LOCAL_SALES_KEY, 'sales', sales);
 
 export const listSales = async (uid: string | null, seasonId: string): Promise<Sale[]> => {
   if (!seasonId) return [];
@@ -323,13 +327,12 @@ export const addSale = (uid: string | null, seasonId: string, input: SaleInput):
       ...clean,
       createdAt,
     };
-    writeLocalSales([item, ...all]);
-    return { item, saved: Promise.resolve() };
+    return { item, saved: deviceSaved(writeLocalSales([item, ...all])) };
   }
 
   const item: Sale = { id: newId(), seasonId, ...clean, createdAt };
-  const saved = loadFirestore().then(({ db, doc, setDoc }) =>
-    setDoc(doc(db, 'users', uid, 'seasons', seasonId, 'sales', item.id), {
+  const saved = loadFirestore().then(({ db, doc, setDoc }) => {
+    const written = setDoc(doc(db, 'users', uid, 'seasons', seasonId, 'sales', item.id), {
       uid,
       seasonId,
       quantityMon: clean.quantityMon,
@@ -337,8 +340,10 @@ export const addSale = (uid: string | null, seasonId: string, input: SaleInput):
       buyerType: clean.buyerType,
       date: clean.date,
       createdAt,
-    })
-  );
+    });
+    announceRecordChange();
+    return written;
+  });
   return { item, saved };
 };
 
@@ -350,6 +355,7 @@ export const deleteSale = async (uid: string | null, seasonId: string, saleId: s
   }
   const { db, deleteDoc, doc } = await loadFirestore();
   await deleteDoc(doc(db, 'users', uid, 'seasons', seasonId, 'sales', saleId));
+  announceRecordChange();
 };
 
 // ---------------------------------------------------------------------------

@@ -27,6 +27,7 @@ import Disclosure from './ui/Disclosure';
 import Card from './ui/Card';
 import TodayCard from './weather/TodayCard';
 import WeekStrip from './weather/WeekStrip';
+import { useOnReturn } from '../hooks/useOnReturn';
 
 /** A number from the feed, or undefined when it is missing or not a number. */
 const numOrUndef = (value: unknown): number | undefined =>
@@ -695,6 +696,11 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
       window.removeEventListener('agri:force-refresh-cache', handleForceRefresh);
     };
   }, [globalLocation?.latitude, globalLocation?.longitude]);
+
+  // Back in the app after a while: read the weather again, so an old forecast never stands as today's.
+  useOnReturn(() => {
+    if (globalLocation && !isLoading && (!lastUpdated || Date.now() - lastUpdated > 15 * 60 * 1000)) fetchWeatherAndAdvisory();
+  });
 
   const getHumidityTooltip = (val: number | undefined) => {
     if (val === undefined) return undefined;

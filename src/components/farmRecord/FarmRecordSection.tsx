@@ -77,8 +77,8 @@ export default function FarmRecordSection({ lang, onPrint, onNavigate, active = 
   };
 
   // A write that did not reach the account: tell the farmer and show what is really stored.
-  const saveFailed = useCallback(() => {
-    accountSaveFailed(lang);
+  const saveFailed = useCallback((error?: unknown) => {
+    accountSaveFailed(lang, error);
     reload();
   }, [lang, reload]);
 

@@ -1240,6 +1240,7 @@ export default function Layout() {
                       <ErrorBoundary {...tabErrorBoundaryProps}>
                         <HomeToday
                           lang={lang}
+                          active={activeTab === 'home'}
                           onNavigate={(tab) => handleNavigateTab(tab)}
                           onOpenCropDoctor={(mode) => {
                             setAgriCopilotMode(mode);

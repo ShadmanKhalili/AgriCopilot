@@ -1,9 +1,11 @@
-import { createElement, useCallback, useEffect, useState } from 'react';
+import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import type { Language } from '../utils/translations';
 import type { SeasonWithProgress } from '../services/seasons';
 import { pickActiveSeason } from '../components/home/mySeasonView';
 import { withStageDone } from '../utils/seasonStage';
+import { onRecordChange } from '../utils/recordEvents';
+import { useOnReturn } from './useOnReturn';
 
 /**
  * The farmer's active season (Phase 13) for the Home cards, plus the
@@ -13,6 +15,9 @@ import { withStageDone } from '../utils/seasonStage';
  * load while both mount at once, and a tick made in one is announced to the
  * other through a window event, so they never disagree.
  */
+
+/** Coming back to the app after this long reads the season again. */
+const SEASON_FRESH_MS = 15 * 60 * 1000;
 
 export const SEASON_PROGRESS_EVENT = 'krishi-season-progress';
 
@@ -162,14 +167,47 @@ async function saveSeasonSowingDate(uid: string | null, season: SeasonWithProgre
  * progress, and `setStageDone` to tick or un-tick a calendar stage.
  * `uid` null means this device's own copy. `reload` loads again after an
  * error; `attempt` counts the reloads, for effects that depend on them.
+ *
+ * Home stays mounted behind the other screens. When the record changes there,
+ * or the farmer comes back to the app after a while, the season is read again
+ * quietly (the card keeps what it shows). `active` false (another screen is in
+ * front) puts that off until Home is opened, so hidden cards read nothing.
  */
-export function useActiveSeason(uid: string | null, lang: Language) {
+export function useActiveSeason(uid: string | null, lang: Language, active = true) {
   const [state, setState] = useState<ActiveSeasonState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const quiet = useRef(false);
+  const loadedAt = useRef(0);
+  const outdated = useRef(false);
+
+  const refresh = useCallback(() => {
+    outdated.current = false;
+    quiet.current = true;
+    inflight = null; // a load that started before the change would miss it
+    setAttempt((n) => n + 1);
+  }, []);
+
+  useEffect(() => onRecordChange(() => {
+    outdated.current = true;
+    if (active) refresh();
+  }), [active, refresh]);
+
+  useEffect(() => {
+    if (active && outdated.current) refresh();
+  }, [active, refresh]);
+
+  useOnReturn(() => {
+    if (Date.now() - loadedAt.current < SEASON_FRESH_MS) return;
+    outdated.current = true;
+    if (active) refresh();
+  });
 
   useEffect(() => {
     let cancelled = false;
-    setState({ status: 'loading' });
+    const wasQuiet = quiet.current;
+    quiet.current = false;
+    if (!wasQuiet) setState({ status: 'loading' });
+    loadedAt.current = Date.now();
     loadSeasons(uid)
       .then((seasons) => {
         if (cancelled) return;
@@ -183,7 +221,9 @@ export function useActiveSeason(uid: string | null, lang: Language) {
       })
       .catch((error) => {
         console.warn('Could not load the season for Home:', error);
-        if (!cancelled) setState({ status: 'error' });
+        loadedAt.current = 0; // so coming back online tries again
+        // A quiet refresh that fails keeps what is on the screen.
+        if (!cancelled) setState((prev) => (wasQuiet && prev.status !== 'loading' ? prev : { status: 'error' }));
       });
     return () => {
       cancelled = true;
@@ -204,7 +244,10 @@ export function useActiveSeason(uid: string | null, lang: Language) {
     return () => window.removeEventListener(SEASON_PROGRESS_EVENT, onProgress);
   }, []);
 
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const reload = useCallback(() => {
+    quiet.current = false;
+    setAttempt((n) => n + 1);
+  }, []);
 
   const setStageDone = useCallback(
     (stageIndex: number, done: boolean) => {

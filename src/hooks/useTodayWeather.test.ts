@@ -6,7 +6,7 @@ vi.mock('../utils/fetchWithTimeout', () => ({
   readJsonWithTimeout: async (response: { json: () => Promise<unknown> }) => response.json(),
 }));
 
-import { getTodayReading } from './useTodayWeather';
+import { getTodayReading, stillToday } from './useTodayWeather';
 
 const feed = (temp: number) => ({ current: { temperature_2m: temp, time: '2026-11-29T10:00', relative_humidity_2m: 60 } });
 const okResponse = (temp: number) => ({ ok: true, json: async () => feed(temp) });
@@ -43,5 +43,17 @@ describe('getTodayReading', () => {
     expect(await getTodayReading({ latitude: lat, longitude: 92 })).toBeNull();
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
     expect(await getTodayReading({ latitude: lat, longitude: 93 })).toBeNull();
+  });
+});
+
+describe('stillToday', () => {
+  const at = Date.parse('2026-12-24T03:00:00Z'); // 09:00 in Dhaka
+  it('keeps a reading of the same day for a few hours', () => {
+    expect(stillToday(at, at + 2 * 3_600_000)).toBe(true);
+    expect(stillToday(at, at + 7 * 3_600_000)).toBe(false);
+  });
+  it("never passes last night's reading off as today's", () => {
+    const night = Date.parse('2026-12-24T17:30:00Z'); // 23:30 in Dhaka
+    expect(stillToday(night, night + 3_600_000)).toBe(false);
   });
 });

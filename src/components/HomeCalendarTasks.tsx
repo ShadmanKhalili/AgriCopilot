@@ -32,6 +32,8 @@ interface Props {
   /** The farmer's own open reminders and later crop checks, shown in the same list. */
   reminders?: FarmTask[];
   onReminderDone: (taskId: string) => void;
+  /** False while another screen is in front of Home. */
+  inFront?: boolean;
 }
 
 /** How many tasks show before "আরও কাজ দেখুন". */
@@ -65,11 +67,11 @@ interface TaskRow {
  * crop with a calendar.
  * While the season is loading, or if it fails, the reminders still show.
  */
-export default function HomeCalendarTasks({ lang, onNavigate, signals = [], reminders = [], onReminderDone }: Props) {
+export default function HomeCalendarTasks({ lang, onNavigate, signals = [], reminders = [], onReminderDone, inFront = true }: Props) {
   const { mainCrop, place, location } = useAppSettings();
   const [plan, setPlan] = useCropPlan();
   const { user, isUserKnown } = useAuth();
-  const active = useActiveSeason(user?.uid ?? null, lang);
+  const active = useActiveSeason(user?.uid ?? null, lang, inFront);
   const today = dhakaDateString();
   const [dateDraft, setDateDraft] = useState(today);
   const [showAll, setShowAll] = useState(false);

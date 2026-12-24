@@ -13,6 +13,7 @@ import {
   dhakaDateString,
   sortTasksForHome as sortTasks,
 } from '../utils/farmTaskDates';
+import { announceRecordChange } from '../utils/recordEvents';
 
 export { addDaysToDateString, dhakaDateString, isTaskDue } from '../utils/farmTaskDates';
 
@@ -54,6 +55,7 @@ export async function addFollowUpTask(
   if (input.diagnosisId) data.diagnosisId = input.diagnosisId.slice(0, 128);
   if (input.crop) data.crop = input.crop.slice(0, 128);
   const ref = await addDoc(tasksCol(uid), data);
+  announceRecordChange();
   return ref.id;
 }
 
@@ -82,7 +84,9 @@ export function addReminderTask(
   };
   if (input.crop?.trim()) data.crop = input.crop.trim().slice(0, 128);
   const ref = doc(tasksCol(uid));
-  return { id: ref.id, saved: setDoc(ref, data) };
+  const saved = setDoc(ref, data);
+  announceRecordChange();
+  return { id: ref.id, saved };
 }
 
 export async function listOpenTasks(uid: string): Promise<FarmTask[]> {

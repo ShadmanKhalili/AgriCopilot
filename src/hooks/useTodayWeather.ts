@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchWithTimeout, readJsonWithTimeout } from '../utils/fetchWithTimeout';
 import { todayWeatherFromFeed, type TodayWeather } from '../utils/todaySignals';
+import { sortAlerts, type WeatherAlertItem } from '../utils/weatherAlertText';
+import { dhakaDateString } from '../utils/farmTaskDates';
+import { useOnReturn } from './useOnReturn';
 
 interface Coordinates {
   latitude: number;
@@ -10,24 +13,38 @@ interface Coordinates {
 type State =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; weather: TodayWeather; fetchedAt: number }
+  | { status: 'ready'; key: string; weather: TodayWeather; alerts: WeatherAlertItem[]; fetchedAt: number }
   | { status: 'error' };
 
 // One reading per area is reused for a while, so going back to Home does not
 // fetch the weather again.
 const CACHE_MS = 15 * 60 * 1000;
-const cache = new Map<string, { at: number; weather: TodayWeather }>();
+/** A reading this old, or from another day, is never shown as today's advice. */
+const SHOWN_AT_MOST_MS = 6 * 60 * 60 * 1000;
+
+interface Reading {
+  at: number;
+  weather: TodayWeather;
+  alerts: WeatherAlertItem[];
+}
+const cache = new Map<string, Reading>();
+
+/** May this reading still stand as today's advice while a newer one is fetched, or when none can be? */
+export const stillToday = (at: number, now: number = Date.now()): boolean =>
+  now - at < SHOWN_AT_MOST_MS && dhakaDateString(new Date(at)) === dhakaDateString(new Date(now));
+
+const readyState = (key: string, r: Reading): State => ({ status: 'ready', key, weather: r.weather, alerts: r.alerts, fetchedAt: r.at });
 
 const keyFor = (c: Coordinates): string => `${c.latitude.toFixed(2)}_${c.longitude.toFixed(2)}`;
 
-const inFlight = new Map<string, Promise<{ at: number; weather: TodayWeather }>>();
+const inFlight = new Map<string, Promise<Reading>>();
 
 /** Fetch today's reading for a place and remember it. Calls for the same place at the same time share one request. */
 const loadReading = (
   location: Coordinates,
   key: string,
   options: { timeoutMs: number; retries: number }
-): Promise<{ at: number; weather: TodayWeather }> => {
+): Promise<Reading> => {
   const running = inFlight.get(key);
   if (running) return running;
   const started = (async () => {
@@ -36,9 +53,10 @@ const loadReading = (
       options
     );
     if (!response.ok) throw new Error(`weather status ${response.status}`);
-    const weather = todayWeatherFromFeed(await readJsonWithTimeout<any>(response, options.timeoutMs));
+    const feed = await readJsonWithTimeout<any>(response, options.timeoutMs);
+    const weather = todayWeatherFromFeed(feed);
     if (!weather) throw new Error('weather feed had no current reading');
-    const reading = { at: Date.now(), weather };
+    const reading: Reading = { at: Date.now(), weather, alerts: sortAlerts(feed?.alerts) };
     cache.set(key, reading);
     return reading;
   })().finally(() => {
@@ -71,12 +89,17 @@ export async function getTodayReading(
   }
 }
 
-/** Today's weather numbers for the Home screen's signals. */
+/**
+ * Today's weather numbers for the Home screen's signals, and the warnings that
+ * came with them. The reading is fetched again when the farmer comes back to the
+ * app and it is more than 15 minutes old; the old one stays on the screen (with
+ * its time) meanwhile, but never past the day it was read on.
+ */
 export function useTodayWeather(location: Coordinates | null) {
   const key = location ? keyFor(location) : null;
   const [state, setState] = useState<State>(() => {
     const hit = key ? cache.get(key) : undefined;
-    return hit && Date.now() - hit.at < CACHE_MS ? { status: 'ready', weather: hit.weather, fetchedAt: hit.at } : { status: 'idle' };
+    return key && hit && Date.now() - hit.at < CACHE_MS ? readyState(key, hit) : { status: 'idle' };
   });
   const [attempt, setAttempt] = useState(0);
 
@@ -87,19 +110,21 @@ export function useTodayWeather(location: Coordinates | null) {
     }
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_MS) {
-      setState({ status: 'ready', weather: hit.weather, fetchedAt: hit.at });
+      setState(readyState(key, hit));
       return;
     }
 
     let cancelled = false;
-    setState({ status: 'loading' });
+    const keepOr = (other: State) => (prev: State): State =>
+      prev.status === 'ready' && prev.key === key && stillToday(prev.fetchedAt) ? prev : other;
+    setState(keepOr({ status: 'loading' }));
     (async () => {
       try {
-        const { at: fetchedAt, weather } = await loadReading(location, key, { timeoutMs: 10000, retries: 1 });
-        if (!cancelled) setState({ status: 'ready', weather, fetchedAt });
+        const reading = await loadReading(location, key, { timeoutMs: 10000, retries: 1 });
+        if (!cancelled) setState(readyState(key, reading));
       } catch (error) {
         console.warn('Could not load today\'s weather:', error);
-        if (!cancelled) setState({ status: 'error' });
+        if (!cancelled) setState(keepOr({ status: 'error' }));
       }
     })();
 
@@ -111,6 +136,11 @@ export function useTodayWeather(location: Coordinates | null) {
   }, [key, attempt]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
+
+  useOnReturn(() => {
+    if (!key || state.status === 'loading') return;
+    if (state.status !== 'ready' || Date.now() - state.fetchedAt >= CACHE_MS) retry();
+  });
 
   return { state, retry };
 }
