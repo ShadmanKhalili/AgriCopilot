@@ -2031,7 +2031,6 @@ Return a JSON object with this exact structure:
       culturalSteps: lang === 'bn' ? preset.culturalStepsBn : preset.culturalStepsEn,
       organicSteps: lang === 'bn' ? preset.organicStepsBn : preset.organicStepsEn,
       chemicalSteps: lang === 'bn' ? preset.chemicalStepsBn : preset.chemicalStepsEn,
-      harvestIntervalDays: preset.harvestIntervalDays,
       weatherSnapshot: preset.weatherSnapshot,
       sampleImage: preset.svgImage
     });

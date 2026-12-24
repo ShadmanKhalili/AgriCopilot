@@ -61,7 +61,6 @@ import ListenButton from './ui/ListenButton';
 import {
   buildPrescriptionData,
   topCandidate,
-  extractPhiDays,
   type PrescriptionData,
 } from '../utils/prescriptionData';
 
@@ -2767,7 +2766,6 @@ export default function AgriCopilot({
                                 || (lang === 'bn' ? 'রোগ শনাক্ত করা যায়নি' : 'No condition identified')
                               }
                               severity={diagnosis.qualitativeSeverity || diagnosis.severity || 'Not Assessed'}
-                              harvestIntervalDays={extractPhiDays(deepDiagnosis?.advancedTreatment)}
                               initialPathway="organic"
                               onRequestExpert={onRequestExpert}
                               diagnosisId={lastDiagnosisId}
@@ -2898,7 +2896,6 @@ export default function AgriCopilot({
                                     <DosageCalculator 
                                       lang={lang}
                                       cropName={crop ? t.crops[crop as keyof typeof t.crops] || crop : 'Crop'}
-                                      treatmentText={deepDiagnosis.advancedTreatment || deepDiagnosis.detailedDiagnosis || diagnosis.diagnosis}
                                     />
                                   </div>
 

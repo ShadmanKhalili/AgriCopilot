@@ -16,14 +16,12 @@ import {
 interface DosageCalculatorProps {
   lang: Language;
   cropName?: string;
-  treatmentText?: string;
   defaultLandSize?: number;
 }
 
 export default function DosageCalculator({
   lang,
   cropName = 'Crop',
-  treatmentText = '',
   defaultLandSize = 33, // 33 decimals = ~1 bigha in standard BD
 }: DosageCalculatorProps) {
   const [landUnit, setLandUnit] = useState<'decimal' | 'bigha' | 'acre' | 'katha'>('decimal');
