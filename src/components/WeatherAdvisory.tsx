@@ -1066,20 +1066,22 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                             <span className="text-[11px] font-black tracking-widest uppercase text-blue-300">
                               {weather.source === 'google_weather_api' ? 'Google Maps Live API' : 'AgroCast AI (Open-Meteo)'}
                             </span>
-                            <span className="text-[11px] bg-emerald-500/25 text-emerald-300 px-1.5 py-0.2 rounded font-bold border border-emerald-400/30">
-                              {weather.source === 'google_weather_api' ? 'Live API' : '5 km grid'}
-                            </span>
+                            {weather.source === 'google_weather_api' && (
+                              <span className="text-[11px] bg-emerald-500/25 text-emerald-300 px-1.5 py-0.2 rounded font-bold border border-emerald-400/30">
+                                Live API
+                              </span>
+                            )}
                           </div>
                           <h4 className="text-xs sm:text-sm font-bold text-white truncate">
                             {weather.source === 'google_weather_api'
                               ? (lang === 'bn' ? 'গুগল ম্যাপস লাইভ ওয়েদার এপিআই' : 'Google Maps Platform Live Weather')
-                              : (lang === 'bn' ? 'এগ্রোকাস্ট এআই আবহাওয়া মডেল' : 'AgroCast AI Weather Model')}
+                              : (lang === 'bn' ? 'আবহাওয়া মডেলের পূর্বাভাস' : 'Weather model forecast')}
                           </h4>
                           <div className="mt-0.5 text-[11px] text-blue-200 flex items-center gap-1 font-medium">
                             <span>🔒</span>
                             <span className="truncate">
                               {weather.source === 'google_weather_api'
-                                ? (lang === 'bn' ? 'আপনার গুগল ম্যাপস এপিআই কি দ্বারা সরাসরি সংযুক্ত' : 'Live Google Weather API · Authenticated via Secret Key')
+                                ? (lang === 'bn' ? 'গুগলের আবহাওয়ার তথ্য' : 'Data from the Google Weather API')
                                 : (lang === 'bn' ? 'Open-Meteo মডেলের পূর্বাভাস তথ্য' : 'Forecast data from Open-Meteo models')}
                             </span>
                           </div>

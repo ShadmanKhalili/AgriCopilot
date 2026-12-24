@@ -540,7 +540,7 @@ export const handler: Handler = async (event) => {
             version: "1.0-live-gmp",
             source: "google_weather_api",
             daily_sources: mergedDaily.sources,
-            resolution: "0.05° (~5 km spatial grid)",
+            resolution: "position rounded to 0.05° (about 5 km)",
             grid_coordinates: { latitude: gridLat, longitude: gridLon },
             data_sources: {
               forecast: "Google Maps Platform Weather API (weather.googleapis.com)",
@@ -825,11 +825,11 @@ export const handler: Handler = async (event) => {
 
       weatherPayload = {
         model: "AgroCast AI",
-        provider: "Open-Meteo (5 km grid)",
+        provider: "Open-Meteo",
         version: "1.0-ensemble",
         source: "ensemble_synthesis",
         daily_sources: (Array.isArray(daily.time) ? daily.time : []).map(() => "open-meteo"),
-        resolution: "0.05° (~5 km spatial grid)",
+        resolution: "position rounded to 0.05° (about 5 km)",
         grid_coordinates: { latitude: gridLat, longitude: gridLon },
         data_sources: {
           forecast: "Open-Meteo high-resolution model data (api.open-meteo.com)",
