@@ -57,7 +57,7 @@ export default function HarvestSummaryNudge({ lang, uid, onNavigate }: Props) {
         });
         const display = cropDisplay(season.crop, lang);
         if (!cancelled) {
-          setNudge({ crop: display.name, emoji: display.emoji, net: netWords(summary.net, lang), lesson: summary.lessons[0] ?? null });
+          setNudge({ crop: display.name, emoji: display.emoji, net: netWords(summary.net, lang, summary.unsoldMon), lesson: summary.lessons[0] ?? null });
         }
       } catch (error) {
         // A nudge is optional: a failed load simply shows nothing.
@@ -79,10 +79,11 @@ export default function HarvestSummaryNudge({ lang, uid, onNavigate }: Props) {
       {nudge.net ? (
         <p
           className={`mt-1 text-xl font-black tabular-nums ${
-            nudge.net.tone === 'loss' ? 'text-rose-800 dark:text-rose-300' : 'text-emerald-800 dark:text-emerald-300'
+            nudge.net.tone === 'loss' ? 'text-rose-800 dark:text-rose-300' : nudge.net.tone === 'open' ? 'text-stone-900 dark:text-white' : 'text-emerald-800 dark:text-emerald-300'
           }`}
         >
           {nudge.net.word} {nudge.net.amount}
+          {nudge.net.note && <span className="block text-base font-normal text-stone-700 dark:text-stone-300">{nudge.net.note}</span>}
         </p>
       ) : (
         <p className="mt-1 text-base text-stone-700 dark:text-stone-300">

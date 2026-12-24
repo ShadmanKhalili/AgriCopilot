@@ -8,9 +8,10 @@
  */
 
 import type { CostItemKey, CropBenchmark } from '../data/cropBenchmarks';
-import { isDay, seasonTotals } from '../../netlify/functions/_shared/farm-record-model';
+import { isDay, seasonTotals, unsoldMon } from '../../netlify/functions/_shared/farm-record-model';
 import { EXPENSE_TO_BENCHMARK_ITEM } from '../../netlify/functions/_shared/money-model';
 import { dhakaDateString } from './farmTaskDates';
+import { cropLeftNote, profitView } from './farmRecordView';
 import { formatNumber, formatTaka } from './profitPlan';
 import { LAND_UNIT_DECIMALS, type ExpenseCategory } from './seasonMath';
 import toBn from './banglaNum';
@@ -77,6 +78,8 @@ export interface SeasonSummary {
   revenue: number;
   soldMon: number;
   /** Sales minus costs. Null until there is at least one sale AND one cost. */
+  /** Harvested crop not in the sales, in mon; null when the harvest amount is not written. */
+  unsoldMon: number | null;
   net: number | null;
   yield: YieldCompare | null;
   price: PriceCompare | null;
@@ -221,6 +224,7 @@ export const seasonSummary = (input: SeasonSummaryInput): SeasonSummary => {
     revenue: totals.revenue,
     soldMon: totals.soldMon,
     net: totals.profit,
+    unsoldMon: unsoldMon(season.harvestMon, totals.soldMon),
     yield: yieldCompare,
     price: priceCompare,
     categories,
@@ -288,13 +292,19 @@ export const recentlyHarvested = <T extends HarvestableSeason>(
 /** "লাভ"/"ক্ষতি" with the amount; null when the net is not known. */
 export const netWords = (
   net: number | null,
-  lang: Lang
-): { word: string; amount: string; tone: 'profit' | 'loss' | 'even' } | null => {
+  lang: Lang,
+  /** Harvested crop not in the sales, in mon; null when the harvest amount is not written. */
+  unsold: number | null = 0
+): { word: string; amount: string; tone: 'profit' | 'loss' | 'even' | 'open'; note: string } | null => {
   if (net === null) return null;
   const amount = formatTaka(net, lang);
-  if (net > 0) return { word: lang === 'bn' ? 'লাভ' : 'Profit', amount, tone: 'profit' };
-  if (net < 0) return { word: lang === 'bn' ? 'ক্ষতি' : 'Loss', amount, tone: 'loss' };
-  return { word: lang === 'bn' ? 'লাভ-ক্ষতি সমান' : 'Break-even', amount, tone: 'even' };
+  if (unsold !== 0) {
+    const view = profitView({ profit: net }, lang, { unsold, growing: false });
+    return { word: view.word, amount, tone: net < 0 ? 'open' : 'profit', note: cropLeftNote({ unsold, growing: false }, lang) };
+  }
+  if (net > 0) return { word: lang === 'bn' ? 'লাভ' : 'Profit', amount, tone: 'profit', note: '' };
+  if (net < 0) return { word: lang === 'bn' ? 'ক্ষতি' : 'Loss', amount, tone: 'loss', note: '' };
+  return { word: lang === 'bn' ? 'লাভ-ক্ষতি সমান' : 'Break-even', amount, tone: 'even', note: '' };
 };
 
 /** One short text for the Listen button. */
@@ -304,8 +314,9 @@ export const summarySpeech = (summary: SeasonSummary, cropName: string, lang: La
   parts.push(bn ? `${cropName}, মৌসুমের হিসাব।` : `${cropName}, season summary.`);
   if (summary.costCount > 0) parts.push(bn ? `খরচ ${formatTaka(summary.costTotal, lang)}।` : `Costs ${formatTaka(summary.costTotal, lang)}.`);
   if (summary.soldMon > 0) parts.push(bn ? `বিক্রি ${formatTaka(summary.revenue, lang)}।` : `Sales ${formatTaka(summary.revenue, lang)}.`);
-  const net = netWords(summary.net, lang);
+  const net = netWords(summary.net, lang, summary.unsoldMon);
   if (net) parts.push(bn ? `${net.word} ${net.amount}।` : `${net.word} ${net.amount}.`);
+  if (net?.note) parts.push(net.note);
   for (const lesson of summary.lessons) parts.push(lesson[lang]);
   return parts.join(' ');
 };

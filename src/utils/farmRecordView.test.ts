@@ -5,6 +5,8 @@ import {
   monText,
   plotNameFor,
   plotSizeText,
+  cropLeftNote,
+  cropLeftOf,
   profitView,
   recordTotals,
   takaText,
@@ -110,5 +112,30 @@ describe('recordTotals', () => {
     expect(out.profit).toBeNull();
     expect(out.costCount).toBe(0);
     expect(out.incomeWithoutCosts).toBe(5000);
+  });
+});
+
+describe('crop that is not sold yet', () => {
+  const left = (season: Record<string, unknown>, sold: number) => cropLeftOf(season as any, sold);
+
+  it('is not called a loss', () => {
+    const l = left({ harvestMon: 40, stage: 'harvested' }, 10);
+    expect(l).toEqual({ unsold: 30, growing: false });
+    expect(profitView({ profit: -9000 }, 'bn', l)).toMatchObject({ tone: 'open', word: 'বিক্রির চেয়ে খরচ বেশি' });
+    expect(profitView({ profit: 500 }, 'en', l)).toMatchObject({ tone: 'profit', word: 'Profit so far' });
+    expect(cropLeftNote(l, 'bn')).toContain('৩০ মণ');
+  });
+
+  it('is a loss once the crop is sold', () => {
+    const l = left({ harvestMon: 40, stage: 'harvested' }, 39.5);
+    expect(l.unsold).toBe(0);
+    expect(profitView({ profit: -9000 }, 'en', l)).toMatchObject({ tone: 'loss', word: 'Loss' });
+    expect(cropLeftNote(l, 'en')).toBe('');
+  });
+
+  it('says so while the crop grows, or when the harvest is not written', () => {
+    expect(cropLeftNote(left({ stage: 'growing' }, 3), 'en')).toContain('still in the field');
+    expect(cropLeftNote(left({ stage: 'harvested' }, 3), 'en')).toContain('harvest amount is not written');
+    expect(profitView({ profit: -10 }, 'en', left({ stage: 'growing' }, 3)).tone).toBe('open');
   });
 });

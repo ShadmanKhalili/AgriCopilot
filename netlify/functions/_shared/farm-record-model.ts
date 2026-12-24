@@ -203,6 +203,17 @@ export const seasonTotals = (
   };
 };
 
+/**
+ * Crop from the harvest that is not in the sales (still unsold, or kept at home),
+ * in mon. 0 when practically all of it was sold; null when the farmer has not
+ * written how much was harvested.
+ */
+export const unsoldMon = (harvestMon: number | null | undefined, soldMon: number): number | null => {
+  if (typeof harvestMon !== 'number' || !Number.isFinite(harvestMon)) return null;
+  const left = Math.round((harvestMon - soldMon) * 100) / 100;
+  return left > Math.max(0.5, harvestMon * 0.02) ? left : 0;
+};
+
 // ---------------------------------------------------------------------------
 // Record score (calculated on the server; shown by the app)
 // ---------------------------------------------------------------------------

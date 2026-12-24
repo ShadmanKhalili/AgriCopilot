@@ -72,7 +72,7 @@ export type MissingKey = 'land' | 'benchmark' | 'sowingDate' | 'costs' | 'price'
 export const MISSING_LABELS: Record<MissingKey, { bn: string; en: string }> = {
   land: { bn: 'জমির মাপ', en: 'land size' },
   benchmark: { bn: 'এই ফসলের সাধারণ হিসাব', en: 'typical figures for this crop' },
-  sowingDate: { bn: 'বোনার তারিখ', en: 'sowing date' },
+  sowingDate: { bn: 'লাগানোর তারিখ', en: 'planting date' },
   costs: { bn: 'খরচের হিসাব', en: 'costs' },
   price: { bn: 'বাজারদর বা বিক্রির দাম', en: 'a market or sale price' },
   yield: { bn: 'ফলনের হিসাব', en: 'expected yield' },
@@ -234,7 +234,8 @@ export const seasonForecast = (input: SeasonForecastInput): SeasonForecast => {
     : null;
   let expectedYieldMon: Range | null = null;
   let expectedYieldSource: YieldSource | null = null;
-  if (harvested && positive(season.harvestMon)) {
+  // Zero is an answer too: the crop failed, so there is nothing left to earn.
+  if (harvested && typeof season.harvestMon === 'number' && season.harvestMon >= 0) {
     const h = Math.max(season.harvestMon, soldMon);
     expectedYieldMon = { low: h, high: h };
     expectedYieldSource = 'harvest';
