@@ -238,7 +238,7 @@
 /*
  * Simple mode for screens first built for the full view: no text under 14px,
  * no tap target under 48px, and dark colours where a class has no dark: twin.
- * Put `easy-read` on the screen's root in Simple mode only.
+ * Put `easy-read` on the screen's root.
  */
 .easy-read :is(.text-xs, .text-\[10px\], .text-\[11px\], .text-\[12px\], .text-\[13px\]) {
   font-size: 0.875rem;

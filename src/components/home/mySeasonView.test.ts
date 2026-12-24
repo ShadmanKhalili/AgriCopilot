@@ -165,7 +165,7 @@ describe('buildMySeasonView', () => {
       lang: 'bn',
     });
     expect(view.progress?.fraction).toBeCloseTo(0.1, 5);
-    expect(view.progress?.caption).toBe('এখন: চারা রোপণ / বীজতলা');
+    expect(view.progress?.caption).toBe('এখন: চারা রোপণ');
     expect(view.progress?.valueText).toBe('১২০ দিনের মধ্যে ১২তম দিন');
     expect(view.progress?.finished).toBe(false);
   });

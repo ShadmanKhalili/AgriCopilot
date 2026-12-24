@@ -10,7 +10,6 @@ import { findNearestLocation } from '../utils/geoData';
 import { getDistrictClimateRisks, type StressType } from '../utils/climateZones';
 import { RESILIENT_VARIETIES, SEASON_LABELS, SHORT_SOURCE, type VarietySource } from '../data/resilientVarieties';
 import { STRESS_TOLERANCE_LABELS } from '../utils/varietyAdvice';
-import { useUiMode } from '../context/useUiMode';
 import ListenButton from './ui/ListenButton';
 
 /** One card in the guide: a row of the shared variety table, with its stress. */
@@ -49,7 +48,6 @@ type StressFilter = 'auto' | 'all' | StressType;
 
 export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLocation, onSetLocation }: Props) {
   const bn = lang === 'bn';
-  const simple = useUiMode() === 'simple';
   // "auto" = show the risks that matter in the farmer's district. It is the
   // default so a coastal farmer never lands on drought-zone varieties first.
   const [selectedStress, setSelectedStress] = useState<StressFilter>('auto');
@@ -200,7 +198,7 @@ export default function ClimateResilienceGuide({ lang, onNavigateTab, globalLoca
       : 'No district-specific risk mapping for this area — showing all varieties.';
 
   return (
-    <div className={`w-full max-w-7xl mx-auto space-y-6 pb-12 ${simple ? 'easy-read' : ''}`}>
+    <div className="easy-read w-full max-w-7xl mx-auto space-y-6 pb-12">
       {/* Header Banner */}
       <div className="bg-gradient-to-br from-emerald-950 via-teal-950 to-slate-950 rounded-3xl p-6 md:p-8 text-white relative overflow-hidden shadow-xl border border-emerald-800/40">
         <div className="absolute -top-24 -right-24 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />

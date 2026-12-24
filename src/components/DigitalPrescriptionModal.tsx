@@ -332,38 +332,38 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
               type="button"
               onClick={handleSaveToDossier}
               disabled={isSaving}
-              className="p-2 sm:px-3 sm:py-1.5 text-xs font-bold text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all border border-stone-200 dark:border-stone-700 flex items-center gap-1.5 cursor-pointer"
-              title={lang === 'bn' ? 'ডসিয়ারে সেভ করুন' : 'Save to Dossier'}
+              className="min-h-[48px] px-3 text-sm font-bold text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all border border-stone-200 dark:border-stone-700 flex items-center gap-1.5 cursor-pointer"
+              title={lang === 'bn' ? 'এই ফোনে রাখুন' : 'Keep on this phone'}
             >
-              <Award className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span className="hidden sm:inline">{lang === 'bn' ? 'ডসিয়ারে সেভ' : 'Save'}</span>
+              <Award className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <span>{lang === 'bn' ? 'ফোনে রাখুন' : 'Keep'}</span>
             </button>
 
             <button
               type="button"
               onClick={handleCopyText}
-              className="p-2 sm:px-3 sm:py-1.5 text-xs font-bold text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all border border-stone-200 dark:border-stone-700 flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[48px] px-3 text-sm font-bold text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all border border-stone-200 dark:border-stone-700 flex items-center gap-1.5 cursor-pointer"
               title={lang === 'bn' ? 'কপি করুন' : 'Copy'}
             >
-              {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{isCopied ? (lang === 'bn' ? 'কপি হয়েছে' : 'Copied') : (lang === 'bn' ? 'কপি' : 'Copy')}</span>
+              {isCopied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+              <span>{isCopied ? (lang === 'bn' ? 'কপি হয়েছে' : 'Copied') : (lang === 'bn' ? 'কপি' : 'Copy')}</span>
             </button>
 
             <button
               type="button"
               onClick={handlePrint}
-              className="p-2 sm:px-3 sm:py-1.5 text-xs font-bold text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all border border-stone-200 dark:border-stone-700 flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[48px] px-3 text-sm font-bold text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-all border border-stone-200 dark:border-stone-700 flex items-center gap-1.5 cursor-pointer"
               title={lang === 'bn' ? 'প্রিন্ট করুন' : 'Print'}
             >
-              <Printer className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{lang === 'bn' ? 'প্রিন্ট' : 'Print'}</span>
+              <Printer className="w-4 h-4" />
+              <span>{lang === 'bn' ? 'প্রিন্ট' : 'Print'}</span>
             </button>
 
             <button
               type="button"
               onClick={handleReadAloud}
               disabled={isSpeechLoading}
-              className={`p-2 sm:px-3 sm:py-1.5 text-xs font-bold rounded-xl transition-all border flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+              className={`min-h-[48px] px-3 text-sm font-bold rounded-xl transition-all border flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
                 isSpeaking
                   ? 'bg-emerald-600 text-white border-emerald-500'
                   : 'text-stone-700 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border-stone-200 dark:border-stone-700'
@@ -371,13 +371,13 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
               title={lang === 'bn' ? 'পরামর্শপত্র শুনুন' : 'Listen to the advice sheet'}
             >
               {isSpeechLoading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin" />
               ) : isSpeaking ? (
-                <Square className="w-3.5 h-3.5 fill-current" />
+                <Square className="w-4 h-4 fill-current" />
               ) : (
-                <Volume2 className="w-3.5 h-3.5" />
+                <Volume2 className="w-4 h-4" />
               )}
-              <span className="hidden sm:inline">
+              <span>
                 {isSpeaking ? (lang === 'bn' ? 'থামান' : 'Stop') : (lang === 'bn' ? 'শুনুন' : 'Listen')}
               </span>
             </button>
@@ -386,9 +386,9 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
               type="button"
               onClick={handleDownloadImage}
               disabled={isExporting}
-              className="px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
+              className="min-h-[48px] px-3 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-700 rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
             >
-              <ArrowDownToLine className="w-3.5 h-3.5" />
+              <ArrowDownToLine className="w-4 h-4" />
               <span>{lang === 'bn' ? 'ডাউনলোড' : 'Download PNG'}</span>
             </button>
 

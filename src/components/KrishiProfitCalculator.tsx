@@ -5,6 +5,7 @@ import {
   RotateCcw, ShieldCheck, PieChart, Coins,
   Waves, Bot, Mic, BookmarkPlus
 } from 'lucide-react';
+import { toBn } from '../utils/banglaNum';
 import { motion } from 'motion/react';
 import toast from 'react-hot-toast';
 import { copyText } from '../utils/clipboard';
@@ -231,14 +232,14 @@ export default function KrishiProfitCalculator({ lang, initialCrop, onCropSelect
       : (lang === 'bn' ? `📑 জমির ধরন: নিজস্ব জমি` : `📑 Land Tenure: Owner-Operated`);
 
     const text = lang === 'bn'
-      ? `🌾 ফসল উৎপাদন খরচ ও নিট লাভ হিসাব (${currentBenchmark.nameBn})
+      ? toBn(`🌾 ফসল উৎপাদন খরচ ও নিট লাভ হিসাব (${currentBenchmark.nameBn})
 📐 জমির পরিমাণ: ${landSize} ${landUnit === 'decimal' ? 'শতাংশ' : landUnit === 'bigha' ? 'বিঘা' : landUnit === 'acre' ? 'একর' : 'কাঠা'}
 ${tenureNote ? `${tenureNote}\n` : ''}💰 মোট উৎপাদন খরচ: ৳${totalCost.toLocaleString()} টাকা
 ⚖️ প্রতি মণ উৎপাদন খরচ (ব্রেক-ইভেন): ৳${breakEvenCostPerMon.toLocaleString()} / মণ (৳${breakEvenCostPerKg}/কেজি)
 📦 আনুমানিক মোট ফলন: ${totalYieldMon} মণ (${Math.round(totalYieldMon * 40)} কেজি)
 💵 প্রত্যাশিত বিক্রয়মূল্য: ৳${pricePerMon.toLocaleString()} / মণ
 📈 নিট লাভ / ক্ষতি: ৳${netProfit.toLocaleString()} টাকা (ROI: ${roiPercentage}%)
-💡 পরামর্শ: ফড়িয়ার কাছে ৳${breakEvenCostPerMon} টাকার নিচে বিক্রি করবেন না।`
+💡 পরামর্শ: ফড়িয়ার কাছে ৳${breakEvenCostPerMon} টাকার নিচে বিক্রি করবেন না।`)
       : `🌾 Crop Production Cost & Profit Statement (${currentBenchmark.nameEn})
 📐 Land Area: ${landSize} ${landUnit} (${normalizedDecimals.toFixed(1)} Decimals)
 ${tenureNote ? `${tenureNote}\n` : ''}💰 Total Production Cost: ৳${totalCost.toLocaleString()} BDT
@@ -645,12 +646,12 @@ ${tenureNote ? `${tenureNote}\n` : ''}💰 Total Production Cost: ৳${totalCost
         <div className="flex items-center space-x-2.5 text-amber-900 dark:text-amber-300">
           <ShieldCheck className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0" />
           <h4 className="text-sm sm:text-base font-bold">
-            {lang === 'bn' ? 'ফরিয়া ও বেপারীদের সাথে দরদামের কৌশল (Fair Price Guide)' : 'Intermediary Bargaining Strategy'}
+            {lang === 'bn' ? 'ফরিয়া ও বেপারীদের সাথে দরদামের কৌশল ' : 'Intermediary Bargaining Strategy'}
           </h4>
         </div>
-        <p className="text-sm text-amber-950 leading-relaxed font-medium">
+        <p className="text-sm text-amber-950 dark:text-amber-100 leading-relaxed font-medium">
           {lang === 'bn'
-            ? `আপনার প্রতি মণ ${currentBenchmark.nameBn} উৎপাদনে এই হিসাব অনুযায়ী খরচ ৳${breakEvenCostPerMon} টাকা (৳${breakEvenCostPerKg}/কেজি)। এই খরচের হিসাবে স্থানীয় ফড়িয়া বা পাইকাররা এর চেয়ে কম দাম অফার করলে আপনার লোকসান হবে। বিক্রির আগে নিকটস্থ আড়তের দর জেনে নিন।`
+            ? `আপনার প্রতি মণ ${currentBenchmark.nameBn} উৎপাদনে এই হিসাব অনুযায়ী খরচ ৳${toBn(breakEvenCostPerMon)} (কেজিতে ৳${toBn(breakEvenCostPerKg)})। ফড়িয়া বা পাইকার এর চেয়ে কম দাম দিলে আপনার লোকসান হবে। বিক্রির আগে নিকটস্থ আড়তের দর জেনে নিন।`
             : `By this estimate, your cost to produce 1 Mon of ${currentBenchmark.nameEn} is ৳${breakEvenCostPerMon} BDT (৳${breakEvenCostPerKg}/kg). Reject any local middleman offer lower than this threshold to protect your baseline investment.`}
         </p>
       </div>

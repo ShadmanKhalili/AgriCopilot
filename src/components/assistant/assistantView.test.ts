@@ -295,7 +295,7 @@ describe('helplineText', () => {
 
 describe('guestStartErrorText', () => {
   it('names a guest mode that is switched off', () => {
-    expect(guestStartErrorText({ code: 'auth/operation-not-allowed' }, 'bn')).toContain('Google');
+    expect(guestStartErrorText({ code: 'auth/operation-not-allowed' }, 'bn')).toContain('গুগল');
     expect(guestStartErrorText({ code: 'auth/admin-restricted-operation' }, 'en')).toContain('Google');
   });
 

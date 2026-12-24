@@ -221,7 +221,7 @@ export const guestStartErrorText = (error: unknown, lang: ViewLang): string => {
   const bn = lang === 'bn';
   const code = String((error as { code?: unknown } | null)?.code ?? '');
   if (code.includes('operation-not-allowed') || code.includes('admin-restricted-operation')) {
-    return bn ? 'অতিথি হিসেবে এখন ঢোকা যাচ্ছে না। Google দিয়ে ঢুকুন।' : 'Guest mode is unavailable right now. Please sign in with Google.';
+    return bn ? 'অতিথি হিসেবে এখন ঢোকা যাচ্ছে না। গুগল দিয়ে ঢুকুন।' : 'Guest mode is unavailable right now. Please sign in with Google.';
   }
   if (code.includes('network-request-failed')) {
     return bn ? 'ইন্টারনেট সংযোগ নেই। আবার চেষ্টা করুন।' : 'No internet connection. Please retry.';

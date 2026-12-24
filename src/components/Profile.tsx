@@ -410,7 +410,7 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
                     </p>
                     <p className="text-sm font-medium text-gray-500">
                       {lang === 'bn'
-                        ? 'Google যুক্ত করলে এই ডিভাইসের অনুরোধ ও চ্যাট একই অ্যাকাউন্টে সংরক্ষিত থাকবে।'
+                        ? 'গুগল যুক্ত করলে এই ডিভাইসের অনুরোধ ও চ্যাট একই অ্যাকাউন্টে সংরক্ষিত থাকবে।'
                         : 'Link Google to keep this device’s requests and chats on one account.'}
                     </p>
                     <button
@@ -427,7 +427,7 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
                       className="min-h-[48px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-black inline-flex items-center gap-2 active:scale-95 transition-all disabled:opacity-60"
                     >
                       {savingGuest && <Loader2 className="w-4 h-4 animate-spin" />}
-                      {lang === 'bn' ? 'Google যুক্ত করুন' : 'Link Google'}
+                      {lang === 'bn' ? 'গুগল যুক্ত করুন' : 'Link Google'}
                     </button>
                   </div>
                 ) : (

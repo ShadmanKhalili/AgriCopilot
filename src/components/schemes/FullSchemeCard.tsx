@@ -5,6 +5,7 @@ import type { Language } from '../../utils/translations';
 import { fixSchemeLinks } from '../../utils/schemeLinks';
 import { ASSISTANT_NAME } from '../../constants/names';
 import LinkPreviewCard from './LinkPreviewCard';
+import { topicLabel, topicsOf } from './topicLabels';
 import type { GovScheme } from './types';
 
 interface Props {
@@ -32,11 +33,12 @@ export default function FullSchemeCard({ scheme, idx, lang, isDefaultCatalog, on
         <div className="flex-1 space-y-8">
           <div>
             <div className="flex flex-wrap gap-2 mb-6">
-              {scheme.tags?.map((tag, tagIdx) => (
-                <span key={tagIdx} className="text-[11px] font-black uppercase tracking-widest text-blue-600 bg-blue-50 px-3 py-1.5 rounded-full border border-blue-100">
-                  {tag}
+              {topicsOf(scheme.tags).map((tag) => (
+                <span key={tag} className="text-[11px] font-black uppercase tracking-widest text-blue-600 bg-blue-50 px-3 py-1.5 rounded-full border border-blue-100">
+                  {topicLabel(tag, lang === 'bn')}
                 </span>
-              )) || (
+              ))}
+              {topicsOf(scheme.tags).length === 0 && (
                 <span className="text-[11px] font-black uppercase tracking-widest text-gray-400 bg-gray-50 px-3 py-1.5 rounded-full border border-gray-100">
                   {lang === 'bn' ? 'কৃষি সেবা' : 'Agri Service'}
                 </span>

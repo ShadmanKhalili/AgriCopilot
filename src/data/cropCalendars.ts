@@ -36,8 +36,8 @@ export const CROP_SCHEDULES: Record<string, CropScheduleConfig> = {
     stages: [
       {
         day: 1,
-        stageNameBn: 'চারা রোপণ / বীজতলা',
-        stageNameEn: 'Transplanting / Nursery',
+        stageNameBn: 'চারা রোপণ',
+        stageNameEn: 'Transplanting',
         actionBn: 'জমি তৈরিতে টিএসপি, এমপি ও জিপসাম প্রয়োগ। ২-৩ সেমি পানি বজায় রাখুন।',
         actionEn: 'Apply basal TSP, MOP & Gypsum during land prep. Maintain 2-3cm water.',
         waterNeed: 'High',

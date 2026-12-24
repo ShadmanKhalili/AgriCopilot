@@ -19,6 +19,18 @@ describe('onePerTopic', () => {
     ]);
   });
 
+  it('keeps a subsidy, a service and a loan about the same thing apart, and two banks', () => {
+    const all = list(
+      'Irrigation Subsidy',
+      'Irrigation Scheme Service',
+      'Agricultural Machinery Subsidy',
+      'Agricultural Machinery Loan',
+      'Krishi Bank Agricultural Credit',
+      'Bangladesh Bank Agricultural Credit'
+    );
+    expect(onePerTopic(all, new Set())).toHaveLength(all.length);
+  });
+
   it('keeps schemes about different things apart', () => {
     const all = list(
       'Easy-Term Agricultural Credit at 4% Concessional Interest Rate',

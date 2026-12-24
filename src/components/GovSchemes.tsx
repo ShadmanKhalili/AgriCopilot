@@ -11,7 +11,7 @@ import { fixSchemeRecord } from '../utils/schemeLinks';
 import { CURRENT_PDF_SCHEMES, SEED_ELIGIBILITY_TAGS, seedGovSchemes } from '../data/seedSchemes';
 import ReactMarkdown from 'react-markdown';
 import { ASSISTANT_NAME } from '../constants/names';
-import { topicLabel } from './schemes/topicLabels';
+import { topicLabel, topicsOf } from './schemes/topicLabels';
 import toast from 'react-hot-toast';
 import { useUiMode } from '../context/useUiMode';
 import ListenButton from './ui/ListenButton';
@@ -46,7 +46,8 @@ interface ChatMessage {
 }
 
 /** Schemes written and checked by hand, kept over a copy the AI search found. */
-const CHECKED_IDS: ReadonlySet<string> = new Set(CURRENT_PDF_SCHEMES.map((s) => s.id));
+const CHECKED_BY_ID = new Map((CURRENT_PDF_SCHEMES as GovScheme[]).map((s) => [s.id, s]));
+const CHECKED_IDS: ReadonlySet<string> = new Set(CHECKED_BY_ID.keys());
 
 /** Cards shown in "For you" before "Show more". */
 const FOR_YOU_SHOWN = 5;
@@ -138,12 +139,13 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
       if (titleKey) seen.add(titleKey);
       return true;
     });
-    return onePerTopic(unique, CHECKED_IDS);
+    // A checked scheme is shown in its checked words, whatever a later search wrote over the saved copy.
+    return onePerTopic(unique, CHECKED_IDS).map((s) => (CHECKED_BY_ID.has(s.id) ? { ...s, ...CHECKED_BY_ID.get(s.id)! } : s));
   }, [rawSchemes]);
 
   const uniqueTags = React.useMemo(() => [
     'All', 
-    ...Array.from(new Set(deduplicatedSchemes.flatMap(s => s.tags || [])))
+    ...Array.from(new Set(deduplicatedSchemes.flatMap(s => topicsOf(s.tags))))
   ], [deduplicatedSchemes]);
 
   // Eligibility tags: the record's own, else the seeded ones for the same id
@@ -158,7 +160,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
   const topicSchemes = React.useMemo(() => {
     return selectedTag === 'All'
       ? deduplicatedSchemes
-      : deduplicatedSchemes.filter(s => s.tags?.includes(selectedTag));
+      : deduplicatedSchemes.filter(s => topicsOf(s.tags).includes(selectedTag));
   }, [deduplicatedSchemes, selectedTag]);
 
   const providerCounts = React.useMemo(() => {
@@ -439,7 +441,7 @@ export default function GovSchemes({ lang, globalLocation }: Props) {
                         : 'bg-white text-gray-400 border-gray-100 hover:border-blue-200 hover:text-blue-600'
                     }`}
                   >
-                    {topicLabel(tag, lang === 'bn')}
+                    {tag === 'All' ? (lang === 'bn' ? 'সব বিভাগ' : 'All topics') : topicLabel(tag, lang === 'bn')}
                   </motion.button>
                 ))}
               </div>
