@@ -33,8 +33,12 @@ const cache = new Map<string, Reading>();
 /** The last reading, kept on the phone so Home still has today's advice when it is opened with no signal. */
 const SAVED_KEY = 'agri.todayReading.v1';
 
+/** The screens that show a reading: told when a newer one arrives by another way ("get it again" in Profile). */
+const screens = new Set<(key: string, reading: Reading) => void>();
+
 const remember = (key: string, reading: Reading): void => {
   cache.set(key, reading);
+  screens.forEach((show) => show(key, reading));
   recordGlobalSync(reading.at);
   try {
     localStorage.setItem(SAVED_KEY, JSON.stringify({ key, ...reading }));
@@ -176,6 +180,15 @@ export function useTodayWeather(location: Coordinates | null) {
     // `key` stands in for `location`: a new object with the same place must not refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, attempt]);
+
+  useEffect(() => {
+    if (!key) return;
+    const show = (place: string, reading: Reading) => {
+      if (place === key) setState(readyState(key, reading));
+    };
+    screens.add(show);
+    return () => void screens.delete(show);
+  }, [key]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 

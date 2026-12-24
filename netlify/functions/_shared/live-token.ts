@@ -353,6 +353,8 @@ export interface IssueLiveTokenOptions {
   chargeApp?: () => Promise<boolean>;
   /** Count a guest's session against its address (`countGuestAddress`), just before the app-wide cap. */
   countAddress?: () => Promise<GuestAddressResult>;
+  /** Is the guest's address already full (`guestAddressFull`)? Asked before the farmer's session is counted. */
+  addressFull?: () => Promise<boolean>;
 }
 
 /** Uncharged tools-off retry tokens per account per UTC day. */
@@ -593,6 +595,10 @@ export const issueLiveToken = async (
     }
     if (liveUsed >= dailyLiveSessionLimit(plan)) {
       return { ok: false, status: 429, code: 'LIVE_SESSIONS_LIMIT', error: liveTokenMessage('LIVE_SESSIONS_LIMIT', lang) };
+    }
+
+    if (options.addressFull && (await options.addressFull())) {
+      return { ok: false, status: 429, code: 'LIVE_RATE_LIMITED', error: liveTokenMessage('LIVE_RATE_LIMITED', lang) };
     }
 
     // The session is counted before the token exists, so a token is never

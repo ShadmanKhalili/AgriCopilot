@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./shared-limit.ts', () => ({ countGuestAddress: vi.fn(async () => 'ok') }));
+vi.mock('./shared-limit.ts', () => ({ countGuestAddress: vi.fn(async () => 'ok'), guestAddressFull: vi.fn(async () => false) }));
 vi.mock('./usage-quota.ts', () => ({
   chargeGlobalAiCall: vi.fn(async () => ({ ok: true, enabled: true })),
   countAiUsageToday: vi.fn(),
@@ -8,7 +8,7 @@ vi.mock('./usage-quota.ts', () => ({
   recordAiUsage: vi.fn(),
 }));
 
-import { countGuestAddress } from './shared-limit.ts';
+import { countGuestAddress, guestAddressFull } from './shared-limit.ts';
 import { chargeGlobalAiCall, countAiUsageToday, globalCapKnownReached, recordAiUsage } from './usage-quota.ts';
 import { chargeAiCall } from './charge-call.ts';
 
@@ -39,6 +39,12 @@ describe('chargeAiCall', () => {
   it('does not take a farmer call when the budget is already known to be used up', async () => {
     vi.mocked(globalCapKnownReached).mockReturnValueOnce(true);
     expect(await chargeAiCall(input)).toEqual({ ok: false, why: 'capacity' });
+    expect(recordAiUsage).not.toHaveBeenCalled();
+  });
+
+  it('does not take a guest call when the address is already full', async () => {
+    vi.mocked(guestAddressFull).mockResolvedValueOnce(true);
+    expect(await chargeAiCall(input)).toEqual({ ok: false, why: 'address' });
     expect(recordAiUsage).not.toHaveBeenCalled();
   });
 

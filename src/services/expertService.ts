@@ -518,7 +518,7 @@ export const getConsultationCase = async (id: string): Promise<ConsultationCase 
 };
 
 /** Requests an expert's inbox reads, at most: the newest whose consent has not run out (7 days). */
-const EXPERT_CONSULTATION_LIMIT = 200;
+export const EXPERT_CONSULTATION_LIMIT = 200;
 const EXPERT_CONSULTATION_LIMIT_UNSORTED = 300;
 
 const sortConsultations = (list: Consultation[]): Consultation[] =>
@@ -543,8 +543,10 @@ export const watchFarmerConsultations = (
 
 export const watchExpertConsultations = (
   expertId: string,
-  cb: (items: Consultation[]) => void,
-  onError?: (error: any) => void
+  cb: (items: Consultation[], more: boolean) => void,
+  onError?: (error: any) => void,
+  /** How many to read. `more` says that there are others behind them. */
+  max: number = EXPERT_CONSULTATION_LIMIT
 ): (() => void) => {
   const mine = [where('expertId', '==', expertId), where('consentRevoked', '==', false)];
   // Newest first needs the index (expertId, consentRevoked, consentExpiresAtMs) in
@@ -557,8 +559,8 @@ export const watchExpertConsultations = (
       collection(db, 'consultations'),
       ...mine,
       ...(sorted
-        ? [where('consentExpiresAtMs', '>', Date.now()), orderBy('consentExpiresAtMs', 'desc'), limit(EXPERT_CONSULTATION_LIMIT)]
-        : [limit(EXPERT_CONSULTATION_LIMIT_UNSORTED)])
+        ? [where('consentExpiresAtMs', '>', Date.now()), orderBy('consentExpiresAtMs', 'desc'), limit(max)]
+        : [limit(Math.max(max, EXPERT_CONSULTATION_LIMIT_UNSORTED))])
     ),
     // Firestore cannot apply request.time as a list-query filter. The parent
     // document is non-sensitive metadata; case details and phone numbers are
@@ -570,7 +572,8 @@ export const watchExpertConsultations = (
           snap.docs
             .map((d) => ({ ...(d.data() as Consultation), id: d.id }))
             .filter((c) => (c.consentExpiresAtMs || 0) > Date.now())
-        )
+        ),
+        snap.size >= (sorted ? max : Math.max(max, EXPERT_CONSULTATION_LIMIT_UNSORTED))
       ),
     (err) => {
       if (sorted && err?.code === 'failed-precondition') {

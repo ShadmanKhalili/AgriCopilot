@@ -3,10 +3,11 @@
  *
  * The order matters. The caller's own allowance is written and counted AGAIN
  * first, so a burst of requests sent at the same moment is caught here and takes
- * nothing from anybody else. Only a call that will really be made is counted
+ * nothing from anybody else. (A full address or a budget known to be used up is
+ * looked at before that, so a refused call does not cost the farmer one.) Only a call that will really be made is counted
  * against its address and, last, against the budget the whole app shares.
  */
-import { countGuestAddress } from './shared-limit.ts';
+import { countGuestAddress, guestAddressFull } from './shared-limit.ts';
 import {
   chargeGlobalAiCall,
   countAiUsageToday,
@@ -37,6 +38,7 @@ export const chargeAiCall = async (input: ChargeInput): Promise<ChargeResult> =>
   const isGuest = input.isGuest === true;
   // Already known to be used up today: do not take one of the farmer's own calls for nothing.
   if (globalCapKnownReached(isGuest)) return { ok: false, why: 'capacity' };
+  if (await guestAddressFull(isGuest, ip)) return { ok: false, why: 'address' };
   if (!(await recordAiUsage(uid, idToken, dayNumber, kind))) return { ok: false, why: 'busy' };
   const used = await countAiUsageToday(uid, idToken, dayNumber);
   if (used === null) return { ok: false, why: 'busy' };

@@ -95,7 +95,10 @@ export default defineConfig(({mode}) => {
               // offline or the network is too slow. A generous timeout keeps
               // a slow rural connection on the *fresh* shell rather than
               // falling back to a stale one.
-              urlPattern: ({ request }) => request.mode === 'navigate',
+              // Only the app's own pages: robots.txt or an /api address opened in the
+              // browser must not take the place of the kept page.
+              urlPattern: ({ request, url }) =>
+                request.mode === 'navigate' && !url.pathname.startsWith('/api/') && !/\.[a-z0-9]+$/i.test(url.pathname),
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'agri-app-shell',

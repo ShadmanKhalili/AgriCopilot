@@ -1,7 +1,7 @@
 import { Handler } from '@netlify/functions';
 import { GoogleGenAI } from '@google/genai';
 import { extractBearerTokenFromHeader, verifyIdToken } from './_shared/auth.ts';
-import { countGuestAddress } from './_shared/shared-limit.ts';
+import { countGuestAddress, guestAddressFull } from './_shared/shared-limit.ts';
 import { checkIpRateLimit, extractClientIpFromHeaders, liveTokensPerIpPerMinute } from './_shared/ip-limit.ts';
 import { issueLiveToken, liveTokenMessage, reserveLiveRetry, serverFarmContext } from './_shared/live-token.ts';
 import { adminFetch } from './_shared/service-account.ts';
@@ -124,15 +124,13 @@ export const handler: Handler = async (event) => {
       });
     }
 
+    const ip = extractClientIpFromHeaders(event.headers as Record<string, string | undefined> | undefined);
     const result = await issueLiveToken(client, user.uid, token, requestBody, user.isGuest, {
       loadFarmContext: (farmLang, maxChars) => serverFarmContext(user.uid, farmLang, { adminFetch, maxChars }),
       reserveRetry: () => reserveLiveRetry(user.uid, { adminFetch }),
       // Guest sessions from one address, counted across every server instance.
-      countAddress: () =>
-        countGuestAddress(
-          user.isGuest,
-          extractClientIpFromHeaders(event.headers as Record<string, string | undefined> | undefined)
-        ),
+      countAddress: () => countGuestAddress(user.isGuest, ip),
+      addressFull: () => guestAddressFull(user.isGuest, ip),
       // The app-wide daily AI cap (AI_GLOBAL_DAILY_CALL_CAP, or the live site's default).
       chargeApp: async () => (await chargeGlobalAiCall('live', 1, undefined, user.isGuest)).ok,
     });

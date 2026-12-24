@@ -64,7 +64,7 @@ export default async (): Promise<Response> => {
   if (!pushConfigured()) return new Response('push not configured', { status: 200 });
 
   const today = dhakaToday();
-  const result = await runReminderPass(today, new Date().getUTCMinutes() < 5, {
+  const result = await runReminderPass(today, {
     now: () => Date.now(),
     tasksDue: tasksToRemind,
     readLog: async () => (await reminderStore().get(LOG_KEY, { type: 'json' })) as ReminderLog | null,
@@ -74,7 +74,7 @@ export default async (): Promise<Response> => {
 
   console.log(
     result.skipped
-      ? `[push-daily] ${today}: skipped, the record of who was told could not be read.`
+      ? `[push-daily] ${today}: skipped, the record of who was told could not be read or started.`
       : `[push-daily] ${today}: ${result.farmers} farmers with tasks, ${result.notified} notified, ${result.left} left for the next pass.`
   );
   return new Response(`ok ${result.notified}`, { status: 200 });

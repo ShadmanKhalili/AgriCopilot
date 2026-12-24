@@ -19,7 +19,8 @@ const KEEP_EXACT: ReadonlySet<string> = new Set([
   'agri.priceHistory.v1',
   'agri_last_sync_timestamp',
 ]);
-const KEEP_PREFIX = ['agri_cached_market_', 'firebase', 'firestore', 'anonUsage_', 'anonDate_'];
+// 'agri.adviceOf.': advice sheets waiting for their owner (savedAdvice.ts), never shown to anybody else.
+const KEEP_PREFIX = ['agri_cached_market_', 'firebase', 'firestore', 'anonUsage_', 'anonDate_', 'agri.adviceOf.'];
 
 export const staysOnPhone = (key: string): boolean =>
   KEEP_EXACT.has(key) || KEEP_PREFIX.some((prefix) => key.startsWith(prefix));

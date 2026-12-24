@@ -40,21 +40,19 @@ export interface ReminderResult {
   skipped: boolean;
 }
 
-export const runReminderPass = async (today: string, firstPass: boolean, deps: ReminderDeps): Promise<ReminderResult> => {
+export const runReminderPass = async (today: string, deps: ReminderDeps): Promise<ReminderResult> => {
   const start = deps.now();
   let tries: Record<string, number> = {};
   const nothing: ReminderResult = { farmers: 0, notified: 0, left: 0, skipped: true };
   try {
     const log = await deps.readLog();
+    // Today's record is started before anybody is told. While it cannot be read or
+    // written nobody is told, or every pass would tell everybody again; the next
+    // pass tries once more, so one that was missed or failed costs nothing.
     if (log?.date === today) tries = { ...log.tries };
-    // Today's record is written before anybody is told. When it is not there,
-    // the first pass could not write it, and going on would tell everybody again.
-    else if (!firstPass) return nothing;
+    else await deps.saveLog({ date: today, tries: {} });
   } catch {
-    if (!firstPass) return nothing;
-  }
-  if (firstPass) {
-    await deps.saveLog({ date: today, tries: { ...tries } }).catch(() => console.warn('[push-daily] the record of who was told could not be started.'));
+    return nothing;
   }
 
   const owners = await deps.tasksDue(today);

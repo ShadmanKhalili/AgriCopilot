@@ -4,7 +4,7 @@ import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth, signInWithGoogle, logout, signUpWithEmail, loginWithEmail, signInAsGuest as startGuestSession, linkGuestWithGoogle, isGuestUser } from '../firebase';
 import { handleFirestoreError, OperationType } from '../utils/firestoreErrorHandler';
 import { clearPersonalDeviceData } from '../utils/deviceData';
-import { readSavedAdvice } from '../utils/savedAdvice';
+import { readSavedAdvice, setAdviceAside, takeAdviceBack } from '../utils/savedAdvice';
 import {
   guestSignOutQuestion,
   isAccountTaken,
@@ -108,6 +108,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let authChangeId = 0;
 
     let lastUid: string | null = null;
+    let lastWasGuest = false;
 
     const handleAuthStateChanged = async (currentUser: User | null) => {
       const changeId = ++authChangeId;
@@ -120,14 +121,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         leavingPhone.current = true;
         // The account may also have been closed from outside (a changed password,
         // a disabled account). Then nobody else tidies this phone. Records that
-        // never reached the server stay in the database's own store.
+        // never reached the server stay in the database's own store, and advice
+        // sheets wait here for their owner. A guest cannot come back.
+        if (!lastWasGuest) setAdviceAside(gone);
         await import('../services/leavePhone')
-          .then((phone) => phone.forgetPerson(gone, false))
+          .then(async (phone) => {
+            await phone.stopAlerts();
+            await phone.forgetPerson(gone, false);
+          })
           .catch(() => clearPersonalDeviceData());
         window.location.replace('/');
         return;
       }
       lastUid = currentUser?.uid ?? null;
+      lastWasGuest = isGuestUser(currentUser);
+      if (currentUser) takeAdviceBack(currentUser.uid);
 
       // Cleanup previous snapshot if it exists
       if (unsubSnapshot) {
@@ -290,26 +298,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   /** Set while a guest moves to an account that exists already: the phone is tidied once they are in. */
-  const leftGuest = useRef(false);
+  const leftGuest = useRef<string | null>(null);
 
   /** Leaving a guest account for one that exists already loses the guest record, so ask. */
   const leaveGuest = async (): Promise<boolean> => {
-    if (!window.confirm(leaveGuestQuestion(pageLang()))) return false;
-    const guest = auth.currentUser?.uid;
-    // Only the guest can switch off the guest's own alerts, so before the change.
-    await import('../services/leavePhone').then(async (phone) => {
-      await phone.stopAlerts();
-      if (guest) await phone.forgetBriefings(guest);
-    }).catch(() => undefined);
-    leftGuest.current = true;
+    if (!window.confirm(leaveGuestQuestion(pageLang(), readSavedAdvice().length > 0))) return false;
+    leftGuest.current = auth.currentUser?.uid ?? null;
     return true;
   };
 
   /** The account's own data comes from the server; the guest's chat, sheets and place must not mix into it. */
-  const startCleanAfterGuest = (signedIn: boolean) => {
-    if (!leftGuest.current) return;
-    leftGuest.current = false;
-    if (!signedIn) return;
+  const startCleanAfterGuest = async (signedIn: boolean) => {
+    const guest = leftGuest.current;
+    leftGuest.current = null;
+    if (!guest || !signedIn) return;
+    // Only now, so a wrong password does not switch off the guest's alerts.
+    await import('../services/leavePhone').then(async (phone) => {
+      await phone.stopAlerts();
+      await phone.forgetBriefings(guest);
+    }).catch(() => undefined);
     clearPersonalDeviceData();
     window.location.replace('/');
   };
@@ -317,11 +324,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const handleGoogle = async (): Promise<boolean> => {
     try {
       const done = await signInWithGoogle(leaveGuest);
-      startCleanAfterGuest(done);
+      await startCleanAfterGuest(done);
       redraw();
       return done;
     } catch (error) {
-      leftGuest.current = false;
+      leftGuest.current = null;
       toast.error(signInErrorText(error, pageLang(), 'google'), { id: 'sign-in-failed', duration: 7000 });
       return false;
     }
@@ -335,10 +342,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const handleLogin = async (email: string, password: string): Promise<boolean> => {
     try {
       const done = (await loginWithEmail(email, password, leaveGuest)) !== null;
-      startCleanAfterGuest(done);
+      await startCleanAfterGuest(done);
       return done;
     } finally {
-      leftGuest.current = false; // a wrong password leaves the guest where they were
+      leftGuest.current = null; // a wrong password leaves the guest where they were
     }
   };
 

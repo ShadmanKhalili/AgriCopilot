@@ -46,10 +46,10 @@ export const signInErrorText = (error: unknown, lang: Lang, way: SignInWay = 'go
 };
 
 /** Asked before a guest moves to an account that exists already: the guest record cannot come along. */
-export const leaveGuestQuestion = (lang: Lang): string =>
+export const leaveGuestQuestion = (lang: Lang, hasSheets = false): string =>
   lang === 'bn'
-    ? 'এই অ্যাকাউন্টে আগে থেকেই একটি খাতা আছে।\n\nসেখানে ঢুকলে এখন অতিথি হিসেবে লেখা খরচ, বিক্রি, কথা ও অনুরোধ আর দেখতে পাবেন না।\n\nতবুও ঢুকবেন?'
-    : 'This account already has its own record.\n\nIf you sign in to it, you will no longer see the costs, sales, chats and requests you wrote as a guest.\n\nSign in anyway?';
+    ? `এই অ্যাকাউন্টে আগে থেকেই একটি খাতা আছে।\n\nসেখানে ঢুকলে এখন অতিথি হিসেবে লেখা খরচ, বিক্রি, কথা ও অনুরোধ আর দেখতে পাবেন না।${hasSheets ? ' ফোনে রাখা পরামর্শপত্রও মুছে যাবে।' : ''}\n\nতবুও ঢুকবেন?`
+    : `This account already has its own record.\n\nIf you sign in to it, you will no longer see the costs, sales, chats and requests you wrote as a guest.${hasSheets ? ' The advice sheets kept on this phone are removed too.' : ''}\n\nSign in anyway?`;
 
 /** Asked before a guest signs out: a guest account cannot be opened again. */
 export const guestSignOutQuestion = (lang: Lang): string =>
@@ -60,8 +60,8 @@ export const guestSignOutQuestion = (lang: Lang): string =>
 /** Asked when advice sheets are kept on this phone: they are nowhere else. */
 export const savedSheetsQuestion = (lang: Lang): string =>
   lang === 'bn'
-    ? 'এই ফোনে আপনার রাখা পরামর্শপত্র আছে। বের হলে সেগুলো ফোন থেকে মুছে যাবে।\n\nদরকার হলে আগে প্রোফাইল থেকে খুলে কাউকে পাঠিয়ে রাখুন।\n\nতবুও বের হবেন?'
-    : 'You kept advice sheets on this phone. They are removed from it when you sign out.\n\nIf you need them, open them from Profile and share them first.\n\nSign out anyway?';
+    ? 'এই ফোনে আপনার রাখা পরামর্শপত্র আছে। বের হলে সেগুলো ফোন থেকে মুছে যাবে।\n\nদরকার হলে আগে ফসলের ডাক্তার থেকে খুলে কাউকে পাঠিয়ে রাখুন।\n\nতবুও বের হবেন?'
+    : 'You kept advice sheets on this phone. They are removed from it when you sign out.\n\nIf you need them, open them in Crop Doctor and share them first.\n\nSign out anyway?';
 
 /** Asked when some records have not reached the account yet. */
 export const unsentSignOutQuestion = (lang: Lang): string =>

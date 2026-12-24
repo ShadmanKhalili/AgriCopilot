@@ -19,6 +19,7 @@ import {
   describeError,
   fetchExpertProfile,
   setExpertStatus,
+  EXPERT_CONSULTATION_LIMIT,
   watchExpertConsultations,
 } from '../services/expertService';
 import {
@@ -47,6 +48,8 @@ export default function ExpertWorkspace({ lang }: ExpertWorkspaceProps) {
   const [tab, setTab] = useState<'active' | 'closed'>('active');
   const [isToggling, setIsToggling] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [max, setMax] = useState(EXPERT_CONSULTATION_LIMIT);
+  const [more, setMore] = useState(false);
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -54,9 +57,16 @@ export default function ExpertWorkspace({ lang }: ExpertWorkspaceProps) {
     fetchExpertProfile(user.uid)
       .then(setProfile)
       .catch((e) => console.warn('Expert profile load failed:', e?.code || e));
-    const unsub = watchExpertConsultations(user.uid, setConsultations, () => setLoadError(true));
-    return () => unsub();
   }, [user?.uid]);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    const show = (items: Consultation[], hasMore: boolean) => {
+      setConsultations(items);
+      setMore(hasMore);
+    };
+    return watchExpertConsultations(user.uid, show, () => setLoadError(true), max);
+  }, [user?.uid, max]);
 
   const activeCases = useMemo(
     () =>
@@ -307,6 +317,16 @@ export default function ExpertWorkspace({ lang }: ExpertWorkspaceProps) {
             );
           })}
         </div>
+      )}
+
+      {more && (
+        <button
+          type="button"
+          onClick={() => setMax((n) => n + EXPERT_CONSULTATION_LIMIT)}
+          className="w-full min-h-[48px] rounded-2xl border-2 border-emerald-700 dark:border-emerald-400 text-base font-bold text-emerald-900 dark:text-emerald-200"
+        >
+          {bn ? 'আরও অনুরোধ দেখুন' : 'Show more requests'}
+        </button>
       )}
 
       {activeCase && (

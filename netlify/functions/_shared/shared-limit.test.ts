@@ -6,14 +6,18 @@ vi.mock('./service-account.ts', async (importOriginal) => ({
   serviceAccountConfigured: () => state.configured,
   anonymousId: (value: string) => `hash${value.length}`,
   firestoreDocumentName: (path: string) => path,
-  adminFetch: async (_path: string, init: any) => {
+  adminFetch: async (path: string, init: any) => {
+    if (!init.body) {
+      if (state.count === null) return new Response('{}', { status: 500 });
+      return Response.json({ fields: { [path.split('mask.fieldPaths=')[1]]: { integerValue: String(state.count) } } });
+    }
     state.bodies.push(JSON.parse(init.body));
     if (state.count === null) return new Response('{}', { status: 500 });
     return Response.json({ writeResults: [{ transformResults: [{ integerValue: String(state.count) }] }] });
   },
 }));
 
-import { countGuestAddress, countThisHour, guestCallsPerIpPerHour } from './shared-limit.ts';
+import { countGuestAddress, countThisHour, guestAddressFull, guestCallsPerIpPerHour } from './shared-limit.ts';
 
 beforeEach(() => {
   state.configured = true;
@@ -42,6 +46,19 @@ describe('countGuestAddress', () => {
     state.configured = false;
     state.count = null;
     expect(await countGuestAddress(true, '203.0.113.9')).toBe('ok');
+  });
+});
+
+describe('guestAddressFull', () => {
+  it('looks without adding, for guests only, and is not full when it cannot be read', async () => {
+    state.count = guestCallsPerIpPerHour() - 1;
+    expect(await guestAddressFull(true, '203.0.113.9')).toBe(false);
+    state.count += 1;
+    expect(await guestAddressFull(true, '203.0.113.9')).toBe(true);
+    expect(await guestAddressFull(false, '203.0.113.9')).toBe(false);
+    state.count = null;
+    expect(await guestAddressFull(true, '203.0.113.9')).toBe(false);
+    expect(state.bodies).toHaveLength(0);
   });
 });
 

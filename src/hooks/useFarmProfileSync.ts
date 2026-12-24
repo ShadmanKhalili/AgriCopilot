@@ -4,6 +4,7 @@ import { useAppSettings } from '../context/AppSettingsContext';
 import { useCropPlan } from './useCropPlan';
 import { useLandAnswers } from './useLandAnswers';
 import { BEFORE_SIGN_OUT_EVENT, type BeforeSignOutEvent } from '../utils/deviceData';
+import { saveQueue } from '../utils/saveQueue';
 import {
   farmProfileKey,
   hasOnboardingAnswers,
@@ -123,21 +124,16 @@ export function useFarmProfileSync(): void {
       applyToDevice(mergeFarmProfile(now, merged, { base: job.doc, deviceLangChosen: now.lang !== job.doc.lang }));
       return true;
     } catch (error: any) {
-      // Left unmarked, so the next change or reconnect tries again.
+      // The queue keeps it, so the next change, reconnect or sign-out tries again.
       console.warn('[farm profile] could not save the profile', error?.code || error);
-      return false;
+      return currentUid.current !== job.uid; // that person has left: nobody can send it any more
     }
   }, [applyToDevice]);
 
-  // The write waiting for the debounce, with the uid it is meant for.
-  const pending = useRef<Job | null>(null);
-  const flush = useCallback((): Promise<boolean> => {
-    const job = pending.current;
-    if (!job) return Promise.resolve(true);
-    if (!isOnline()) return Promise.resolve(false); // stays waiting; 'online' re-runs the write effect
-    pending.current = null;
-    return send(job);
-  }, [send]);
+  // The write waiting for the debounce, with the uid it is meant for. Without
+  // internet it stays waiting; 'online' re-runs the write effect.
+  const [queue] = useState(() => saveQueue<Job>(send, isOnline));
+  const flush = queue.flush;
 
   useEffect(() => {
     const retry = () => setOnlineTick((n) => n + 1);
@@ -190,16 +186,16 @@ export function useFarmProfileSync(): void {
   useEffect(() => {
     if (!uid || loadedUid !== uid || serverKey.current?.uid !== uid) return;
     if (serverKey.current.key === docKey) {
-      if (pending.current?.uid === uid) pending.current = null; // changed back: nothing to send
+      if (queue.waiting()?.uid === uid) queue.drop(); // changed back: nothing to send
       return;
     }
-    pending.current = { uid, doc, key: docKey };
+    queue.put({ uid, doc, key: docKey });
     if (!isOnline()) return; // the 'online' event bumps onlineTick and re-runs this
     const timer = setTimeout(() => void flush(), FARM_PROFILE_DEBOUNCE_MS);
 
     // Only the timer goes; the pending write stays so a flush can still send it.
     return () => clearTimeout(timer);
-  }, [uid, loadedUid, docKey, doc, onlineTick, flush]);
+  }, [uid, loadedUid, docKey, doc, onlineTick, queue, flush]);
 
   // Send a pending write when the page is hidden or closed, and when this
   // account's sync ends (uid change or unmount), instead of dropping it.
