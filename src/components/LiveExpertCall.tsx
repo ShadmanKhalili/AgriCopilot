@@ -802,7 +802,9 @@ export function LiveExpertCall({ diagnosisContext, lang, locationContext = "Bang
   };
 
   const playAudioChunk = (base64Audio: string) => {
-    const audioCtx = audioContextRef.current;
+    // The analyser lives on the output context, and a source can only connect
+    // inside its own context: the microphone's context would play nothing.
+    const audioCtx = outputAudioContextRef.current || audioContextRef.current;
     if (!audioCtx) return;
 
     if (audioCtx.state === 'suspended') {
