@@ -10,6 +10,7 @@ import {
   TODAY_MAX_AGE_MS,
   buildSystemInstruction,
   buildUserTurn,
+  DEFAULT_LIMITS,
   cleanAnswer,
   collectSources,
   fallbackAnswer,
@@ -486,7 +487,7 @@ describe('runAssistantTurn', () => {
     let t = 0;
     const gen = scripted(
       async () => {
-        t += 6_000;
+        t += DEFAULT_LIMITS.budgetMs - 2_500;
         return callResult('get_market_price');
       },
       async (req) => {
@@ -496,14 +497,14 @@ describe('runAssistantTurn', () => {
     );
     const out = await runAssistantTurn(okReq({ lang: 'en' }), deps(gen, { now: () => t, startedAt: 0 }));
     expect(out.kind === 'ok' && out.response.text).toBe('short answer');
-    // 8.5 s budget, 6 s used: 2.5 s left is not enough for another tool round (3 x 1.2 s).
+    // 2.5 s left is not enough for another tool round (3 x the time a model call needs).
     expect(gen.seen[1].toolMode).toBe('NONE');
   });
 
   it('does not start a model call with too little time left, and gives the fallback after tools', async () => {
     let t = 0;
     const gen = scripted(async () => {
-      t += 8_000;
+      t += DEFAULT_LIMITS.budgetMs - 500;
       return callResult('get_market_price');
     });
     const out = await runAssistantTurn(okReq(), deps(gen, { now: () => t, startedAt: 0 }));
@@ -513,7 +514,7 @@ describe('runAssistantTurn', () => {
 
   it('is a 504 without charging when the budget is already spent', async () => {
     const gen = scripted(textResult('x'));
-    const d = deps(gen, { now: () => 9_000, startedAt: 0 });
+    const d = deps(gen, { now: () => DEFAULT_LIMITS.budgetMs + 500, startedAt: 0 });
     const out = await runAssistantTurn(okReq(), d);
     expect(out).toMatchObject({ kind: 'error', status: 504 });
     expect(gen).not.toHaveBeenCalled();
@@ -553,7 +554,7 @@ describe('runAssistantTurn', () => {
     let t = 0;
     const gen = scripted(textResult('ok'));
     const charge = vi.fn(async () => {
-      t += 6_000;
+      t += DEFAULT_LIMITS.budgetMs - 2_500;
       return { ok: true as const };
     });
     const out = await runAssistantTurn(okReq(), deps(gen, { charge, now: () => t, startedAt: 0 }));
@@ -567,7 +568,7 @@ describe('runAssistantTurn', () => {
     let t = 0;
     const gen = scripted(textResult('x'));
     const charge = vi.fn(async () => {
-      t += 8_000;
+      t += DEFAULT_LIMITS.budgetMs - 500;
       return { ok: true as const };
     });
     const out = await runAssistantTurn(okReq(), deps(gen, { charge, now: () => t, startedAt: 0 }));
@@ -578,7 +579,7 @@ describe('runAssistantTurn', () => {
   it('gives the quick answer from tool results when no model time is left', async () => {
     let t = 0;
     const gen = scripted(async () => {
-      t += 8_000;
+      t += DEFAULT_LIMITS.budgetMs - 500;
       return callResult('get_today_farm_actions');
     });
     const quickAnswer = vi.fn((results: any[], lang: string) =>

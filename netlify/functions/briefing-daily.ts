@@ -24,6 +24,7 @@ import {
   saveBriefingIfAbsent,
   type AiBriefingResult,
 } from './_shared/briefing-job.ts';
+import { geminiDeadlineMs } from './_shared/gemini-deadline.ts';
 
 /**
  * Phase 11: the morning briefing (docs/PHASE11_HOME_BRIEFING_SPEC.md).
@@ -67,7 +68,7 @@ const isThinkingConfigRejection = (error: any): boolean => {
 const geminiBriefing =
   (apiKey: string) =>
   async (prompt: { system: string; user: string }, timeoutMs: number): Promise<AiBriefingResult> => {
-    const client = new GoogleGenAI({ apiKey, httpOptions: { timeout: Math.max(1, timeoutMs) } });
+    const client = new GoogleGenAI({ apiKey, httpOptions: { timeout: geminiDeadlineMs(timeoutMs) } });
     const run = async (): Promise<AiBriefingResult> => {
       const response = await client.models.generateContent({
         model: MODEL,

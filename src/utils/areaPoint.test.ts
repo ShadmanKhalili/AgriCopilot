@@ -60,6 +60,24 @@ describe('findNearestLocation', () => {
     expect(found.upazila).toBeUndefined();
   });
 
+  it('has an entry for the cities that no upazila covers', () => {
+    const cities = all.filter(({ upazila }) => upazila.name.endsWith(' City')).map((a) => `${a.district.name}: ${a.upazila.name}`);
+    expect(cities.sort()).toEqual([
+      'Chattogram: Chattogram City',
+      'Dhaka: Dhaka North City',
+      'Dhaka: Dhaka South City',
+      'Khulna: Khulna City',
+      'Rajshahi: Rajshahi City',
+    ]);
+  });
+
+  it('keeps the GPS spot of someone in the city who only adds the city', () => {
+    const { district, upazila } = area('Dhaka', 'Dhaka North City');
+    const roof = { latitude: 23.8, longitude: 90.37 };
+    const kept = savedFarmSpot({ location: roof, place: { district: 'Dhaka' } }, district, upazila);
+    expect(areaLocation(district, upazila, kept)).toBe(roof);
+  });
+
   it('names Dhaka in the north of the city', () => {
     expect(findNearestLocation(23.8759, 90.3795, 'en').district.name).toBe('Dhaka');
     expect(findNearestLocation(23.8103, 90.4125, 'en').district.name).toBe('Dhaka');

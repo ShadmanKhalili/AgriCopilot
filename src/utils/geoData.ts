@@ -23,6 +23,11 @@ export interface District {
  * https://data.humdata.org/dataset/cod-ab-bgd, CC BY-IGO, file of 18 Dec 2026,
  * matched by district and name. A "Sadar" upazila has its district town.
  *
+ * Five entries are city corporations, not upazilas: both Dhaka cities,
+ * Chattogram, Khulna and Rajshahi. No upazila covers those cities, so people
+ * there had nothing to pick. The same source lists them; each has its city's
+ * point. In the other cities the Sadar upazila stands for the city.
+ *
  * Six are not in that list of towns and keep their district's point until a
  * trusted position is found: Bijoynagar, Karnafuli, Khetlal, Charrajibpur,
  * Dasar and Kamarkhand. Never fill one in by guessing.
@@ -731,6 +736,13 @@ export const geoData: District[] = [
         "bn_name": "সীতাকুন্ড",
         "lat": 22.618,
         "lng": 91.6587
+      },
+      {
+        "id": "497",
+        "name": "Chattogram City",
+        "bn_name": "চট্টগ্রাম সিটি",
+        "lat": 22.3291,
+        "lng": 91.8339
       }
     ]
   },
@@ -1012,6 +1024,20 @@ export const geoData: District[] = [
         "bn_name": "সাভার",
         "lat": 23.8477,
         "lng": 90.2587
+      },
+      {
+        "id": "495",
+        "name": "Dhaka North City",
+        "bn_name": "ঢাকা উত্তর সিটি",
+        "lat": 23.8368,
+        "lng": 90.3971
+      },
+      {
+        "id": "496",
+        "name": "Dhaka South City",
+        "bn_name": "ঢাকা দক্ষিণ সিটি",
+        "lat": 23.7231,
+        "lng": 90.4086
       }
     ]
   },
@@ -1845,6 +1871,13 @@ export const geoData: District[] = [
         "bn_name": "তেরখাদা",
         "lat": 22.9402,
         "lng": 89.6683
+      },
+      {
+        "id": "498",
+        "name": "Khulna City",
+        "bn_name": "খুলনা সিটি",
+        "lat": 22.8466,
+        "lng": 89.5495
       }
     ]
   },
@@ -3360,6 +3393,13 @@ export const geoData: District[] = [
         "bn_name": "তানোর",
         "lat": 24.5891,
         "lng": 88.5761
+      },
+      {
+        "id": "499",
+        "name": "Rajshahi City",
+        "bn_name": "রাজশাহী সিটি",
+        "lat": 24.3817,
+        "lng": 88.6007
       }
     ]
   },
@@ -4065,12 +4105,6 @@ export const geoData: District[] = [
 ];
 
 /**
- * The northern half of Dhaka city is no upazila, so its point is kept here for
- * naming a GPS position. Same source as the upazila points.
- */
-const CITY_POINTS = [{ district: 'Dhaka', lat: 23.8368, lng: 90.3971 }];
-
-/**
  * True when a position is a point from the list above (a district or upazila
  * town), not a real farm. An area picked by name says nothing about one field.
  */
@@ -4140,7 +4174,6 @@ export function findNearestLocation(lat: number, lng: number, lang: string = 'bn
   for (const d of geoData) {
     consider(d, d);
     d.upazilas.forEach((u) => consider(d, u));
-    CITY_POINTS.forEach((c) => c.district === d.name && consider(d, c));
   }
 
   const distanceKm = Math.round(closestKm);

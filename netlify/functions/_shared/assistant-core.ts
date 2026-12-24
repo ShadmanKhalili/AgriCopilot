@@ -47,7 +47,11 @@ export const MAX_TOOL_CALLS = 10;
 export const MAX_CALLS_PER_ROUND = 5;
 
 export interface TurnLimits {
-  /** Everything after the request is read, model and tools together. Netlify stops a function at 10 s. */
+  /**
+   * Everything after the request is read, model and tools together. Netlify stops
+   * a function at 60 s, and the phone waits `ASSISTANT_TIMEOUT_MS` (28 s), so the
+   * server must be done well before that.
+   */
   budgetMs: number;
   /** One tool call. */
   toolTimeoutMs: number;
@@ -56,9 +60,9 @@ export interface TurnLimits {
 }
 
 export const DEFAULT_LIMITS: TurnLimits = {
-  budgetMs: 8_500,
-  toolTimeoutMs: 3_500,
-  minModelMs: 1_200,
+  budgetMs: 18_000,
+  toolTimeoutMs: 4_000,
+  minModelMs: 2_000,
 };
 
 // ---------------------------------------------------------------------------

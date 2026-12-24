@@ -59,6 +59,7 @@ import Disclosure from './ui/Disclosure';
 import { speakChecked, plainSpeechText } from '../utils/speech';
 import { copyText } from '../utils/clipboard';
 import ListenButton from './ui/ListenButton';
+import PhotoButtons, { type PhotoButtonsHandle } from './ui/PhotoButtons';
 import {
   buildPrescriptionData,
   topCandidate,
@@ -520,6 +521,9 @@ interface Props {
   }) => void;
 }
 
+/** Photos of one plant in one crop check. */
+const MAX_CROP_PHOTOS = 5;
+
 export default function AgriCopilot({ 
   lang,
   globalLocation,
@@ -689,7 +693,7 @@ export default function AgriCopilot({
     }
   };
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const photoButtonsRef = useRef<PhotoButtonsHandle>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const { user, userRole } = useAuth();
@@ -813,11 +817,9 @@ export default function AgriCopilot({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files && files.length > 0) {
-      const remainingSlots = 5 - images.length;
-      const filesToProcess = Array.from(files).slice(0, remainingSlots);
+  const handlePhotos = async (files: File[]) => {
+    if (files.length > 0) {
+      const filesToProcess = files.slice(0, MAX_CROP_PHOTOS - images.length);
 
       try {
         const processedImages = await Promise.all(
@@ -837,7 +839,7 @@ export default function AgriCopilot({
           })
         );
         
-        setImages(prev => [...prev, ...processedImages]);
+        setImages(prev => [...prev, ...processedImages].slice(0, MAX_CROP_PHOTOS));
         setDiagnosis(null);
         setDeepDiagnosis(null);
         setAudioUrl(null);
@@ -1786,7 +1788,7 @@ export default function AgriCopilot({
       {simple && (
         <div className="grid grid-cols-2 gap-2 w-full" role="tablist" aria-label={lang === 'bn' ? 'ফসল দেখানোর উপায়' : 'How to show your crop'}>
           {([
-            { id: 'static_upload' as const, icon: Camera, bn: 'ছবি তুলুন', en: 'Take a photo' },
+            { id: 'static_upload' as const, icon: Camera, bn: 'ছবি দিয়ে', en: 'By photo' },
             { id: 'live_stream' as const, icon: Video, bn: 'লাইভ ভিডিও', en: 'Live video' },
           ]).map((option) => {
             const active = copilotMode === option.id;
@@ -1987,54 +1989,22 @@ export default function AgriCopilot({
                       </motion.div>
                     ))}
                   </div>
-                  {images.length < 5 && (
-                    <motion.label 
-                      whileHover={{ scale: 1.01 }}
-                      whileTap={{ scale: 0.99 }}
-                      className="w-full min-h-[48px] py-3 rounded-2xl border-2 border-dashed border-green-200 flex items-center justify-center cursor-pointer hover:bg-green-50 hover:border-green-400 transition-all bg-green-50/30 focus-within:ring-2 focus-within:ring-green-500 outline-none"
-                    >
-                      <Plus className="w-5 h-5 text-green-500 mr-2" aria-hidden="true" />
-                      <span className={`text-xs font-black text-green-600 ${caps('uppercase tracking-widest')}`}>{t.addPhoto}</span>
-                      <input 
-                        type="file" 
-                        accept="image/*" 
-                        onChange={handleImageUpload} 
-                        className="sr-only" 
-                        multiple={images.length === 0} 
-                        aria-label={t.addPhoto}
-                      />
-                    </motion.label>
+                  {images.length < MAX_CROP_PHOTOS && (
+                    <PhotoButtons lang={lang} onFiles={handlePhotos} multiple disabled={isLoading} />
                   )}
                 </div>
               )}
 
               {images.length === 0 && (
-                <motion.button
-                  type="button"
-                  whileHover={{ y: -2 }}
-                  className="w-full bg-gradient-to-br from-green-50/70 to-white dark:from-emerald-950/60 dark:to-[#0c1c13] rounded-3xl p-6 sm:p-8 border-2 border-dashed border-green-200 flex flex-col items-center justify-center text-center group hover:border-green-400 transition-all cursor-pointer shadow-inner focus:ring-2 focus:ring-green-500 outline-none" 
-                  onClick={() => fileInputRef.current?.click()}
-                  aria-label={t.captureImage}
-                >
-                  <div className="bg-white p-3.5 sm:p-4 rounded-2xl shadow-sm mb-3 group-hover:scale-105 transition-transform text-green-600 border border-green-100">
-                    <Camera className="w-8 h-8 sm:w-10 sm:h-10" aria-hidden="true" />
-                  </div>
-                  <p className="text-sm sm:text-base font-bold text-gray-900 mb-1 tracking-tight">
-                    {lang === 'bn' ? 'ক্যামেরা চালু করুন বা ছবি নির্বাচন করুন' : 'Tap to capture or select crop photo'}
+                <div className="w-full bg-gradient-to-br from-green-50/70 to-white dark:from-emerald-950/60 dark:to-[#0c1c13] rounded-3xl p-4 sm:p-8 border-2 border-dashed border-green-200 flex flex-col items-center justify-center text-center shadow-inner">
+                  <p className="text-base font-bold text-gray-900 mb-1 tracking-tight">
+                    {lang === 'bn' ? 'আক্রান্ত পাতা, কাণ্ড বা ফলের পরিষ্কার ছবি দিন' : 'Give clear photos of the affected leaf, stem or fruit'}
                   </p>
-                  <p className="text-xs text-gray-500 font-medium">
-                    {lang === 'bn' ? 'আক্রান্ত পাতা, কাণ্ড বা ফলের পরিষ্কার ছবি দিন (সর্বোচ্চ ৫টি)' : 'Clear photos of affected plant leaf or fruit (up to 5)'}
+                  <p className="text-sm text-gray-600 font-medium mb-3">
+                    {lang === 'bn' ? 'সর্বোচ্চ ৫টি ছবি' : 'Up to 5 photos'}
                   </p>
-                  <input 
-                    type="file" 
-                    ref={fileInputRef}
-                    accept="image/*" 
-                    onChange={handleImageUpload} 
-                    className="sr-only" 
-                    multiple
-                    aria-hidden="true"
-                  />
-                </motion.button>
+                  <PhotoButtons ref={photoButtonsRef} lang={lang} onFiles={handlePhotos} multiple />
+                </div>
               )}
             </div>
 
@@ -2078,7 +2048,7 @@ export default function AgriCopilot({
                 type="button"
                 whileHover={{ scale: 1.01 }}
                 whileTap={{ scale: 0.98 }}
-                onClick={simple && images.length === 0 ? () => fileInputRef.current?.click() : handleDiagnose}
+                onClick={simple && images.length === 0 ? () => photoButtonsRef.current?.open() : handleDiagnose}
                 disabled={(images.length === 0 && !simple) || isLoading}
                 aria-busy={isLoading}
                 className="w-full bg-gradient-to-r from-green-600 to-emerald-600 text-white font-black py-4 sm:py-5 px-6 rounded-2xl hover:shadow-lg hover:shadow-green-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-3 transition-all text-base sm:text-lg tracking-tight focus:ring-4 focus:ring-green-400 outline-none relative overflow-hidden cursor-pointer"

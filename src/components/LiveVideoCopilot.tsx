@@ -140,6 +140,32 @@ const IDLE_AUDIO_LEVELS = new Array(VISUALIZER_BAR_COUNT).fill(0.08);
 const VISUALIZER_BAR_TRANSITION =
   'height 80ms ease-out, color 150ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), border-color 150ms cubic-bezier(0.4, 0, 0.2, 1), text-decoration-color 150ms cubic-bezier(0.4, 0, 0.2, 1), fill 150ms cubic-bezier(0.4, 0, 0.2, 1), stroke 150ms cubic-bezier(0.4, 0, 0.2, 1)';
 
+/** One named button in the row at the bottom of the live video. */
+function DockButton({ label, fullLabel, showLabel, onPress, tone = 'bg-gray-900/90 text-white border border-gray-600', big = false, children }: {
+  label: string;
+  fullLabel: string;
+  showLabel: boolean;
+  onPress: () => void;
+  tone?: string;
+  big?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={fullLabel}
+      onClick={(e) => {
+        e.stopPropagation();
+        onPress();
+      }}
+      className="flex flex-col items-center gap-1 min-w-[48px] active:scale-95 transition-transform cursor-pointer"
+    >
+      <span className={`flex items-center justify-center shadow-lg ${big ? 'w-16 h-16 rounded-full' : 'w-12 h-12 rounded-2xl'} ${tone}`}>{children}</span>
+      {showLabel && <span aria-hidden="true" className="text-sm font-bold text-white whitespace-nowrap leading-tight [text-shadow:0_1px_3px_#000]">{label}</span>}
+    </button>
+  );
+}
+
 export default function LiveVideoCopilot({
   lang,
   locationContext = "Bangladesh",
@@ -2569,7 +2595,7 @@ Return a JSON object with this exact structure:
       <div 
         onClick={isSessionActive ? handleTapVideo : undefined}
         className={isFullscreen 
-          ? "fixed inset-0 z-[100] bg-black flex flex-col justify-between overflow-hidden touch-none select-none animate-in fade-in duration-300"
+          ? "fixed inset-0 m-0 z-[100] bg-black flex flex-col justify-between overflow-hidden touch-none select-none animate-in fade-in duration-300"
           : `relative rounded-[28px] overflow-hidden bg-gray-950 border-2 border-emerald-500/30 shadow-2xl flex items-center justify-center transition-all duration-300 ${
               isCameraActive 
                 ? "aspect-[4/3] sm:aspect-[16/10] max-h-[540px]" 
@@ -2790,12 +2816,10 @@ Return a JSON object with this exact structure:
                 : 'pt-4 px-4'
             }`}>
               <div className="flex items-center gap-2">
-                <div className="flex items-center gap-1.5 bg-red-600/90 text-white text-[11px] font-black font-mono px-3 py-1 rounded-full uppercase tracking-wider shadow-lg">
-                  <span className="w-2 h-2 rounded-full bg-white animate-ping" />
-                  <span>LIVE 1 FPS</span>
-                </div>
-                <div className="bg-gray-900/80 backdrop-blur-md text-emerald-400 text-[11px] font-mono font-bold px-3 py-1 rounded-full border border-emerald-500/30">
-                  ⏱️ {formatDuration(callDuration)}
+                <div className="flex items-center gap-2 bg-gray-900/80 backdrop-blur-md text-white text-sm font-bold px-3 min-h-[40px] rounded-full whitespace-nowrap">
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" aria-hidden="true" />
+                  <span>{lang === 'bn' ? 'লাইভ' : 'Live'}</span>
+                  <span className="tabular-nums">{formatDuration(callDuration)}</span>
                 </div>
                 <div className={`hidden sm:flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full border backdrop-blur-md ${
                   isExtendedThinking 
@@ -2914,25 +2938,26 @@ Return a JSON object with this exact structure:
 
                         toast(lang === 'bn' ? 'এআই উত্তর বাতিল করা হয়েছে' : 'AI speech response cancelled', { duration: 1200, icon: '✋' });
                       }}
-                      className={`flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-600 hover:bg-red-500 text-white font-bold ${isSimpleView ? 'text-sm' : 'text-[11px]'} uppercase tracking-wider shadow-lg shadow-red-900/60 backdrop-blur-md border border-red-400 active:scale-90 transition-all cursor-pointer animate-pulse`}
+                      className="flex items-center gap-2 px-4 min-h-[48px] rounded-full bg-red-600 hover:bg-red-500 text-white text-base font-bold whitespace-nowrap shadow-lg active:scale-95 transition-transform cursor-pointer"
                       title={lang === 'bn' ? 'এআই উত্তর বাতিল করুন' : 'Cancel AI Response'}
                     >
-                      <Square className="w-3 h-3 fill-current" />
+                      <Square className="w-4 h-4 fill-current" aria-hidden="true" />
                       <span>{lang === 'bn' ? 'থামুন' : 'Stop'}</span>
                     </motion.button>
                   )}
                 </AnimatePresence>
 
-                <div className={`text-[11px] font-black px-3 py-1 rounded-full uppercase tracking-wider backdrop-blur-md shadow-lg ${
-                  shownLiveState === 'speaking' ? 'bg-emerald-500 text-gray-950 animate-pulse' :
-                  shownLiveState === 'analyzing' ? 'bg-purple-600 text-white animate-pulse' :
-                  shownLiveState === 'listening' ? 'bg-blue-500 text-white' : 'bg-gray-900/80 text-gray-300'
-                }`}>
-                  {shownLiveState === 'speaking' ? (lang === 'bn' ? '🎙️ এআই কথা বলছে' : '🎙️ AI Speaking') :
-                   shownLiveState === 'analyzing' ? (lang === 'bn' ? '🧠 যুক্তি বিশ্লেষণ...' : '🧠 Reasoning...') :
-                   shownLiveState === 'listening' ? (lang === 'bn' ? '👂 শুনছে...' : '👂 Listening...') :
-                   (lang === 'bn' ? '👀 পর্যবেক্ষণ করছে' : '👀 Inspecting')}
-                </div>
+                {/* While the AI speaks, the stop button above says so. */}
+                {shownLiveState !== 'speaking' && !isAiTurnInProgressRef.current && (
+                  <div className={`text-sm font-bold px-3 min-h-[40px] flex items-center rounded-full whitespace-nowrap ${
+                    shownLiveState === 'analyzing' ? 'bg-purple-700 text-white' :
+                    shownLiveState === 'listening' ? 'bg-blue-700 text-white' : 'bg-gray-900/80 text-gray-200'
+                  }`}>
+                    {shownLiveState === 'analyzing' ? (lang === 'bn' ? 'ভাবছে' : 'Thinking') :
+                     shownLiveState === 'listening' ? (lang === 'bn' ? 'শুনছে' : 'Listening') :
+                     (lang === 'bn' ? 'দেখছে' : 'Watching')}
+                  </div>
+                )}
 
                 {/* Fullscreen / Minimize Toggle Button */}
                 <button
@@ -2941,10 +2966,10 @@ Return a JSON object with this exact structure:
                     e.stopPropagation();
                     setIsFullscreen(!isFullscreen);
                   }}
-                  className="p-2 rounded-xl bg-gray-900/80 hover:bg-gray-800 text-white backdrop-blur-md border border-gray-700/60 transition-all cursor-pointer shadow-lg"
-                  title={isFullscreen ? (lang === 'bn' ? 'মিনিমাইজ' : 'Exit Fullscreen') : (lang === 'bn' ? 'ফুলস্ক্রিন' : 'Fullscreen')}
+                  className="w-12 h-12 shrink-0 flex items-center justify-center rounded-2xl bg-gray-900/80 hover:bg-gray-800 text-white backdrop-blur-md border border-gray-700/60 transition-all cursor-pointer shadow-lg"
+                  aria-label={isFullscreen ? (lang === 'bn' ? 'ছোট করুন' : 'Exit full screen') : (lang === 'bn' ? 'বড় করুন' : 'Full screen')}
                 >
-                  {isFullscreen ? <Minimize2 className="w-4 h-4 text-emerald-400" /> : <Maximize2 className="w-4 h-4 text-emerald-400" />}
+                  {isFullscreen ? <Minimize2 className="w-5 h-5" aria-hidden="true" /> : <Maximize2 className="w-5 h-5" aria-hidden="true" />}
                 </button>
               </div>
             </div>
@@ -2984,7 +3009,7 @@ Return a JSON object with this exact structure:
 
             {/* Live Realtime Subtitles Overlay with sentence-by-sentence animation and distinct pauses */}
             <div className={`absolute left-4 right-4 flex justify-center z-25 pointer-events-none ${
-              isFullscreen ? 'bottom-36 sm:bottom-40' : 'bottom-24 sm:bottom-28'
+              isFullscreen ? 'bottom-44' : 'bottom-24 sm:bottom-28'
             }`}>
               <AnimatePresence mode="wait">
                 {latestSubtitle && latestSubtitle.text && (
@@ -3014,7 +3039,7 @@ Return a JSON object with this exact structure:
 
             {/* Bottom Audio Waveform Overlay */}
             <div className={`absolute left-4 right-4 flex items-center justify-center gap-1 z-20 pointer-events-none ${
-              isFullscreen ? 'bottom-28 sm:bottom-32' : 'bottom-16 sm:bottom-20'
+              isFullscreen ? 'bottom-36' : 'bottom-20'
             }`}>
               {Array.from({ length: VISUALIZER_BAR_COUNT }, (_, idx) => (
                 <motion.div
@@ -3032,113 +3057,67 @@ Return a JSON object with this exact structure:
               ))}
             </div>
 
-            {/* Bottom Floating Native Shutter / Action Dock */}
-            <div className={`absolute bottom-0 left-0 right-0 flex items-center justify-between gap-3 z-30 ${
-              isFullscreen 
-                ? 'pb-[max(env(safe-area-inset-bottom),1.25rem)] px-6 bg-gradient-to-t from-black/90 via-black/50 to-transparent pt-8' 
-                : 'pb-3 px-4'
+            {/* Bottom dock */}
+            <div className={`absolute inset-x-0 bottom-0 z-30 px-3 bg-gradient-to-t from-black/85 via-black/50 to-transparent ${
+              isFullscreen ? 'pb-[max(env(safe-area-inset-bottom),1rem)] pt-10' : 'pb-3 pt-6'
             }`}>
-              {/* Left group: Camera & Torch */}
-              <div className="flex items-center gap-2">
-                {/* Flip Camera */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    flipCamera();
-                  }}
-                  type="button"
-                  className="p-3 rounded-2xl bg-gray-900/90 hover:bg-gray-800 text-white backdrop-blur-md border border-gray-700/60 transition-all cursor-pointer shadow-lg active:scale-90"
-                  title={lang === 'bn' ? 'ক্যামেরা পরিবর্তন' : 'Flip Camera'}
-                >
-                  <RefreshCw className="w-4 h-4 sm:w-5 sm:h-5" />
-                </button>
-
-                {/* Torch Toggle */}
-                {isTorchSupported && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleTorch();
-                    }}
-                    type="button"
-                    className={`p-3 rounded-2xl backdrop-blur-md border transition-all cursor-pointer shadow-lg active:scale-90 ${
-                      isTorchOn 
-                        ? 'bg-amber-400 text-gray-950 border-amber-300 shadow-amber-400/30' 
-                        : 'bg-gray-900/90 hover:bg-gray-800 text-white border-gray-700/60'
-                    }`}
-                    title={lang === 'bn' ? 'ফ্ল্যাশলাইট' : 'Torch'}
-                  >
-                    {isTorchOn ? <Zap className="w-4 h-4 sm:w-5 sm:h-5 fill-current" /> : <ZapOff className="w-4 h-4 sm:w-5 sm:h-5" />}
-                  </button>
-                )}
-              </div>
-
-              {/* Center: Large Shutter / Capture Button & 1-Click Digital Rx */}
-              <div className="flex items-center justify-center gap-2.5">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleCaptureSnapshot();
-                  }}
-                  type="button"
-                  className="relative group p-1.5 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md transition-all active:scale-92 cursor-pointer shadow-2xl"
-                  title={lang === 'bn' ? 'ক্যাপচার করুন' : 'Capture Diagnostic Frame'}
-                >
-                  <div className="w-13 h-13 sm:w-15 sm:h-15 rounded-full bg-gradient-to-tr from-emerald-500 to-teal-400 border-4 border-white flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
-                    <Camera className="w-5 h-5 sm:w-6 sm:h-6 text-gray-950" />
-                  </div>
-                  {isFullscreen && (
-                    <span className={`absolute left-1/2 -translate-x-1/2 font-black uppercase text-emerald-300 whitespace-nowrap drop-shadow-md ${isSimpleView ? '-bottom-6 text-sm' : '-bottom-5 text-[11px]'}`}>
-                      {lang === 'bn' ? 'ক্যাপচার' : 'Capture'}
-                    </span>
-                  )}
-                </button>
-
-                {/* 1-Click Digital Krishi Prescription Card Generator */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleOpenCurrentLivePrescription();
-                  }}
-                  type="button"
-                  className="p-3 rounded-2xl bg-gradient-to-tr from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white border border-teal-400/60 backdrop-blur-md shadow-lg shadow-teal-900/40 transition-all active:scale-90 cursor-pointer flex items-center justify-center"
-                  title={lang === 'bn' ? '১-ক্লিক ডিজিটাল প্রেসক্রিপশন তৈরি করুন' : '1-Click Digital Krishi Rx Card'}
-                >
-                  <FileText className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Right group: Mic & End Call */}
-              <div className="flex items-center gap-2">
-                {/* Mic Mute */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsMuted(!isMuted);
-                  }}
-                  type="button"
-                  className={`p-3 rounded-2xl backdrop-blur-md border transition-all cursor-pointer shadow-lg active:scale-90 ${
-                    isMuted 
-                      ? 'bg-red-500 text-white border-red-400' 
-                      : 'bg-gray-900/90 hover:bg-gray-800 text-white border-gray-700/60'
-                  }`}
-                  title={isMuted ? (lang === 'bn' ? 'আনমিউট করুন' : 'Unmute') : (lang === 'bn' ? 'মিউট করুন' : 'Mute')}
-                >
-                  {isMuted ? <MicOff className="w-4 h-4 sm:w-5 sm:h-5" /> : <Mic className="w-4 h-4 sm:w-5 sm:h-5" />}
-                </button>
-
-                {/* End Call Button */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    stopAllMedia();
-                  }}
-                  type="button"
-                  className="p-3 rounded-2xl bg-red-600 hover:bg-red-500 text-white border border-red-500/80 backdrop-blur-md shadow-lg shadow-red-600/30 transition-all active:scale-90 cursor-pointer"
-                  title={lang === 'bn' ? 'কল কাটুন' : 'End Call'}
-                >
-                  <PhoneOff className="w-4 h-4 sm:w-5 sm:h-5" />
-                </button>
+              <div className="flex items-end justify-between mx-auto max-w-lg">
+              <DockButton
+                label={lang === 'bn' ? 'ঘোরান' : 'Flip'}
+                fullLabel={lang === 'bn' ? 'সামনের বা পেছনের ক্যামেরা' : 'Switch camera'}
+                showLabel={isFullscreen}
+                onPress={flipCamera}
+              >
+                <RefreshCw className="w-5 h-5" aria-hidden="true" />
+              </DockButton>
+              {isTorchSupported && (
+              <DockButton
+                label={lang === 'bn' ? 'আলো' : 'Light'}
+                fullLabel={isTorchOn ? (lang === 'bn' ? 'আলো বন্ধ করুন' : 'Light off') : (lang === 'bn' ? 'আলো জ্বালান' : 'Light on')}
+                showLabel={isFullscreen}
+                onPress={toggleTorch}
+                tone={isTorchOn ? 'bg-amber-400 text-gray-950' : undefined}
+              >
+                {isTorchOn ? <Zap className="w-5 h-5 fill-current" aria-hidden="true" /> : <ZapOff className="w-5 h-5" aria-hidden="true" />}
+              </DockButton>
+              )}
+              <DockButton
+                label={lang === 'bn' ? 'ছবি নিন' : 'Photo'}
+                fullLabel={lang === 'bn' ? 'এই মুহূর্তের ছবি নিন' : 'Take a photo of this moment'}
+                showLabel={isFullscreen}
+                onPress={() => { handleCaptureSnapshot(); }}
+                tone="bg-emerald-500 text-gray-950 border-4 border-white"
+                big
+              >
+                <Camera className="w-6 h-6" aria-hidden="true" />
+              </DockButton>
+              <DockButton
+                label={lang === 'bn' ? 'পরামর্শ' : 'Advice'}
+                fullLabel={lang === 'bn' ? 'লিখিত পরামর্শ দেখুন' : 'See the written advice'}
+                showLabel={isFullscreen}
+                onPress={() => { handleOpenCurrentLivePrescription(); }}
+                tone="bg-emerald-700 text-white"
+              >
+                <FileText className="w-5 h-5" aria-hidden="true" />
+              </DockButton>
+              <DockButton
+                label={isMuted ? (lang === 'bn' ? 'মাইক বন্ধ' : 'Mic off') : (lang === 'bn' ? 'মাইক' : 'Mic')}
+                fullLabel={isMuted ? (lang === 'bn' ? 'মাইক চালু করুন' : 'Turn the mic on') : (lang === 'bn' ? 'মাইক বন্ধ করুন' : 'Turn the mic off')}
+                showLabel={isFullscreen}
+                onPress={() => setIsMuted(!isMuted)}
+                tone={isMuted ? 'bg-white text-red-700' : undefined}
+              >
+                {isMuted ? <MicOff className="w-5 h-5" aria-hidden="true" /> : <Mic className="w-5 h-5" aria-hidden="true" />}
+              </DockButton>
+              <DockButton
+                label={lang === 'bn' ? 'শেষ' : 'End'}
+                fullLabel={lang === 'bn' ? 'লাইভ ভিডিও শেষ করুন' : 'End live video'}
+                showLabel={isFullscreen}
+                onPress={() => { stopAllMedia(); }}
+                tone="bg-red-600 text-white"
+              >
+                <PhoneOff className="w-5 h-5" aria-hidden="true" />
+              </DockButton>
               </div>
             </div>
           </>
