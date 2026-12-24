@@ -490,7 +490,36 @@ export default function Layout() {
 
   const activeTabDetails = tabs.find(tab => tab.id === activeTab);
 
-  // One tool button in the drawer. Shared by the pillar groups and the "More services" group.
+  // A big picture button for the simple view's "all services" grid.
+  const renderTile = (tab: TabItem) => {
+    const Icon = tab.icon;
+    const on = activeTab === tab.id;
+    return (
+      <button
+        key={tab.id}
+        type="button"
+        role="tab"
+        id={`tab-${tab.id}`}
+        aria-selected={on}
+        aria-controls={`panel-${tab.id}`}
+        onClick={() => {
+          setActiveTab(tab.id);
+          setIsMobileMenuOpen(false);
+        }}
+        className={`relative flex flex-col items-center justify-center gap-2 min-h-[96px] rounded-2xl border p-1.5 text-center text-sm font-bold leading-tight ${
+          on
+            ? 'bg-emerald-700 border-emerald-700 text-white'
+            : 'border-stone-200 bg-white text-stone-900 dark:border-emerald-900/60 dark:bg-white/5 dark:text-white'
+        }`}
+      >
+        <Icon className={`w-8 h-8 ${on ? '' : 'text-emerald-700 dark:text-emerald-400'}`} aria-hidden="true" />
+        <span>{tab.name}</span>
+        {tab.badge && <span className="absolute top-1 right-1 rounded-full bg-rose-700 px-1.5 text-sm text-white">{tab.badge}</span>}
+      </button>
+    );
+  };
+
+  // One tool row in the full view's drawer.
   const renderNavButton = (tab: TabItem, index: number) => {
     const Icon = tab.icon;
     const isActive = activeTab === tab.id;
@@ -535,19 +564,19 @@ export default function Layout() {
           </div>
           <div className="min-w-0 flex-1 pr-1">
             <div className="flex items-center space-x-1.5">
-              <span className={`font-bold ${simple ? 'text-sm' : 'text-xs'} tracking-tight ${isActive ? 'text-white dark:text-emerald-950' : 'text-slate-800 dark:text-emerald-50'}`}>
+              <span className={`font-bold text-xs tracking-tight ${isActive ? 'text-white dark:text-emerald-950' : 'text-slate-800 dark:text-emerald-50'}`}>
                 {tab.name}
               </span>
             </div>
             <div className="flex items-center space-x-1.5 mt-0.5">
-              {!simple && <span className={`text-[11px] font-medium px-1.5 py-0.5 rounded-md tracking-tight shrink-0 ${
+              <span className={`text-[11px] font-medium px-1.5 py-0.5 rounded-md tracking-tight shrink-0 ${
                 isActive 
                   ? 'bg-emerald-800/90 text-emerald-100 border border-emerald-600 dark:bg-emerald-100 dark:text-emerald-900 dark:border-emerald-300/80 font-semibold' 
                   : 'bg-slate-100 text-slate-600 border border-slate-200 dark:bg-emerald-950/80 dark:text-emerald-300/90 dark:border-emerald-700/50'
               }`}>
                 {tab.subcategory}
-              </span>}
-              <span className={`${simple ? 'text-sm' : 'text-[11px] truncate'} ${isActive ? 'text-emerald-50 dark:text-emerald-900' : 'text-slate-600 dark:text-emerald-200'}`}>
+              </span>
+              <span className={`text-[11px] truncate ${isActive ? 'text-emerald-50 dark:text-emerald-900' : 'text-slate-600 dark:text-emerald-200'}`}>
                 {tab.description}
               </span>
             </div>
@@ -555,7 +584,7 @@ export default function Layout() {
         </div>
 
         {tab.badge && (
-          <span className={`relative z-10 ${simple ? 'text-sm' : 'text-[11px]'} font-semibold px-2 py-0.5 rounded-full tracking-wide shrink-0 ml-1 ${
+          <span className={`relative z-10 text-[11px] font-semibold px-2 py-0.5 rounded-full tracking-wide shrink-0 ml-1 ${
             isActive 
               ? 'bg-white text-emerald-900 dark:bg-emerald-800 dark:text-white' 
               : 'bg-emerald-100 text-emerald-800 border border-emerald-300/70 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30'
@@ -644,7 +673,7 @@ export default function Layout() {
           className={`
             fixed inset-y-0 left-0 transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
             ${simple ? '' : 'md:relative md:translate-x-0 md:w-80 md:rounded-none'} transition-transform duration-300 ease-in-out
-            w-[86vw] max-w-sm rounded-r-3xl 
+            ${simple ? 'w-full sm:max-w-sm sm:rounded-r-3xl' : 'w-[86vw] max-w-sm rounded-r-3xl'} 
             bg-white dark:bg-gradient-to-b dark:from-emerald-950 dark:via-[#0c1c13] dark:to-[#08150d] 
             text-slate-900 dark:text-white flex flex-col shadow-2xl z-50 h-full shrink-0 
             border-r border-emerald-200/80 dark:border-emerald-800/40 
@@ -762,7 +791,21 @@ export default function Layout() {
               <HomeIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
               <span>{lang === 'bn' ? 'হোম (আজ)' : 'Home (Today)'}</span>
             </button>
-            {filteredPillars.length === 0 && moreTabs.length === 0 ? (
+            {simple ? (
+              <>
+                <div className="grid grid-cols-3 gap-2">
+                  {filteredPillars.flatMap((p) => mainTabs.filter((t) => t.pillar === p.key)).map(renderTile)}
+                </div>
+                {moreTabs.length > 0 && (
+                  <div role="group" aria-labelledby="more-services-heading">
+                    <p id="more-services-heading" className="mb-2 px-1 text-sm font-bold text-emerald-950 dark:text-emerald-200">
+                      {lang === 'bn' ? 'আরও সেবা' : 'More services'}
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">{moreTabs.map(renderTile)}</div>
+                  </div>
+                )}
+              </>
+            ) : filteredPillars.length === 0 ? (
               <div className="py-8 text-center px-4">
                 <div className="p-3 bg-emerald-100/60 dark:bg-white/5 rounded-2xl inline-flex text-emerald-700 dark:text-emerald-400 mb-2">
                   <Search className="w-5 h-5" />
@@ -797,20 +840,18 @@ export default function Layout() {
                           <PillarIcon className="w-3.5 h-3.5" />
                         </div>
                         <div className="min-w-0">
-                          <span className={`font-bold ${simple ? 'text-sm' : 'text-xs'} tracking-tight text-emerald-950 dark:text-emerald-200 block truncate`}>
+                          <span className={`font-bold text-xs tracking-tight text-emerald-950 dark:text-emerald-200 block truncate`}>
                             {pillar.title}
                           </span>
                         </div>
                       </div>
-                      <span className={`${simple ? 'text-sm' : 'text-[11px]'} font-semibold px-2 py-0.5 rounded-full bg-emerald-100/90 text-emerald-800 border border-emerald-200/80 dark:bg-emerald-900/90 dark:text-emerald-300 dark:border-emerald-700/40 shrink-0`}>
+                      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100/90 text-emerald-800 border border-emerald-200/80 dark:bg-emerald-900/90 dark:text-emerald-300 dark:border-emerald-700/40 shrink-0`}>
                         {pillarTabs.length}
                       </span>
                     </div>
-                    {!simple && (
-                      <div className="text-[11px] text-emerald-800 dark:text-emerald-300 pl-7 leading-tight mb-1 truncate">
-                        {pillar.subtitle}
-                      </div>
-                    )}
+                    <div className="text-[11px] text-emerald-800 dark:text-emerald-300 pl-7 leading-tight mb-1 truncate">
+                      {pillar.subtitle}
+                    </div>
 
                     {/* Subcategorized Tools in this Pillar */}
                     <div className="space-y-1">
@@ -820,22 +861,6 @@ export default function Layout() {
                 );
               })
             )}
-            {/* Simple view only: the tools that live in the full view, kept visible below the core ones. */}
-            {moreTabs.length > 0 && (
-              <div className="space-y-1.5 pt-2 border-t border-emerald-100 dark:border-white/10" role="group" aria-labelledby="more-services-heading">
-                <div className="px-1.5 pt-1 flex items-center justify-between">
-                  <span id="more-services-heading" className="font-bold text-sm tracking-tight text-emerald-950 dark:text-emerald-200">
-                    {lang === 'bn' ? 'আরও সেবা' : 'More services'}
-                  </span>
-                  <span className="text-sm font-semibold px-2 py-0.5 rounded-full bg-emerald-100/90 text-emerald-800 border border-emerald-200/80 dark:bg-emerald-900/90 dark:text-emerald-300 dark:border-emerald-700/40 shrink-0">
-                    {moreTabs.length}
-                  </span>
-                </div>
-                <div className="space-y-1">
-                  {moreTabs.map(renderNavButton)}
-                </div>
-              </div>
-            )}
           </nav>
           
           {/* Sidebar Footer: Auth */}
@@ -844,10 +869,10 @@ export default function Layout() {
               <label className="flex items-center justify-between gap-3 min-h-[44px] cursor-pointer">
                 <span className="min-w-0">
                   <span className="block text-sm font-bold text-slate-900 dark:text-white">
-                    {lang === 'bn' ? 'সব সেবা দেখুন' : 'Show all services'}
+                    {lang === 'bn' ? 'বিস্তারিত ভিউ' : 'Detailed view'}
                   </span>
                   <span className="block text-xs text-slate-600 dark:text-emerald-200">
-                    {lang === 'bn' ? 'বন্ধ রাখলে সহজ ভিউ থাকবে' : 'Off keeps the simple view'}
+                    {lang === 'bn' ? 'বেশি তথ্য ও অপশন দেখায়' : 'Shows more information and options'}
                   </span>
                 </span>
                 <input
@@ -992,7 +1017,7 @@ export default function Layout() {
                     )}
                   </span>
                   <MapPin className={`w-3.5 h-3.5 shrink-0 ${globalLocation ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`} />
-                  <span className="text-[11px] sm:text-xs font-black truncate max-w-[70px] sm:max-w-[160px]">
+                  <span className="text-sm font-black text-left leading-tight line-clamp-2 max-w-[112px] sm:max-w-[200px]">
                     {isLocNameLoading && !place ? (
                       <span className="opacity-60">{lang === 'bn' ? 'খোঁজা হচ্ছে...' : 'Locating...'}</span>
                     ) : (
@@ -1237,10 +1262,6 @@ export default function Layout() {
                           onOpenCropDoctor={(mode) => {
                             setAgriCopilotMode(mode);
                             handleNavigateTab('agri-copilot');
-                          }}
-                          onOpenAllServices={() => {
-                            setSelectedPillarFilter('all');
-                            setIsMobileMenuOpen(true);
                           }}
                           onSetArea={() => setIsRegionModalOpen(true)}
                           locationName={locationName}

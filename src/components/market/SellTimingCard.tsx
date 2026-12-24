@@ -23,14 +23,11 @@ import {
 
 interface Props {
   lang: Language;
-  /** The crop to start on: the farmer's main crop, else the Market screen's crop. */
+  /** The crop picked at the top of the Market screen. */
   crop: string;
   /** Crop key -> name in the screen's language. */
   cropName: (key: string) => string;
 }
-
-/** Crops the bulletin carries a line for (one chip each; paddy is shown with the rice price). */
-const BULLETIN_CROPS = ['onion', 'chili', 'paddy'] as const;
 
 const UNIT_BN: Record<string, string> = { kg: 'কেজি', hali: 'হালি' };
 const UNIT_EN: Record<string, string> = { kg: 'kg', hali: 'hali (4)' };
@@ -72,16 +69,12 @@ type HistoryState = { kind: 'loading' } | { kind: 'ready'; days: PriceHistoryDoc
  * rule-built hint (`sellHint`). The price line is সরকারি তথ্য; the hint is
  * আনুমানিক and never says the price will rise. Too little history says so.
  */
-export default function SellTimingCard({ lang, crop: startCrop, cropName }: Props) {
+export default function SellTimingCard({ lang, crop, cropName }: Props) {
   const bn = lang === 'bn';
   const { place } = useAppSettings();
   const { user, signInAsGuest } = useAuth();
-  const [crop, setCrop] = useState(startCrop);
   const [history, setHistory] = useState<HistoryState>({ kind: 'loading' });
   const [local, setLocal] = useState<LocalPrice | null>(null);
-
-  // Follow the screen's crop when it changes.
-  useEffect(() => setCrop(startCrop), [startCrop]);
 
   const uid = user?.uid ?? null;
   useEffect(() => {
@@ -110,11 +103,6 @@ export default function SellTimingCard({ lang, crop: startCrop, cropName }: Prop
   }, [uid, district, upazila, reportCrop]);
 
   const link = commodityForCrop(crop);
-  const chips = useMemo(
-    () => (BULLETIN_CROPS as readonly string[]).includes(startCrop) || !startCrop ? [...BULLETIN_CROPS] : [startCrop, ...BULLETIN_CROPS],
-    [startCrop]
-  );
-
   const view = useMemo(() => {
     if (!link || history.kind !== 'ready' || !history.days) return null;
     const points = historyPoints(history.days, link.commodity);
@@ -133,30 +121,6 @@ export default function SellTimingCard({ lang, crop: startCrop, cropName }: Prop
       <Clock className="w-6 h-6 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
       <span>{bn ? `কখন বেচবেন? ${name}` : `When to sell? ${name}`}</span>
     </h2>
-  );
-
-  const chipRow = (
-    <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label={bn ? 'ফসল' : 'Crop'}>
-      {chips.map((key) => {
-        const active = key === crop;
-        return (
-          <button
-            key={key}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => setCrop(key)}
-            className={`min-h-[48px] px-4 rounded-full border-2 text-base font-bold transition-colors ${
-              active
-                ? 'border-emerald-700 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-500'
-                : 'border-stone-200 bg-white text-stone-800 dark:bg-[#0c1c13] dark:text-stone-100 dark:border-emerald-900/60'
-            }`}
-          >
-            {cropName(key)}
-          </button>
-        );
-      })}
-    </div>
   );
 
   const tag = (text: string, tone: 'gov' | 'est' | 'farmer') => (
@@ -184,27 +148,13 @@ export default function SellTimingCard({ lang, crop: startCrop, cropName }: Prop
     </div>
   );
 
-  // The crop is not in the bulletin: say so plainly.
-  if (!link) {
-    const text = bn
-      ? `${name}-এর দাম সরকারি দৈনিক তালিকায় নেই, তাই দামের ধারা দেখানো যাচ্ছে না।`
-      : `${name} is not in the government's daily price list, so there is no price trend to show.`;
-    return (
-      <Card>
-        {heading}
-        {chipRow}
-        <p className="mt-3 text-base text-stone-700 dark:text-stone-300 leading-snug">{text}</p>
-        {localLine}
-        <ListenButton text={text} lang={lang} className="mt-3" />
-      </Card>
-    );
-  }
+  // Not in the government list: the price card above already says so.
+  if (!link) return null;
 
   if (history.kind === 'loading') {
     return (
       <Card>
         {heading}
-        {chipRow}
         <p className="mt-3 flex items-center gap-2 text-base text-stone-600 dark:text-stone-300">
           <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
           {bn ? 'দামের ইতিহাস আনা হচ্ছে…' : 'Loading price history…'}
@@ -218,7 +168,6 @@ export default function SellTimingCard({ lang, crop: startCrop, cropName }: Prop
     return (
       <Card>
         {heading}
-        {chipRow}
         <p className="mt-3 text-base text-stone-700 dark:text-stone-300">
           {bn ? 'আগের দিনের দাম দেখতে একবার ঢুকতে হবে। অতিথি হিসেবে ঢুকলে নাম বা ফোন নম্বর লাগে না।' : 'To see earlier prices you need to come in once. As a guest you need no name or phone number.'}
         </p>
@@ -236,7 +185,6 @@ export default function SellTimingCard({ lang, crop: startCrop, cropName }: Prop
     return (
       <Card>
         {heading}
-        {chipRow}
         <p className="mt-3 text-base text-stone-700 dark:text-stone-300">{text}</p>
       </Card>
     );
@@ -281,7 +229,6 @@ export default function SellTimingCard({ lang, crop: startCrop, cropName }: Prop
   return (
     <Card>
       {heading}
-      {chipRow}
 
       {latest && (
         <div className="mt-3">

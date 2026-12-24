@@ -1,12 +1,12 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
-import { Grid, Loader2, MapPin, MessageCircle } from 'lucide-react';
+import { Loader2, MapPin, MessageCircle } from 'lucide-react';
 import type { Language } from '../utils/translations';
 import type { Tab } from '../nav/tabs';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { useTodayWeather } from '../hooks/useTodayWeather';
 import { useOnReturn } from '../hooks/useOnReturn';
 import { onRecordChange } from '../utils/recordEvents';
-import { signalsSpeech, todaySignals } from '../utils/todaySignals';
+import { todaySignals } from '../utils/todaySignals';
 import Card from './ui/Card';
 const HomeCalendarTasks = lazy(() => import('./HomeCalendarTasks'));
 import { AskBar } from './assistant/AskBar';
@@ -38,7 +38,6 @@ interface Props {
   onNavigate: (tab: Tab) => void;
   /** Opens the crop doctor in photo or live video mode (live video is inside the crop doctor). */
   onOpenCropDoctor?: (mode: CropDoctorMode) => void;
-  onOpenAllServices: () => void;
   onSetArea: () => void;
   /** The area's name as shown in the header, when known. */
   locationName: string | null;
@@ -53,12 +52,12 @@ interface Props {
 }
 
 /**
- * The simple Home screen, top to bottom: the daily briefing, the Ask bar (mic,
- * camera, live video), today's spray / irrigate / fertilise lights, today's
- * work (one list: crop calendar and reminders), prices, my season, then big
- * doors into the tools a farmer uses most.
+ * The simple Home screen, top to bottom: today (the daily briefing and the
+ * spray / irrigate / fertilise lights), the Ask bar (mic, camera, live video),
+ * today's work (one list: crop calendar and reminders), prices, my season, then
+ * big doors into the tools that have no other place on this screen.
  */
-export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetArea, locationName, unreadExpertCount, onAsk, onOpenCropDoctor, onRequestExpert, active = true }: Props) {
+export default function HomeToday({ lang, onNavigate, onSetArea, locationName, unreadExpertCount, onAsk, onOpenCropDoctor, onRequestExpert, active = true }: Props) {
   const { location } = useAppSettings();
   const { state, retry } = useTodayWeather(location);
   const bn = lang === 'bn';
@@ -124,29 +123,9 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
       : null),
     [state]
   );
-  const fallbackText = state.status === 'ready' ? signalsSpeech(signals, lang) : null;
-
   return (
     <div className="max-w-xl mx-auto w-full space-y-4">
       <h1 className="sr-only">{bn ? 'আজ আপনার খামারে' : 'Your farm today'}</h1>
-
-      <Suspense fallback={<div className="min-h-[120px] rounded-3xl bg-stone-100 dark:bg-emerald-950/40 animate-pulse" aria-hidden="true" />}>
-        <BriefingCard lang={lang} uid={uid} todayReading={todayReading} fallbackText={fallbackText} />
-      </Suspense>
-
-      <Card>
-        <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900 dark:text-white mb-3">
-          <MessageCircle className="w-6 h-6 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-          <span>{ASK_HEADING[bn ? 'bn' : 'en']}</span>
-        </h2>
-        <AskBar
-          lang={lang}
-          compact
-          onAsk={onAsk}
-          onCamera={() => (onOpenCropDoctor ? onOpenCropDoctor('static_upload') : onNavigate('agri-copilot'))}
-          onLive={() => (onOpenCropDoctor ? onOpenCropDoctor('live_stream') : onNavigate('agri-copilot'))}
-        />
-      </Card>
 
       {state.status === 'ready' && (
         <WeatherWarningCard lang={lang} alerts={state.alerts} onOpenWeather={() => onNavigate('weather-advisory')} />
@@ -197,11 +176,28 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
             </button>
           </div>
         ) : (
-          <div className="flex items-center justify-center gap-3 py-8 text-stone-700 dark:text-stone-300" role="status">
+          <div className="flex items-center justify-center gap-3 min-h-[170px] text-stone-700 dark:text-stone-300" role="status">
             <Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" />
             <span className="text-base font-bold">{bn ? 'আজকের আবহাওয়া আনা হচ্ছে...' : "Loading today's weather..."}</span>
           </div>
         )}
+        <Suspense fallback={null}>
+          <BriefingCard lang={lang} uid={uid} todayReading={todayReading} />
+        </Suspense>
+      </Card>
+
+      <Card>
+        <h2 className="flex items-center gap-2 text-lg font-bold text-stone-900 dark:text-white mb-3">
+          <MessageCircle className="w-6 h-6 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+          <span>{ASK_HEADING[bn ? 'bn' : 'en']}</span>
+        </h2>
+        <AskBar
+          lang={lang}
+          compact
+          onAsk={onAsk}
+          onCamera={() => (onOpenCropDoctor ? onOpenCropDoctor('static_upload') : onNavigate('agri-copilot'))}
+          onLive={() => (onOpenCropDoctor ? onOpenCropDoctor('live_stream') : onNavigate('agri-copilot'))}
+        />
       </Card>
 
       <Suspense fallback={null}>
@@ -238,15 +234,6 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
       <AreaWarningStrip lang={lang} onNavigate={onNavigate} />
 
       <ToolGrid lang={lang} onNavigate={onNavigate} unreadExpertCount={unreadExpertCount} />
-
-      <button
-        type="button"
-        onClick={onOpenAllServices}
-        className="flex items-center justify-center gap-2 w-full min-h-[56px] rounded-2xl border-2 border-stone-300 dark:border-emerald-900/60 bg-white dark:bg-[#0c1c13] text-lg font-bold text-stone-800 dark:text-stone-100 active:scale-[0.98] transition-transform"
-      >
-        <Grid className="w-6 h-6" aria-hidden="true" />
-        <span>{bn ? 'সব সেবা দেখুন' : 'See all services'}</span>
-      </button>
 
       <p className="text-center text-sm text-stone-600 dark:text-stone-400">
         {bn ? 'জরুরি হলে কৃষি কল সেন্টারে ফোন করুন: ১৬১২৩' : 'If urgent, call the Krishi Call Centre: 16123'}
