@@ -71,9 +71,9 @@ export default function LegalModal({ isOpen, onClose, lang }: Props) {
                 {lang === 'bn' ? '১. ডেটা সংগ্রহ' : '1. Data Collection'}
               </h3>
               <p>
-                {lang === 'bn' 
-                ? 'AgriCopilot সেবা প্রদানের জন্য আপনার জিপিএস লোকেশন (GPS), দেওয়া ফসলের ছবি এবং ব্যবহারকারীর ডেটা (অ্যাকাউন্টের তথ্য) সংগ্রহ করে। এর উদ্দেশ্য শুধুমাত্র রোগ নির্ণয়, কৃষি পরামর্শ এবং স্থানীয় বাজারদর জানানো।'
-                : 'AgriCopilot collects your physical GPS location, uploaded crop images, and basic user account data to provide localized disease diagnosis, localized planting advice, and market insights.'}
+                {lang === 'bn'
+                  ? 'সেবা দিতে AgriCopilot আপনার অবস্থান (GPS, বা ইন্টারনেট ঠিকানা থেকে আন্দাজ), আপনার দেওয়া ফসলের ছবি, লিখে বা মুখে করা প্রশ্ন, লাইভ ভিডিও ও কথা, আপনার লেখা খামারের তথ্য এবং অ্যাকাউন্টের তথ্য সংগ্রহ ও ব্যবহার করে। এগুলো রোগ নির্ণয়, কৃষি পরামর্শ, আবহাওয়া ও স্থানীয় বাজারের তথ্য দিতে লাগে।'
+                  : 'To give its services, AgriCopilot collects and uses your location (from GPS, or guessed from your internet address), the crop photos you give, your typed or spoken questions, live video and voice, the farm records you enter, and basic account details. These are used for disease diagnosis, farming advice, weather and local market information.'}
               </p>
             </section>
 
@@ -82,10 +82,27 @@ export default function LegalModal({ isOpen, onClose, lang }: Props) {
                 <FileText className="w-5 h-5 text-green-600"/>
                 {lang === 'bn' ? '২. ডেটা ব্যবহার ও এআই' : '2. Data Usage & AI'}
               </h3>
+              {/* The app uses Google's free Gemini service, whose terms let Google use and review what is sent.
+                  If billing is turned on for that project, these words must be changed. */}
               <p>
-                {lang === 'bn' 
-                ? 'আমরা আপনার দেওয়া ছবিগুলো বিশ্লেষণের জন্য Google AI সিস্টেমে পাঠাই। আমাদের সিস্টেমে ছবিগুলো সাময়িকভাবে বা আপনার অ্যাকাউন্টে ইতিহাস হিসেবে রাখা হতে পারে। এই ছবি উন্মুক্ত সাধারণ এআই মডেল প্রশিক্ষণের জন্য ব্যবহার করা হয় না।'
-                : 'Images you upload are processed securely through Google AI to provide a diagnosis. They are temporarily processed and stored securely in your private history. These images are NOT used to train public foundational AI models.'}
+                {lang === 'bn'
+                  ? 'আপনাকে উত্তর দিতে আপনি অ্যাপে যা দেন তা Google-এর AI (Gemini)-তে পাঠানো হয়: ছবি, প্রশ্ন, লাইভ ভিডিও ও কথা, আর দরকার হলে আপনার এলাকা ও খামারের তথ্য।'
+                  : 'What you give the app is sent to Google\'s AI (Gemini) to answer you: your photos, questions, live video and voice, and your area and farm details where needed.'}
+              </p>
+              <p className="font-bold text-gray-900">
+                {lang === 'bn'
+                  ? 'আমরা এখন Google-এর বিনামূল্যের AI সেবা ব্যবহার করি। এর শর্ত অনুযায়ী, পাঠানো জিনিস ও তার উত্তর Google তাদের পণ্য ও AI উন্নত করতে ব্যবহার করতে পারে, এবং Google-এর লোকজন তা পড়ে বা দেখে যাচাই করতে পারেন।'
+                  : 'We currently use Google\'s free AI service. Under its terms, Google may use what is sent, and the answers, to improve its products and AI, and people at Google may read or review them.'}
+              </p>
+              <p className="font-bold text-gray-900">
+                {lang === 'bn'
+                  ? 'তাই কারো মুখ, নাম, ফোন নম্বর, জাতীয় পরিচয়পত্র বা অন্য ব্যক্তিগত কিছু পাঠাবেন না।'
+                  : 'So do not send anyone\'s face, name, phone number, ID card or anything else private.'}
+              </p>
+              <p>
+                {lang === 'bn'
+                  ? 'আপনার রোগ পরীক্ষার ইতিহাস আপনার অ্যাকাউন্টে রাখা হয়।'
+                  : 'Your crop check history is kept in your account.'}
               </p>
             </section>
 
@@ -120,8 +137,8 @@ export default function LegalModal({ isOpen, onClose, lang }: Props) {
               </h3>
               <p>
                 {lang === 'bn'
-                ? 'আপনার অ্যাকাউন্টের রোগ নির্ণয়ের ইতিহাস আপনার অ্যাকাউন্টে সংরক্ষিত থাকে, যতক্ষণ না আপনি তা মুছে ফেলেন। আপনি যেকোনো সময় আপনার ডেটা মুছে ফেলার অনুরোধ করতে পারেন। আমরা যে তৃতীয় পক্ষের সেবা ব্যবহার করি: Google AI (ছবি বিশ্লেষণ), Firebase (অ্যাকাউন্ট ও ডেটা সংরক্ষণ), Open-Meteo (আবহাওয়ার পূর্বাভাস), Google AdSense (বিজ্ঞাপন)।'
-                : 'Your diagnosis history is stored in your account until you delete it. You may request deletion of your data at any time. Third-party services we rely on: Google AI (image analysis), Firebase (account & data storage), Open-Meteo (weather forecasts), and Google AdSense (advertising).'}
+                  ? 'আপনার রোগ নির্ণয়ের ইতিহাস আপনার অ্যাকাউন্টে থাকে, যতক্ষণ না আপনি তা মুছে ফেলেন। আপনি যেকোনো সময় আপনার তথ্য মুছে ফেলার অনুরোধ করতে পারেন। আমরা যে বাইরের সেবা ব্যবহার করি: Google (AI, মানচিত্র ও আবহাওয়া), Firebase (অ্যাকাউন্ট ও তথ্য রাখা), Netlify (অ্যাপ চালানো), Open-Meteo (আবহাওয়া), Copernicus (স্যাটেলাইট ছবি), ISRIC (মাটির তথ্য), BigDataCloud ও GeoJS (জায়গার নাম ও আন্দাজ অবস্থান), এবং Google AdSense (বিজ্ঞাপন)। যাদের দরকার হয়, তাদের কাছে আপনার অবস্থান যায়।'
+                  : 'Your diagnosis history is stored in your account until you delete it. You may request deletion of your data at any time. Outside services we use: Google (AI, maps and weather), Firebase (account and data storage), Netlify (runs the app), Open-Meteo (weather), Copernicus (satellite pictures), ISRIC (soil data), BigDataCloud and GeoJS (place names and rough location), and Google AdSense (advertising). Those that need it receive your location.'}
               </p>
             </section>
 
@@ -132,8 +149,8 @@ export default function LegalModal({ isOpen, onClose, lang }: Props) {
               </h3>
               <p>
                 {lang === 'bn'
-                ? 'প্রশ্ন বা ডেটা-সংক্রান্ত অনুরোধের জন্য যোগাযোগ করুন: sadmankhalili@gmail.com। সর্বশেষ হালনাগাদ: ১৫ অক্টোবর, ২০২৬।'
-                : 'For questions or data requests, contact: sadmankhalili@gmail.com. Last updated: 15 October 2026.'}
+                ? 'প্রশ্ন বা ডেটা-সংক্রান্ত অনুরোধের জন্য যোগাযোগ করুন: sadmankhalili@gmail.com। সর্বশেষ হালনাগাদ: ২৪ ডিসেম্বর ২০২৬।'
+                : 'For questions or data requests, contact: sadmankhalili@gmail.com. Last updated: 24 December 2026.'}
               </p>
             </section>
 

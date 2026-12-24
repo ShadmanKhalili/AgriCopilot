@@ -19,6 +19,8 @@ const LiveMandiTicker = lazy(() =>
 );
 // The area picker carries the full list of districts and upazilas.
 const RegionModal = lazyWithRetry(() => import('./RegionModal'));
+// Rarely opened, and long: kept out of the main script.
+const LegalModal = lazyWithRetry(() => import('./LegalModal'));
 const Onboarding = lazyWithRetry(() => import('./Onboarding'));
 
 // Lazy load tab components
@@ -46,7 +48,6 @@ import { translations, Language } from '../utils/translations';
 import Tooltip from './Tooltip';
 import OfflineBanner from './OfflineBanner';
 import { PWAInstallButton } from './PWAInstallButton';
-import LegalModal from './LegalModal';
 import AuthModal from './AuthModal';
 import MobileBottomNav from './MobileBottomNav';
 import InAppBrowserBanner from './InAppBrowserBanner';
@@ -1469,11 +1470,15 @@ export default function Layout() {
         />
 
         {/* Legal Modal */}
-        <LegalModal
-          isOpen={isLegalOpen}
-          onClose={() => setIsLegalOpen(false)}
-          lang={lang}
-        />
+        {isLegalOpen && (
+          <Suspense fallback={null}>
+            <LegalModal
+              isOpen={isLegalOpen}
+              onClose={() => setIsLegalOpen(false)}
+              lang={lang}
+            />
+          </Suspense>
+        )}
 
         {/* Auth Modal */}
         <AuthModal 
