@@ -57,6 +57,7 @@ import toast from 'react-hot-toast';
 import { speakChecked } from '../utils/speech';
 import { Language } from '../utils/translations';
 import { useAuth } from './AuthProvider';
+import { useLiveSessionGuard } from '../hooks/useLiveSessionGuard';
 import { useUiMode } from '../context/useUiMode';
 import Disclosure from './ui/Disclosure';
 import { recordFarmerInteractionEvent } from '../utils/farmerProfiler';
@@ -851,8 +852,8 @@ export default function LiveVideoCopilot({
   }, [isFullscreen]);
 
   // Re-acquire the wake lock when the app returns to the foreground: browsers
-  // auto-release the lock while backgrounded, but the Live session keeps
-  // running when the farmer switches apps and comes back.
+  // auto-release the lock while backgrounded, and a short look at another app
+  // does not end the Live session.
   useEffect(() => {
     if (!isSessionActive) return;
     const onVisible = () => {
@@ -863,6 +864,14 @@ export default function LiveVideoCopilot({
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [isSessionActive]);
+
+  // The camera, the microphone and the paid AI connection stop when the farmer leaves.
+  useLiveSessionGuard({
+    live: isSessionActive || isConnecting,
+    lang: lang === 'bn' ? 'bn' : 'en',
+    talk: () => liveTurnsRef.current.reduce((sum, turn) => sum + (turn.text?.length ?? 0), 0),
+    end: () => stopAllMedia(),
+  });
 
   // Belt-and-braces: never leave a wake lock held after the component unmounts.
   useEffect(() => {

@@ -8,6 +8,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { audioFeedback } from '../utils/audioFeedback';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
+import { PanelActiveContext } from '../context/PanelActive';
 
 
 // The price ticker pulls in the AI service and the disease reference, so it
@@ -108,7 +109,7 @@ function TabPanel({
       transition={{ duration: 0.18, ease: 'easeOut' }}
       className={active ? 'block flex-1' : 'hidden'}
     >
-      {children}
+      <PanelActiveContext.Provider value={active}>{children}</PanelActiveContext.Provider>
     </motion.div>
   );
 }
