@@ -16,6 +16,7 @@ import WeatherWarningCard from './home/WeatherWarningCard';
 import TodayLightsRow from './home/TodayLightsRow';
 import ToolGrid, { type CropDoctorMode } from './home/ToolGrid';
 import { todayForRequest } from './assistant/assistantView';
+import { localHourOf } from '../../netlify/functions/_shared/farm-actions';
 import { useAuth } from './AuthProvider';
 import { dhakaDateString, restoreTask } from '../utils/farmTaskDates';
 import toast from 'react-hot-toast';
@@ -62,7 +63,8 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
   const { state, retry } = useTodayWeather(location);
   const bn = lang === 'bn';
 
-  const signals = state.status === 'ready' ? todaySignals(state.weather) : [];
+  const hourNow = localHourOf(new Date()) ?? undefined;
+  const signals = state.status === 'ready' ? todaySignals(state.weather, hourNow) : [];
 
   // The farmer's own reminders, such as "check the crop again" after a diagnosis.
   const { user } = useAuth();
@@ -79,8 +81,8 @@ export default function HomeToday({ lang, onNavigate, onOpenAllServices, onSetAr
     setOutdated(false);
     setTaskLoad((n) => n + 1);
   }, [active, outdated]);
-  const [, setSeenDay] = useState(today);
-  useOnReturn(() => setSeenDay(dhakaDateString())); // draws Home again when the day has changed
+  const [, setSeen] = useState('');
+  useOnReturn(() => setSeen(`${dhakaDateString()} ${localHourOf(new Date())}`)); // draws Home again on a new day, and when it gets dark
   useEffect(() => setTasks([]), [uid]);
   useEffect(() => {
     if (!uid) return;

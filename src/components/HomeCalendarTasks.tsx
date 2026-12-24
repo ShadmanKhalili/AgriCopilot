@@ -24,6 +24,7 @@ import type { FarmTask } from '../services/farmTasks';
 import { areaRisks } from '../utils/climateZones';
 import { describePlace } from '../utils/farmerContext';
 import { sowingPromptVarietyLine } from '../utils/varietyAdvice';
+import { stepWarning } from '../utils/stepWarning';
 
 interface Props {
   lang: Language;
@@ -204,14 +205,9 @@ export default function HomeCalendarTasks({ lang, onNavigate, signals = [], remi
     return bn ? `${num(days)} দিন পর` : `In ${days} day${days === 1 ? '' : 's'}`;
   };
 
-  // Today's weather can override a calendar task that is due now: the calendar
-  // type field says whether it is fertiliser or spray work.
-  const warningFor = (row: TaskRow): TodaySignal | null => {
-    if (row.daysFromToday > 0) return null;
-    const kind = row.type === 'fertilizer' ? 'fertilise' : row.type === 'pesticide' ? 'spray' : null;
-    const signal = kind ? signals.find((s) => s.kind === kind) : undefined;
-    return signal && signal.status !== 'go' ? signal : null;
-  };
+  // Today's weather can override work that is due now. "Check the crop" is never held back.
+  const warningFor = (row: TaskRow): TodaySignal | null =>
+    row.daysFromToday > 0 || row.onCheckCrop ? null : stepWarning(row.type, `${row.title} ${row.detail}`, signals);
 
   const speech = taskListSpeech(
     shown.map((row) => {

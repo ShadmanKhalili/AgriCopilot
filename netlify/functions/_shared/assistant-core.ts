@@ -109,6 +109,10 @@ export interface TodayReading {
   rainChanceNext12h?: number;
   /** Topsoil moisture, m³/m³. */
   soilMoisture?: number;
+  /** °C; the highest forecast for the rest of today. */
+  tempRestOfDay?: number;
+  /** km/h; the strongest forecast wind for the rest of today. */
+  windRestOfDay?: number;
 }
 
 export interface AssistantRequest {
@@ -284,9 +288,11 @@ export const TODAY_RANGES = {
   rainChanceToday: [0, 100],
   rainChanceNext12h: [0, 100],
   soilMoisture: [0, 1],
+  tempRestOfDay: [-30, 60],
+  windRestOfDay: [0, 250],
 } as const;
 
-const OPTIONAL_TODAY_KEYS = ['humidity', 'windSpeed', 'rainChanceToday', 'rainChanceNext12h', 'soilMoisture'] as const;
+const OPTIONAL_TODAY_KEYS = ['humidity', 'windSpeed', 'rainChanceToday', 'rainChanceNext12h', 'soilMoisture', 'tempRestOfDay', 'windRestOfDay'] as const;
 
 const inRange = (value: number, [lo, hi]: readonly [number, number]): boolean => value >= lo && value <= hi;
 

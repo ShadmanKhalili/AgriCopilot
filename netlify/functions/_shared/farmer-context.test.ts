@@ -116,7 +116,7 @@ describe('formatFarmerContext', () => {
     expect(text).toContain('- Place: "ঈশ্বরদী (Ishwardi)" upazila, "পাবনা (Pabna)" district');
     expect(text).toContain('- GPS: 24.123, 89.057');
     expect(text).toContain('- Spray: WAIT, some chance of rain (25% or more)');
-    expect(text).toContain('- Irrigate: STOP, the soil is already wet');
+    expect(text).toContain('- Irrigate: STOP, the weather model estimates (nobody measured) that the soil is moist');
     expect(text).toContain('- Fertilise: GO, rain is unlikely');
     expect(text).toContain('temperature 28 °C, chance of rain today 30%, wind 12 km/h, humidity 70%');
     expect(text).toContain('- Crop: Potato (potato), plot "Home plot", 1 bigha of land, marked "growing" by the farmer');

@@ -2,7 +2,7 @@ import { Handler } from '@netlify/functions';
 import axios from 'axios';
 import { checkIpRateLimit, extractClientIpFromHeaders, weatherCallsPerIpPerMinute } from './_shared/ip-limit.ts';
 import { farmActionsFromFeed } from './_shared/farm-actions.ts';
-import { isSafeSprayWindowHour } from './_shared/spray-window.ts';
+import { isSafeSprayWindowHour, rainAhead } from './_shared/spray-window.ts';
 import { normalizeWeatherQuery, serverWeatherKey } from './_shared/weather-request.ts';
 import { mayPayForWeather } from './_shared/weather-budget.ts';
 import { OPEN_METEO_DAILY_PARAM, dateKeyInZone, mergeDailyForecast } from './_shared/daily-merge.ts';
@@ -301,17 +301,6 @@ export const handler: Handler = async (event) => {
             const p50 = parseFloat(hRainQpf.toFixed(2));
             const p90 = parseFloat((hRainQpf * 1.5 + (hRainProb > 40 ? 1.5 : 0.1)).toFixed(2));
 
-            // Same rule as the spray advice (shared engine), so the window can never contradict it.
-            // Daytime only (Dhaka 6 AM to 7 PM), and an hour with no wind or rain reading is not safe.
-            const isSafe = isSafeSprayWindowHour({
-              time: intervalTime,
-              temp: hTemp,
-              windSpeed: item.wind?.speed?.value,
-              rainChance: item.precipitation?.probability?.percent,
-              isDaytime: typeof item.isDaytime === 'boolean' ? item.isDaytime : undefined,
-            });
-
-
             const displayDate = new Date(intervalTime);
             // Google Weather API returns UTC (Z) timestamps — label them in Bangladesh time
             const displayTime = displayDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Dhaka' });
@@ -328,7 +317,20 @@ export const handler: Handler = async (event) => {
               windSpeed: hWind,
               wind100m: hWind100,
               condition: hCond,
-              isSafeSpray: isSafe
+              isSafeSpray: false // decided below, when the hours after it are known
+            });
+          }
+
+          // Same rule as the spray advice (shared engine), so the window can never contradict it.
+          for (const point of hourlySpread) {
+            const at = hourlyTimes.indexOf(point.time);
+            const isDaytime = forecastHours[at]?.isDaytime;
+            point.isSafeSpray = isSafeSprayWindowHour({
+              time: point.time,
+              temp: point.temp,
+              windSpeed: point.windSpeed,
+              rainAhead: rainAhead(hourlyRainProbs, at),
+              isDaytime: typeof isDaytime === 'boolean' ? isDaytime : undefined,
             });
           }
 
@@ -482,7 +484,7 @@ export const handler: Handler = async (event) => {
               description: "Strong heat dries the soil fast and can hurt flowering crops and farm animals.",
               effective: new Date().toISOString(),
               expires: new Date(Date.now() + 43200000).toISOString(),
-              agroImpact: "Keep 5-7 cm of water in paddy fields. Do not spray in the midday heat. Give animals shade and water.",
+              agroImpact: "Keep 5-7 cm of water in paddy fields (not in the last two weeks before harvest). Do not spray in the midday heat. Give animals shade and water.",
               dataSource: {
                 name: "Google Maps Weather API Telemetry",
                 authorityUri: "https://developers.google.com/maps/documentation/weather"
@@ -696,12 +698,11 @@ export const handler: Handler = async (event) => {
           // Whole hours only: a missing reading is never drawn as 0% rain or calm wind.
           if (![hTemp, hProb, hPrecip, hWind].every((v) => typeof v === 'number')) continue;
           const hWind100 = hourly.wind_speed_100m?.[i] ?? (hWind * 1.35);
-          // Daytime only, and an hour with no wind or rain reading is not safe.
           const isSafe = isSafeSprayWindowHour({
             time: hTime,
             temp: hTemp,
             windSpeed: hourly.wind_speed_10m?.[i],
-            rainChance: hourly.precipitation_probability?.[i],
+            rainAhead: rainAhead(hourly.precipitation_probability, i),
           });
           const d = new Date(hTime);
 
@@ -749,7 +750,7 @@ export const handler: Handler = async (event) => {
             sumTemp += tVal ?? 0;
             if (rProb > maxRainProbLocal) maxRainProbLocal = rProb;
 
-            if (typeof tVal !== 'number' || !isSafeSprayWindowHour({ time: times[idx], temp: tVal, windSpeed: w10, rainChance: rProb })) {
+            if (typeof tVal !== 'number' || !isSafeSprayWindowHour({ time: times[idx], temp: tVal, windSpeed: w10, rainAhead: rainAhead(rainProbs, idx) })) {
               isSafe = false;
               break;
             }

@@ -59,7 +59,9 @@ describe('dayFactsFromFeed', () => {
   it("judges the whole day: the day's highest temperature and wind, not the dawn reading", () => {
     const now = todayFactsFromFeed(dawn)!;
     const day = dayFactsFromFeed(dawn)!;
-    expect(now.rules.find((r) => r.kind === 'spray')).toMatchObject({ status: 'go' });
+    // Home and the briefing agree, and a briefing made before dawn does not say "it is night".
+    expect(now.rules).toEqual(day.rules);
+    expect(now.weather).toMatchObject({ tempC: 18, windKmh: 4 });
     expect(day.rules.find((r) => r.kind === 'spray')).toMatchObject({ status: 'stop', reason: 'wind_strong' });
     expect(day.weather).toMatchObject({ tempC: 35, windKmh: 24, asOf: '2026-12-01T05:30', source: 'Test' });
   });

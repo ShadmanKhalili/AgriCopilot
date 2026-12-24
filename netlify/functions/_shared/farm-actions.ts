@@ -42,7 +42,9 @@ export type ActionReason =
   /** No soil reading, or soil neither wet nor dry. irrigate: wait. */
   | 'check_soil'
   /** A reading the rule needs (rain chance or wind) is missing. spray/fertilise/irrigate: wait, check the sky. */
-  | 'no_data';
+  | 'no_data'
+  /** It is dark (before 06:00 or from 18:00). spray: wait, decide in the morning. */
+  | 'night';
 
 export const ACTION_REASONS: readonly ActionReason[] = [
   'rain_likely',
@@ -56,6 +58,7 @@ export const ACTION_REASONS: readonly ActionReason[] = [
   'soil_dry',
   'check_soil',
   'no_data',
+  'night',
 ];
 
 /** The agreed thresholds. Do not change without agreeing the new behaviour. */
@@ -89,6 +92,8 @@ export interface ActionInput {
   humidity?: number;
   /** Topsoil moisture, m³/m³. Undefined when there is no reading. */
   soilMoisture?: number;
+  /** The hour in Bangladesh (0-23) the advice is for. Undefined for a whole day: no night check. */
+  hour?: number;
 }
 
 export interface FarmAction {
@@ -119,6 +124,12 @@ export interface TodayConditions {
   rainChanceToday?: number;
   rainChanceNext12h?: number;
   soilMoisture?: number;
+  /** °C; the highest forecast from now to midnight. The rules use it, so a cool morning does not hide a hot noon. */
+  tempRestOfDay?: number;
+  /** km/h; the strongest forecast wind from now to midnight. */
+  windRestOfDay?: number;
+  /** The hour in Bangladesh (0-23) of the reading. */
+  hour?: number;
 }
 
 export interface FeedActions {
@@ -136,6 +147,40 @@ const rainOf = (input: ActionInput): number | undefined => {
   return known.length > 0 ? Math.max(...known) : undefined;
 };
 
+/** First hour (Bangladesh, 24 h clock) in which spraying may start. */
+export const SPRAY_FIRST_HOUR = 6;
+/** Last hour in which spraying may start; that hour ends at 18:00, about sunset. */
+export const SPRAY_LAST_HOUR = 17;
+
+/** True for an hour of the day in which spraying may take place (6 AM to 5:59 PM). */
+export function isDaylightSprayHour(hour: number | null | undefined): boolean {
+  return isNum(hour) && hour >= SPRAY_FIRST_HOUR && hour <= SPRAY_LAST_HOUR;
+}
+
+const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}T(\d{2}):\d{2}(?::\d{2}(?:\.\d+)?)?$/;
+
+/**
+ * The local clock hour (0-23) of a forecast time, or null when unreadable.
+ * A time without a zone, such as Open-Meteo's '2026-11-12T14:00', is already
+ * local to the requested zone and is read as written. A time with a zone (Z or
+ * an offset), a Date or a number is converted to `timeZone`.
+ */
+export function localHourOf(time: unknown, timeZone: string = 'Asia/Dhaka'): number | null {
+  if (typeof time === 'string') {
+    const m = LOCAL_TIME.exec(time);
+    if (m) return Number(m[1]);
+  }
+  if (time === null || time === undefined || time === '') return null;
+  const d = time instanceof Date ? time : new Date(time as string | number);
+  if (Number.isNaN(d.getTime())) return null;
+  try {
+    const h = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone }).format(d));
+    return Number.isFinite(h) ? h % 24 : null;
+  } catch {
+    return null;
+  }
+}
+
 export function sprayAction(input: ActionInput): FarmAction {
   const rain = rainOf(input);
   const wind = isNum(input.windSpeed) ? input.windSpeed : undefined;
@@ -143,6 +188,7 @@ export function sprayAction(input: ActionInput): FarmAction {
   // A known bad reading still stops the spray, even if another reading is missing.
   if (rain !== undefined && rain >= T.RAIN_LIKELY) return { kind: 'spray', status: 'stop', reason: 'rain_likely' };
   if (wind !== undefined && wind > T.WIND_TOO_STRONG) return { kind: 'spray', status: 'stop', reason: 'wind_strong' };
+  if (isNum(input.hour) && !isDaylightSprayHour(input.hour)) return { kind: 'spray', status: 'wait', reason: 'night' };
   if (rain !== undefined && rain >= T.RAIN_POSSIBLE) return { kind: 'spray', status: 'wait', reason: 'rain_possible' };
   if (wind !== undefined && wind > T.WIND_BREEZY) return { kind: 'spray', status: 'wait', reason: 'wind_breezy' };
   if (temp !== undefined && temp > T.TOO_HOT_TO_SPRAY) return { kind: 'spray', status: 'wait', reason: 'too_hot' };
@@ -235,10 +281,13 @@ export function todayConditionsFromFeed(feed: unknown): TodayConditions | null {
   // When the hourly data covers the hours left today, use those instead.
   const dailyChance = numOrNull(f?.daily?.precipitation_probability_max?.[0]) ?? undefined;
   const todayKey = feedDayOf(current.time);
-  const restOfToday = todayKey.length === 10
-    ? probs.filter((p, i) => i >= start && feedDayOf(times[i]) === todayKey).filter(isNum)
+  const restOfToday = (values: unknown): number[] => todayKey.length === 10
+    ? arr(values).filter((_, i) => i >= start && feedDayOf(times[i]) === todayKey).filter(isNum)
     : [];
-  const rainChanceToday = restOfToday.length > 0 ? Math.max(...restOfToday) : dailyChance;
+  const highest = (values: number[], daily: unknown): number | undefined =>
+    values.length > 0 ? Math.max(...values) : numOrNull(arr(daily)[0]) ?? undefined;
+  const rainLeft = restOfToday(probs);
+  const rainChanceToday = rainLeft.length > 0 ? Math.max(...rainLeft) : dailyChance;
   const soil = f?.agro_metrics?.soil_moisture_0_7cm;
 
   return {
@@ -249,6 +298,9 @@ export function todayConditionsFromFeed(feed: unknown): TodayConditions | null {
     rainChanceToday,
     rainChanceNext12h: next12.length > 0 ? Math.max(...next12) : rainChanceToday,
     soilMoisture: isNum(soil) ? soil : undefined,
+    tempRestOfDay: highest(restOfToday(f?.hourly?.temperature_2m), f?.daily?.temperature_2m_max),
+    windRestOfDay: highest(restOfToday(f?.hourly?.wind_speed_10m), f?.daily?.wind_speed_10m_max),
+    hour: localHourOf(current.time) ?? undefined,
   };
 }
 
@@ -259,11 +311,13 @@ export function todayConditionsFromFeed(feed: unknown): TodayConditions | null {
  * maximum (`daily.temperature_2m_max` / `daily.wind_speed_10m_max` for the
  * feed's own date), the way `weekActionsFromFeed` judges a later day. A dawn
  * reading is cool and calm; the afternoon may not be. Without a daily row for
- * today, the current reading is kept. Null when there is no current reading.
+ * today, the current reading is kept. It is for the day, not for an hour, so it
+ * carries no hour (no night check). Null when there is no current reading.
  */
 export function dayConditionsFromFeed(feed: unknown): TodayConditions | null {
-  const c = todayConditionsFromFeed(feed);
-  if (!c) return null;
+  const now = todayConditionsFromFeed(feed);
+  if (!now) return null;
+  const c = { ...now, hour: undefined };
   const f = feed as any;
   const daily = f?.daily;
   const dates = arr(daily?.time);
@@ -283,11 +337,19 @@ export function dayConditionsFromFeed(feed: unknown): TodayConditions | null {
   };
 }
 
-/** The rule input for today's conditions. */
+/** The higher of two readings, or the one that is known. */
+const higher = (a: number | undefined, b: number | undefined): number | undefined =>
+  isNum(a) && isNum(b) ? Math.max(a, b) : isNum(a) ? a : isNum(b) ? b : undefined;
+
+/**
+ * The rule input for today's conditions: the heat and wind still to come today
+ * count, so Home in the morning says what the briefing said for the day.
+ */
 export function todayActionInput(c: TodayConditions): ActionInput {
   return {
-    temp: c.temp,
-    windSpeed: c.windSpeed,
+    temp: higher(c.temp, c.tempRestOfDay),
+    windSpeed: higher(c.windSpeed, c.windRestOfDay),
+    hour: c.hour,
     rainChance: c.rainChanceToday,
     rainChanceSoon: c.rainChanceNext12h,
     humidity: c.humidity,

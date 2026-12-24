@@ -10,6 +10,7 @@ import {
   irrigateAction,
   isSafeSprayHour,
   sprayAction,
+  todayActionInput,
   todayConditionsFromFeed,
   weekActionsFromFeed,
   type ActionInput,
@@ -186,7 +187,30 @@ describe('todayConditionsFromFeed', () => {
       rainChanceToday: 20, // the rest of today, from the hourly data
       rainChanceNext12h: 20,
       soilMoisture: 0.2,
+      tempRestOfDay: 29, // no hourly temperatures here, so the day's maximum
+      windRestOfDay: 30,
+      hour: 10,
     });
+  });
+
+  it('knows the heat and wind still to come today, and forgets what has passed', () => {
+    const hourly = { ...feed.hourly, temperature_2m: [20, 40, 28, 34, 31], wind_speed_10m: [50, 9, 9, 12, 16] };
+    const c = todayConditionsFromFeed({ ...feed, hourly })!;
+    expect(c).toMatchObject({ temp: 27.4, windSpeed: 9, tempRestOfDay: 34, windRestOfDay: 16 });
+    // Calm and cool now, but breezy later: Home says what the morning briefing says.
+    expect(farmActionsFromFeed({ ...feed, hourly })!.today[0]).toMatchObject({ status: 'wait', reason: 'wind_breezy' });
+  });
+
+  it('after dark it never says "you can spray"', () => {
+    const calm = { temp: 25, windSpeed: 4, rainChanceToday: 0 };
+    for (const hour of [18, 20, 23, 0, 3, 5]) {
+      expect(farmActions(todayActionInput({ ...calm, hour }))[0]).toEqual({ kind: 'spray', status: 'wait', reason: 'night' });
+    }
+    for (const hour of [6, 12, 17, undefined]) {
+      expect(farmActions(todayActionInput({ ...calm, hour }))[0].status).toBe('go');
+    }
+    // Rain is still the stronger reason.
+    expect(farmActions(todayActionInput({ ...calm, rainChanceToday: 80, hour: 20 }))[0].reason).toBe('rain_likely');
   });
 
   it('returns null without a current temperature', () => {
@@ -241,9 +265,9 @@ describe('weekActionsFromFeed', () => {
     expect(week[0]).toMatchObject({ tempMax: 29, tempMin: 20, rainChance: 10 });
   });
 
-  it("uses today's full reading for day 0 (current wind and soil, not the daily max)", () => {
-    // Daily max wind is 30, but the current wind is 9; soil 0.2 is dry.
-    expect(statuses(0)).toEqual(['go:low_risk', 'go:soil_dry', 'go:rain_unlikely']);
+  it("uses today's full reading for day 0 (soil, and the wind still to come)", () => {
+    // The wind is 9 now but reaches 30 today; soil 0.2 is dry.
+    expect(statuses(0)).toEqual(['stop:wind_strong', 'go:soil_dry', 'go:rain_unlikely']);
     expect(week[0].actions).toEqual(farmActionsFromFeed(feed)!.today);
   });
 
@@ -376,12 +400,14 @@ describe('dayConditionsFromFeed', () => {
     expect(dayConditionsFromFeed({})).toBeNull();
   });
 
-  it('leaves todayConditionsFromFeed and the week unchanged', () => {
+  it('leaves the current reading as it is, and day 0 of the week counts the heat and wind still to come', () => {
     expect(todayConditionsFromFeed(dawn)).toMatchObject({ temp: 18, windSpeed: 4 });
     expect(weekActionsFromFeed(dawn)[0].actions).toEqual(farmActions({
-      temp: 18, windSpeed: 4, rainChance: todayConditionsFromFeed(dawn)!.rainChanceToday,
-      rainChanceSoon: todayConditionsFromFeed(dawn)!.rainChanceNext12h, humidity: 90,
+      temp: todayConditionsFromFeed(dawn)!.tempRestOfDay, windSpeed: todayConditionsFromFeed(dawn)!.windRestOfDay,
+      rainChance: todayConditionsFromFeed(dawn)!.rainChanceToday,
+      rainChanceSoon: todayConditionsFromFeed(dawn)!.rainChanceNext12h, humidity: 90, hour: todayConditionsFromFeed(dawn)!.hour,
     }));
+    expect(todayConditionsFromFeed(dawn)!.windRestOfDay).toBeGreaterThan(4);
   });
 });
 

@@ -92,12 +92,12 @@ export function localText(alert: WeatherAlertItem, lang: Language): LocalText | 
         ? {
             title: 'তীব্র গরম',
             explain: `${isNum(f.heatIndex) ? `অনুভূত তাপমাত্রা ${n1(f.heatIndex)}°সে। ` : ''}গরমে মাটি তাড়াতাড়ি শুকায়। ফুল আসা ফসল ও গবাদি পশুর ক্ষতি হতে পারে।`,
-            advice: 'ধানের জমিতে ৫-৭ সেমি পানি রাখুন। দুপুরে স্প্রে করবেন না। পশুকে ছায়া ও পানি দিন।',
+            advice: 'ধানের জমিতে ৫-৭ সেমি পানি রাখুন (ধান কাটার আগের দুই সপ্তাহে নয়)। দুপুরে স্প্রে করবেন না। পশুকে ছায়া ও পানি দিন।',
           }
         : {
             title: 'Very hot weather',
             explain: `${isNum(f.heatIndex) ? `It feels like ${n1(f.heatIndex)}°C. ` : ''}Soil dries fast. Flowering crops and farm animals can be hurt.`,
-            advice: 'Keep 5-7 cm of water in paddy fields. Do not spray at midday. Give animals shade and water.',
+            advice: 'Keep 5-7 cm of water in paddy fields (not in the last two weeks before harvest). Do not spray at midday. Give animals shade and water.',
           };
     case 'wind':
       return bn

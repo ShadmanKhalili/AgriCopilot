@@ -626,7 +626,7 @@ describe('ruleBriefing: headline', () => {
       const b = ruleOf(bare({ rules: GO_ALL }));
       expect(b.headline).toBe('শুভ সকাল, রহিম। আজ স্প্রে করা যাবে, বৃষ্টি ও বাতাসের ঝুঁকি কম।');
       const irrigate = ruleOf(bare({ rules: [rule('spray', 'wait', 'too_hot'), rule('irrigate', 'go', 'soil_dry'), rule('fertilise', 'wait', 'rain_possible')] }));
-      expect(irrigate.headline).toBe('শুভ সকাল, রহিম। আজ সেচ দিন, মাটি শুকনো।');
+      expect(irrigate.headline).toBe('শুভ সকাল, রহিম। জমি দেখে আজ সেচ দিন, আনুমানিক হিসাবে মাটি শুকনো।');
     });
 
     it('5. then a "wait"', () => {
@@ -638,7 +638,7 @@ describe('ruleBriefing: headline', () => {
       const alone = ruleOf(bare({ rules: [rule('spray', 'wait', 'wind_breezy'), rule('irrigate', 'stop', 'soil_wet')] }));
       expect(alone.headline).toContain('আজ ভোরে বা বিকেলে স্প্রে করুন');
       const only = ruleOf(bare({ rules: [rule('irrigate', 'stop', 'soil_wet')] }));
-      expect(only.headline).toBe('শুভ সকাল, রহিম। আজ সেচ লাগবে না, মাটিতে যথেষ্ট রস আছে।');
+      expect(only.headline).toBe('শুভ সকাল, রহিম। আজ সেচ না-ও লাগতে পারে, আনুমানিক হিসাবে মাটিতে রস আছে।');
       const warned = ruleOf({ rules: [rule('irrigate', 'stop', 'soil_wet')] });
       expect(warned.headline).toContain('৩ জন কৃষক');
     });
@@ -661,7 +661,7 @@ describe('ruleBriefing: headline', () => {
     const dry = farmActions(todayActionInput({ temp: 28, rainChanceToday: 5, windSpeed: 4, soilMoisture: 0.15 }));
     const b2 = ruleOf(bare({ rules: dry.map((a) => rule(a.kind, a.status, a.reason)) }));
     expect(b2.headline).toBe('শুভ সকাল, রহিম। আজ স্প্রে করা যাবে, বৃষ্টি ও বাতাসের ঝুঁকি কম।');
-    expect(b2.lines[0]).toBe('আজ সেচ দিন, মাটি শুকনো। আজ সার দেওয়া যাবে, বৃষ্টির সম্ভাবনা কম।');
+    expect(b2.lines[0]).toBe('জমি দেখে আজ সেচ দিন, আনুমানিক হিসাবে মাটি শুকনো। আজ সার দেওয়া যাবে, বৃষ্টির সম্ভাবনা কম।');
   });
 });
 
@@ -1221,6 +1221,7 @@ describe('ruleBriefing: the Home card\'s wording', () => {
     { temp: 28, rainChanceToday: 5, windSpeed: 5, soilMoisture: 0.3 },
     { temp: 28, rainChanceToday: 5, windSpeed: 5, soilMoisture: 0.1 },
     { temp: 28 },
+    { temp: 28, rainChanceToday: 5, windSpeed: 5, hour: 20 },
   ];
 
   it('uses the same instruction for a verdict as the Home card, in both languages', () => {
@@ -1229,7 +1230,7 @@ describe('ruleBriefing: the Home card\'s wording', () => {
       for (const action of farmActions(todayActionInput(w))) {
         const signal = signals.find((s) => s.kind === action.kind)!;
         for (const lang of ['bn', 'en'] as const) {
-          expect(verdictTitle(action.kind, action.status, lang)).toBe(signal.title[lang]);
+          expect(verdictTitle(action.kind, action.status, lang, action.reason), `${action.kind}/${action.reason}`).toBe(signal.title[lang]);
         }
       }
     }
@@ -1252,6 +1253,8 @@ describe('ruleBriefing: the Home card\'s wording', () => {
       ['spray', 'stop', 'rain_likely'],
       ['spray', 'wait', 'too_hot'],
       ['spray', 'go', 'low_risk'],
+      ['spray', 'wait', 'rain_possible'],
+      ['spray', 'wait', 'no_data'],
       ['irrigate', 'stop', 'soil_wet'],
       ['irrigate', 'wait', 'check_soil'],
       ['irrigate', 'go', 'soil_dry'],
@@ -1274,6 +1277,32 @@ describe('ruleBriefing: the Home card\'s wording', () => {
     expect(ruleOf(bare({ rules: [rule('fertilise', 'wait', 'rain_possible')], profile: { name: 'Rahim' } }), 'en').headline).toBe(
       'Good morning, Rahim. Today, wait a day before fertilising, there is some chance of rain.'
     );
+  });
+
+  it('does not send the farmer out to spray when rain may come, only when it is hot or breezy', () => {
+    for (const reason of ['rain_possible', 'no_data']) {
+      const b = ruleOf(bare({ rules: [rule('spray', 'wait', reason)] }));
+      expect(b.headline).toContain('আজ স্প্রে থামিয়ে রাখুন, আকাশ দেখুন');
+      expect(textOf(b)).not.toContain('স্প্রে করুন');
+    }
+    expect(verdictTitle('spray', 'wait', 'bn', 'too_hot')).toBe('ভোরে বা বিকেলে স্প্রে করুন');
+    // A reason that belongs to another verdict never changes the title.
+    expect(verdictTitle('spray', 'stop', 'bn', 'rain_possible')).toBe('আজ স্প্রে করবেন না');
+  });
+
+  it('a calendar step due today is not ordered against the day\'s own rules', () => {
+    const step = (en: string) => ({
+      source: 'season_record' as const, crop: 'potato', cropName: null, progress: 'growing' as const,
+      dayNumber: 35, calendarStage: null, calendarNote: null,
+      nextStep: { name: 'Protection', action: en, inDays: 0 },
+    });
+    const facts = (en: string, rules: RuleFact[]) => ruleOf(bare({ rules, season: step(en) as any, profile: null }), 'en');
+    const wet = [rule('spray', 'wait', 'rain_possible'), rule('fertilise', 'wait', 'rain_possible'), rule('irrigate', 'wait', 'check_soil')];
+    expect(textOf(facts('Spray a fungicide.', wet))).not.toContain('Spray a fungicide');
+    expect(textOf(facts('Broadcast urea in the rows.', wet))).not.toContain('Broadcast urea');
+    expect(textOf(facts('Give the first irrigation.', wet))).toContain('Give the first irrigation');
+    const fine = [rule('spray', 'go', 'low_risk'), rule('fertilise', 'go', 'rain_unlikely')];
+    expect(textOf(facts('Broadcast urea in the rows.', fine))).toContain('Broadcast urea');
   });
 
   it("keeps the Home card's own titles unchanged (only the briefing adds \"today\")", () => {
@@ -2262,7 +2291,7 @@ describe('ruleBriefing on many random facts', () => {
     return { pick, chance, int };
   };
 
-  const REASONS = ['rain_likely', 'rain_possible', 'wind_strong', 'wind_breezy', 'too_hot', 'low_risk', 'rain_unlikely', 'soil_wet', 'soil_dry', 'check_soil', 'no_data', 'something_new'];
+  const REASONS = ['rain_likely', 'rain_possible', 'wind_strong', 'wind_breezy', 'too_hot', 'low_risk', 'rain_unlikely', 'soil_wet', 'soil_dry', 'check_soil', 'no_data', 'night', 'something_new'];
   const CROPS = ['potato', 'paddy_boro', 'tomato', 'onion', 'brinjal', 'chili', 'maize', 'mustard', 'jute', 'papaya', 'কাঁঠাল', 'x'.repeat(64)];
   const TEXTS = ['সার দেওয়া', 'Spray 2 kg', '৫০ কেজি ইউরিয়া', 'a'.repeat(200), 'ক'.repeat(200), 'লিখুন <<< >>>', '  ', 'Water the field'];
   const NAMES = ['রহিম', 'Rahim', 'রহিম উদ্দিন আহমেদ চৌধুরী', 'ক'.repeat(70), '', 'A1', 'x@y.z'];

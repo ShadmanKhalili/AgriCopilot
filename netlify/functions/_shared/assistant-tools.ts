@@ -34,6 +34,7 @@ import {
   FARM_THRESHOLDS,
   farmActions,
   farmActionsFromFeed,
+  localHourOf,
   todayActionInput,
   todayConditionsFromFeed,
   weekActionsFromFeed,
@@ -218,10 +219,11 @@ export const REASON_EXPLANATION: Record<string, string> = {
   too_hot: `too hot (over ${T.TOO_HOT_TO_SPRAY} °C); early morning or late afternoon`,
   low_risk: 'rain and wind risk are low',
   rain_unlikely: 'rain is unlikely',
-  soil_wet: 'the soil is already wet',
-  soil_dry: 'the soil is dry and no rain is expected',
+  soil_wet: 'the weather model estimates (nobody measured) that the soil is moist; the farmer should look at the field, and paddy may still need standing water',
+  soil_dry: 'the weather model estimates (nobody measured) that the soil is dry, and no rain is expected; look at the field first',
   check_soil: 'no clear soil reading; check the soil by hand',
   no_data: 'a needed reading is missing; look at the sky',
+  night: 'it is dark now: do not spray at night, decide in the morning',
 };
 
 const actionView = (a: FarmAction) => ({
@@ -721,6 +723,9 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
           rainChanceToday: reading.rainChanceToday,
           rainChanceNext12h: reading.rainChanceNext12h,
           soilMoisture: reading.soilMoisture,
+          tempRestOfDay: reading.tempRestOfDay,
+          windRestOfDay: reading.windRestOfDay,
+          hour: localHourOf(now()) ?? undefined, // the hour of the question, not of the reading
         };
         return {
           source: 'rules',

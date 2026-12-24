@@ -29,14 +29,7 @@ import {
   sprayAction,
   type ActionReason,
 } from '../../netlify/functions/_shared/farm-actions';
-
-/** The hour in Bangladesh of a feed time: Google's times end in Z, Open-Meteo's are already local. */
-const hourOf = (time: string | undefined): number | null => {
-  if (!time) return null;
-  const at = /(?:Z|[+-]\d{2}:?\d{2})$/.test(time) ? time : `${time.length === 16 ? `${time}:00` : time}+06:00`;
-  const ms = Date.parse(at);
-  return Number.isFinite(ms) ? new Date(ms + 6 * 3_600_000).getUTCHours() : null;
-};
+import { isDaylightSprayHour, localHourOf, rainAhead } from '../../netlify/functions/_shared/spray-window';
 
 export interface HourlyPoint {
   time: string;
@@ -158,10 +151,13 @@ export default function MicroclimateRadarSimulator({
   // Field work for the selected hour: the same shared rules as Home and the
   // assistant (netlify/functions/_shared/farm-actions.ts), never limits of its own.
   const input = { temp: temp ?? undefined, windSpeed: wind ?? undefined, rainChance: rainProb ?? undefined };
-  const hour = hourOf(activePoint.rawTime);
-  const daylight = hour === null || (hour >= 6 && hour < 18);
-  const spray = sprayAction(input);
-  const fertilise = fertiliseAction(input);
+  const hour = localHourOf(activePoint.rawTime);
+  const daylight = hour === null || isDaylightSprayHour(hour);
+  // Rain in the 12 hours after the work washes it off too, so those hours count.
+  const rainAfter = rainAhead(timeline.map((p) => p.rainProb), Math.min(selectedHour, totalHours - 1)) ?? undefined;
+  const lasting = { ...input, rainChance: rainAfter ?? (rainProb !== null && rainProb >= FARM_THRESHOLDS.RAIN_POSSIBLE ? rainProb : undefined) };
+  const spray = sprayAction(lasting);
+  const fertilise = fertiliseAction(lasting);
   const irrigate = irrigateAction(input);
   const sprayOk = spray.reason === 'no_data' ? null : daylight && spray.status === 'go';
   const fertOk = fertilise.reason === 'no_data' ? null : fertilise.status === 'go';

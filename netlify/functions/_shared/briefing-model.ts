@@ -26,6 +26,7 @@ import type { ActionKind, ActionStatus } from './farm-actions.ts';
 import { AREA_WINDOW_DAYS } from './area-model.ts';
 import { DUE_SOON_DAYS, OPEN_TASKS_SHOWN, calendarKeyFor, cropDisplayName, dhakaDay, type FarmerFacts } from './farmer-context.ts';
 import type { PushMessage } from './push-send.ts';
+import { stepKinds, verdictStopsStep } from './step-kinds.ts';
 import { OVERDUE_WINDOW_DAYS, daysBefore } from './task-reminders.ts';
 import { CROP_SCHEDULES } from '../../../src/data/cropCalendars.ts';
 import { MAIN_CROPS } from '../../../src/data/mainCrops.ts';
@@ -316,6 +317,19 @@ const TITLES: Record<ActionKind, Record<ActionStatus, Words>> = {
   },
 };
 
+/** Titles that depend on why. Same as the Home card (`TITLES_BY_REASON`). */
+const TITLES_BY_REASON: Partial<Record<ActionKind, Record<string, Words>>> = {
+  spray: {
+    rain_possible: { bn: 'স্প্রে থামিয়ে রাখুন, আকাশ দেখুন', en: 'Hold off spraying, check the sky' },
+    no_data: { bn: 'স্প্রে থামিয়ে রাখুন, আকাশ দেখুন', en: 'Hold off spraying, check the sky' },
+    night: { bn: 'রাতে স্প্রে করবেন না', en: 'Do not spray at night' },
+  },
+  irrigate: {
+    soil_wet: { bn: 'আজ সেচ না-ও লাগতে পারে', en: 'You may not need to irrigate today' },
+    soil_dry: { bn: 'জমি দেখে আজ সেচ দিন', en: 'Check the field, then irrigate today' },
+  },
+};
+
 /** The reason in one full sentence. Same as the Home card. */
 const REASONS: Record<ActionKind, Record<string, Words>> = {
   spray: {
@@ -324,6 +338,7 @@ const REASONS: Record<ActionKind, Record<string, Words>> = {
     rain_possible: { bn: 'বৃষ্টির কিছু সম্ভাবনা আছে, আকাশ দেখে নিন।', en: 'Some chance of rain; check the sky first.' },
     wind_breezy: { bn: 'দুপুরে বাতাস থাকে, শান্ত সময়ে স্প্রে করুন।', en: 'It is breezy; spray when the air is calm.' },
     too_hot: { bn: 'দুপুরে খুব গরম, ঠান্ডা সময়ে স্প্রে করুন।', en: 'Midday is too hot; spray when it is cooler.' },
+    night: { bn: 'সকালে আকাশ দেখে ঠিক করুন।', en: 'Decide in the morning, after a look at the sky.' },
     low_risk: { bn: 'বৃষ্টি ও বাতাসের ঝুঁকি কম।', en: 'Low risk of rain and wind.' },
     rain_unlikely: { bn: 'বৃষ্টির সম্ভাবনা কম।', en: 'Rain is unlikely.' },
     no_data: {
@@ -333,9 +348,9 @@ const REASONS: Record<ActionKind, Record<string, Words>> = {
   },
   irrigate: {
     rain_likely: { bn: 'বৃষ্টি হতে পারে। সেচের খরচ বাঁচান।', en: 'Rain is likely. Save the pumping cost.' },
-    rain_possible: { bn: 'মাটি শুকনো, তবে বৃষ্টির কিছু সম্ভাবনা আছে। আকাশ দেখে সেচ দিন।', en: 'The soil is dry, but there is some chance of rain. Check the sky before irrigating.' },
-    soil_wet: { bn: 'মাটিতে যথেষ্ট রস আছে।', en: 'The soil is already moist.' },
-    soil_dry: { bn: 'মাটি শুকনো এবং বৃষ্টির সম্ভাবনা কম।', en: 'The soil is dry and rain is unlikely.' },
+    rain_possible: { bn: 'আনুমানিক হিসাবে মাটি শুকনো, তবে বৃষ্টির কিছু সম্ভাবনা আছে। আকাশ দেখে সেচ দিন।', en: 'By estimate the soil is dry, but there is some chance of rain. Check the sky before irrigating.' },
+    soil_wet: { bn: 'আনুমানিক হিসাবে মাটিতে রস আছে। জমি দেখে নিন।', en: 'By estimate the soil is moist. Look at the field.' },
+    soil_dry: { bn: 'আনুমানিক হিসাবে মাটি শুকনো, বৃষ্টির সম্ভাবনা কম।', en: 'By estimate the soil is dry, and rain is unlikely.' },
     check_soil: { bn: 'মাটি শুকনো মনে হলে হালকা সেচ দিন।', en: 'Water lightly if the soil feels dry.' },
     no_data: {
       bn: 'বৃষ্টির তথ্য পাওয়া যায়নি। আকাশ ও মাটি দেখে সেচ দিন।',
@@ -361,6 +376,7 @@ const SHORT_REASONS: Record<ActionKind, Record<string, Words>> = {
     rain_possible: { bn: 'বৃষ্টির কিছু সম্ভাবনা আছে', en: 'there is some chance of rain' },
     wind_breezy: { bn: 'বাতাস আছে', en: 'it is breezy' },
     too_hot: { bn: 'দুপুরে খুব গরম', en: 'midday is too hot' },
+    night: { bn: 'সকালে ঠিক করুন', en: 'decide in the morning' },
     low_risk: { bn: 'বৃষ্টি ও বাতাসের ঝুঁকি কম', en: 'low risk of rain and wind' },
     rain_unlikely: { bn: 'বৃষ্টির সম্ভাবনা কম', en: 'rain is unlikely' },
     no_data: { bn: 'বাতাস বা বৃষ্টির তথ্য নেই', en: 'no wind or rain data' },
@@ -368,8 +384,8 @@ const SHORT_REASONS: Record<ActionKind, Record<string, Words>> = {
   irrigate: {
     rain_likely: { bn: 'বৃষ্টি হতে পারে', en: 'rain is likely' },
     rain_possible: { bn: 'বৃষ্টির কিছু সম্ভাবনা আছে', en: 'there is some chance of rain' },
-    soil_wet: { bn: 'মাটিতে যথেষ্ট রস আছে', en: 'the soil is already moist' },
-    soil_dry: { bn: 'মাটি শুকনো', en: 'the soil is dry' },
+    soil_wet: { bn: 'আনুমানিক হিসাবে মাটিতে রস আছে', en: 'by estimate the soil is moist' },
+    soil_dry: { bn: 'আনুমানিক হিসাবে মাটি শুকনো', en: 'by estimate the soil is dry' },
     no_data: { bn: 'বৃষ্টির তথ্য নেই', en: 'no rain data' },
   },
   fertilise: {
@@ -380,9 +396,20 @@ const SHORT_REASONS: Record<ActionKind, Record<string, Words>> = {
   },
 };
 
+const STATUS_OF_REASON: Record<string, ActionStatus> = {
+  rain_possible: 'wait',
+  no_data: 'wait',
+  night: 'wait',
+  soil_wet: 'stop',
+  soil_dry: 'go',
+};
+
 /** The Home card's instruction for a verdict, e.g. 'আজ স্প্রে করবেন না'. */
-export const verdictTitle = (kind: ActionKind, status: ActionStatus, lang: BriefingLang): string =>
-  TITLES[kind]?.[status]?.[lang] ?? '';
+export const verdictTitle = (kind: ActionKind, status: ActionStatus, lang: BriefingLang, reason?: string): string => {
+  // A reason belongs to one verdict; with another one (a code this build does not know well) the plain title stands.
+  const own = reason && status === STATUS_OF_REASON[reason] ? TITLES_BY_REASON[kind]?.[reason] : undefined;
+  return own?.[lang] ?? TITLES[kind]?.[status]?.[lang] ?? '';
+};
 
 /** The Home card's full reason sentence for a reason code, or null when the code is unknown. */
 export const verdictReasonSentence = (kind: ActionKind, reason: string, lang: BriefingLang): string | null =>
@@ -396,15 +423,15 @@ const shortReason = (rule: BriefingRule, lang: BriefingLang): string | null =>
  * day (its highest temperature and strongest wind), not for the minute the briefing is made, so
  * the wording never says "now". A Home-card title that has no "today" in it gets one.
  */
-const todayTitle = (kind: ActionKind, status: ActionStatus, lang: BriefingLang): string => {
-  const title = verdictTitle(kind, status, lang);
-  if (!title || /আজ|today/i.test(title)) return title;
+const todayTitle = (rule: BriefingRule, lang: BriefingLang): string => {
+  const title = verdictTitle(rule.kind, rule.status, lang, rule.reason);
+  if (!title || /আজ|today|রাতে|night/i.test(title)) return title;
   return lang === 'bn' ? `আজ ${title}` : `Today, ${title.charAt(0).toLowerCase()}${title.slice(1)}`;
 };
 
 /** 'আজ স্প্রে করবেন না, বৃষ্টি হতে পারে।' (with the reason) or 'আজ স্প্রে করবেন না।'. */
 const verdictSentence = (rule: BriefingRule, lang: BriefingLang, withReason: boolean): string => {
-  const title = todayTitle(rule.kind, rule.status, lang);
+  const title = todayTitle(rule, lang);
   const why = withReason ? shortReason(rule, lang) : null;
   return endSentence(why ? `${title}, ${why}` : title, lang);
 };
@@ -586,6 +613,24 @@ const buildSeason = (f: FarmerFacts): BriefingSeason | null => {
   return season;
 };
 
+/**
+ * The calendar does not know the weather. When a step is due today and today's rules speak against
+ * it (or nothing is known, for spraying), its name stays but "do this" is taken out, so the briefing
+ * never says "do not spray today" and "spray" in one breath.
+ */
+const withoutBlockedStep = (season: BriefingSeason | null, rules: BriefingRule[]): BriefingSeason | null => {
+  if (!season) return null;
+  const blocked = (action: Bilingual): boolean =>
+    stepKinds(`${action.bn ?? ''} ${action.en ?? ''}`).some((kind) => {
+      const rule = rules.find((r) => r.kind === kind);
+      return rule ? verdictStopsStep(kind, rule.status) : kind === 'spray';
+    });
+  const out = { ...season };
+  if (out.next && out.next.inDays === 0 && blocked(out.next.action)) out.next = { ...out.next, action: { bn: null, en: null } };
+  if (out.dueSoon && out.dueSoon.inDays === 0 && blocked(out.dueSoon.action)) delete out.dueSoon;
+  return out;
+};
+
 const buildTasks = (f: FarmerFacts, date: string): BriefingTasks | null => {
   const list = Array.isArray(f.tasks) ? f.tasks : null;
   if (!list) return null;
@@ -725,7 +770,7 @@ export const briefingFacts = (
     name: cleanName(f.profile?.name),
     areaSet,
     rules,
-    season: buildSeason(f),
+    season: withoutBlockedStep(buildSeason(f), rules),
     tasks: buildTasks(f, date),
     money: buildMoney(f),
     warning: buildWarning(f),
@@ -1034,10 +1079,11 @@ const REASON_EXPLANATION: Record<string, string> = {
   too_hot: 'it is too hot at midday; early morning or late afternoon',
   low_risk: 'rain and wind risk are low',
   rain_unlikely: 'rain is unlikely',
-  soil_wet: 'the soil is already wet',
-  soil_dry: 'the soil is dry and no rain is expected',
+  soil_wet: 'the weather model estimates (nobody measured) that the soil is moist',
+  soil_dry: 'the weather model estimates (nobody measured) that the soil is dry, and no rain is expected',
   check_soil: 'no clear soil reading; check the soil by hand',
   no_data: 'a needed reading is missing; look at the sky',
+  night: 'it is dark; decide in the morning',
 };
 
 const KIND_LABEL: Record<ActionKind, string> = { spray: 'Spray', irrigate: 'Irrigate', fertilise: 'Fertilise' };
@@ -1076,7 +1122,7 @@ export const briefingPrompt = (bf: BriefingFacts, lang: BriefingLang): { system:
   ].join('\n');
 
   const rule = (r: BriefingRule): string => {
-    const title = todayTitle(r.kind, r.status, lang);
+    const title = todayTitle(r, lang);
     const sentence = verdictReasonSentence(r.kind, r.reason, lang);
     const why = REASON_EXPLANATION[r.reason] ?? 'see the app wording';
     return `- ${KIND_LABEL[r.kind]}: ${r.status.toUpperCase()}. App wording: "${title}". Why: ${why}${sentence ? ` ("${sentence}")` : ''}.`;
@@ -1432,6 +1478,7 @@ const IRRIGATE: Activity = buildActivity({
   ],
   bnNot: [
     `${IRR_BN}\\s*(?:লাগবে|লাগে)\\s*না${BN_END}`,
+    `${IRR_BN}\\s*না(?:\\s*-?\\s*ও)?\\s*লাগতে\\s*পারে${BN_END}`,
     `${IRR_BN}(?:ের|র)?\\s*(?:দরকার|প্রয়োজন)\\s*(?:নেই|হবে\\s*না|হয়\\s*না)${BN_END}`,
     `${IRR_BN}\\s*(?:দেওয়ার|দেয়ার)\\s*(?:দরকার|প্রয়োজন)\\s*(?:নেই|হবে\\s*না|হয়\\s*না)${BN_END}`,
     `${IRR_BN}\\s*(?:দিতে|করতে)\\s*হবে\\s*না${BN_END}`,

@@ -22,7 +22,7 @@ import { useAppSettings } from '../context/AppSettingsContext';
 import { useLocationName } from '../hooks/useLocationName';
 import { todaySignals, todayWeatherFromFeed, weekSignalsFromFeed, type TodayWeather } from '../utils/todaySignals';
 import { addDaysToDateString } from '../utils/farmTaskDates';
-import { isSafeSprayWindowHour } from '../../netlify/functions/_shared/spray-window';
+import { isSafeSprayWindowHour, localHourOf, rainAhead } from '../../netlify/functions/_shared/spray-window';
 import Disclosure from './ui/Disclosure';
 import Card from './ui/Card';
 import TodayCard from './weather/TodayCard';
@@ -443,7 +443,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
                   time: times[idx],
                   temp: tt,
                   windSpeed: numOrUndef(windSpeeds?.[idx]),
-                  rainChance: numOrUndef(rainProbs?.[idx]),
+                  rainAhead: rainAhead(rainProbs, idx),
                 })
               ) {
                 isSafe = false;
@@ -496,7 +496,7 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
             windSpeed: h.wind,
             wind100m: w100,
             condition: h.condition,
-            isSafeSpray: isSafeSprayWindowHour({ time: h.rawTime, temp: h.temp, windSpeed: h.wind, rainChance: h.rainProb })
+            isSafeSpray: isSafeSprayWindowHour({ time: h.rawTime, temp: h.temp, windSpeed: h.wind, rainAhead: rainAhead(weatherData.hourly?.precipitation_probability, currentIndex + i) })
           });
         });
 
@@ -718,8 +718,16 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
       .slice(0, 12)
       .map((h) => h.rainProb)
       .filter((p): p is number => typeof p === 'number');
+    const firstDay = weather.hourlyForecast?.[0]?.rawTime?.slice(0, 10);
+    const restOfDay = (weather.hourlyForecast || []).filter((h) => firstDay && h.rawTime?.slice(0, 10) === firstDay);
+    const highest = (values: Array<number | undefined>) => {
+      const known = values.filter((v): v is number => typeof v === 'number');
+      return known.length > 0 ? Math.max(...known) : undefined;
+    };
     return {
       temp: weather.temp,
+      tempRestOfDay: highest(restOfDay.map((h) => h.temp)),
+      windRestOfDay: highest(restOfDay.map((h) => h.wind)),
       humidity: weather.humidity,
       windSpeed: weather.windSpeed,
       rainChanceToday: weather.rainChance,
@@ -727,7 +735,8 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
       soilMoisture: numOrUndef(weather.soilMoisture),
     };
   }, [weather, feed]);
-  const signals = useMemo(() => (todayWeather ? todaySignals(todayWeather) : []), [todayWeather]);
+  const hourNow = localHourOf(new Date()) ?? undefined;
+  const signals = useMemo(() => (todayWeather ? todaySignals(todayWeather, hourNow) : []), [todayWeather, hourNow]);
   const weekDays = useMemo(() => {
     if (!feed) return [];
     try {
