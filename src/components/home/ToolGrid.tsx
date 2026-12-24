@@ -1,24 +1,17 @@
 import React from 'react';
-import {
-  BookOpen, HeartHandshake, Landmark, Wallet,
-} from 'lucide-react';
 import type { Language } from '../../utils/translations';
 import type { Tab } from '../../nav/tabs';
 import { NAMES } from '../../constants/names';
 import toBn from '../../utils/banglaNum';
-
-type IconType = React.ComponentType<{ className?: string }>;
+import Picture from '../ui/Picture';
 
 /** How the crop doctor opens: a photo, or live video. */
 export type CropDoctorMode = 'static_upload' | 'live_stream';
 
 interface Tool {
   tab: Tab;
-  icon: IconType;
   bn: string;
   en: string;
-  /** Icon colour, light and dark. */
-  tone: string;
 }
 
 /**
@@ -28,10 +21,10 @@ interface Tool {
  * the bottom bar, and every service is behind the bottom bar's last button.
  */
 export const HOME_TOOLS: Tool[] = [
-  { tab: 'krishi-profit', icon: Wallet, ...NAMES.profit, tone: 'text-emerald-700 dark:text-emerald-400' },
-  { tab: 'expert-hub', icon: HeartHandshake, ...NAMES.experts, tone: 'text-rose-700 dark:text-rose-400' },
-  { tab: 'gov-schemes', icon: Landmark, ...NAMES.schemes, tone: 'text-indigo-700 dark:text-indigo-400' },
-  { tab: 'farmer-dossier', icon: BookOpen, ...NAMES.farmRecord, tone: 'text-amber-700 dark:text-amber-400' },
+  { tab: 'krishi-profit', ...NAMES.profit },
+  { tab: 'expert-hub', ...NAMES.experts },
+  { tab: 'gov-schemes', ...NAMES.schemes },
+  { tab: 'farmer-dossier', ...NAMES.farmRecord },
 ];
 
 interface Props {
@@ -41,12 +34,12 @@ interface Props {
   unreadExpertCount: number;
 }
 
-/** Four big tiles, two to a row, each at least 72px tall: an icon and a few words. */
+/** Four big tiles, two to a row, each at least 72px tall: a picture and a few words. */
 export default function ToolGrid({ lang, onNavigate, unreadExpertCount }: Props) {
   const bn = lang === 'bn';
   return (
     <ul className="grid grid-cols-2 gap-3">
-      {HOME_TOOLS.map(({ tab, icon: Icon, bn: labelBn, en: labelEn, tone }) => {
+      {HOME_TOOLS.map(({ tab, bn: labelBn, en: labelEn }) => {
         const label = bn ? labelBn : labelEn;
         const badge = tab === 'expert-hub' && unreadExpertCount > 0 ? (bn ? toBn(unreadExpertCount) : String(unreadExpertCount)) : null;
         return (
@@ -57,7 +50,7 @@ export default function ToolGrid({ lang, onNavigate, unreadExpertCount }: Props)
               aria-label={badge ? (bn ? `${label}, ${badge}টি নতুন উত্তর` : `${label}, ${badge} new ${unreadExpertCount === 1 ? 'reply' : 'replies'}`) : undefined}
               className="relative flex flex-col items-center justify-center gap-1.5 w-full min-h-[88px] rounded-2xl border border-stone-200 dark:border-emerald-900/50 bg-white dark:bg-[#0c1c13] px-2 py-3 text-center shadow-sm active:scale-[0.97] transition-transform focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400/60"
             >
-              <Icon className={`w-8 h-8 ${tone}`} aria-hidden="true" />
+              <Picture name={tab} className="w-14 h-14" />
               <span className="text-base font-bold leading-snug text-stone-900 dark:text-white">{label}</span>
               {badge && (
                 <span

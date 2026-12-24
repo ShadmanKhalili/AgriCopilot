@@ -1,9 +1,9 @@
 import React from 'react';
-import { Sprout, Cloud, FileText, Grid, HeartHandshake, Home, MessageCircle, TrendingUp } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Language, translations } from '../utils/translations';
 import { ASSISTANT_NAME, NAMES } from '../constants/names';
 import toBn from '../utils/banglaNum';
+import Picture from './ui/Picture';
 
 import type { PillarKey, Tab, UiMode } from '../nav/tabs';
 
@@ -14,7 +14,6 @@ interface PrimaryNavItem {
   targetTab: Tab;
   label: string;
   sublabel: string;
-  icon: React.ComponentType<{ className?: string }>;
 }
 
 interface Props {
@@ -46,10 +45,10 @@ export default function MobileBottomNav({
   const simple = mode === 'simple';
 
   const simpleNavItems: PrimaryNavItem[] = [
-    { id: 'home', targetTab: 'home', label: NAMES.home[lang], sublabel: '', icon: Home },
-    { id: 'ask-assistant', targetTab: 'assistant', label: ASSISTANT_NAME[lang], sublabel: '', icon: MessageCircle },
-    { id: 'ask-crop', targetTab: 'agri-copilot', label: NAMES.cropDoctor[lang], sublabel: '', icon: Sprout },
-    { id: 'market', targetTab: 'market-connect', label: NAMES.market[lang], sublabel: '', icon: TrendingUp },
+    { id: 'home', targetTab: 'home', label: NAMES.home[lang], sublabel: '' },
+    { id: 'ask-assistant', targetTab: 'assistant', label: ASSISTANT_NAME[lang], sublabel: '' },
+    { id: 'ask-crop', targetTab: 'agri-copilot', label: NAMES.cropDoctor[lang], sublabel: '' },
+    { id: 'market', targetTab: 'market-connect', label: NAMES.market[lang], sublabel: '' },
   ];
 
   // Full view: Ask about my crop, Weather, Expert help, My farm record. Specialist tools under "More".
@@ -59,14 +58,12 @@ export default function MobileBottomNav({
       targetTab: 'agri-copilot',
       label: NAMES.cropDoctor[lang],
       sublabel: lang === 'bn' ? 'রোগ ও যত্ন' : 'Disease & Care',
-      icon: Sprout,
     },
     {
       id: 'check-weather',
       targetTab: 'weather-advisory',
       label: NAMES.weather[lang],
       sublabel: lang === 'bn' ? 'বৃষ্টি ও রাডার' : 'Rain & Radar',
-      icon: Cloud,
     },
     {
       // Human expert support promoted to the primary bar: expert help must be
@@ -75,14 +72,12 @@ export default function MobileBottomNav({
       targetTab: 'expert-hub',
       label: NAMES.experts[lang],
       sublabel: lang === 'bn' ? 'মানুষের পরামর্শ' : 'Human advice',
-      icon: HeartHandshake,
     },
     {
       id: 'farm-record',
       targetTab: 'farmer-dossier',
       label: NAMES.farmRecord[lang],
       sublabel: lang === 'bn' ? 'হিসাব ও ইতিহাস' : 'Records and history',
-      icon: FileText,
     }
   ];
 
@@ -97,7 +92,6 @@ export default function MobileBottomNav({
     >
       <div className="flex items-center justify-around max-w-md mx-auto gap-1">
         {primaryNavItems.map((item) => {
-          const Icon = item.icon;
           const isActive = activeTab === item.targetTab;
 
           return (
@@ -112,13 +106,13 @@ export default function MobileBottomNav({
               {isActive && (
                 <motion.div
                   layoutId="mobileNavIndicator"
-                  className="absolute inset-0 bg-emerald-50/90 dark:bg-emerald-950/60 rounded-xl -z-10 border border-emerald-200/60 dark:border-emerald-800/40"
+                  className="absolute inset-0 bg-emerald-100 dark:bg-emerald-900/70 rounded-xl -z-10 border-2 border-emerald-600 dark:border-emerald-500"
                   transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                 />
               )}
 
-              <div className="p-1">
-                <Icon className={`${simple ? 'w-6 h-6' : 'w-5 h-5'} transition-colors ${isActive ? 'text-emerald-800 dark:text-emerald-300 stroke-[2.2]' : 'text-stone-500 dark:text-stone-400 stroke-[1.8]'}`} />
+              <div className="p-0.5">
+                <Picture name={item.targetTab} className={`${simple ? 'w-9 h-9' : 'w-8 h-8'} ${isActive ? '' : 'opacity-80'}`} />
               </div>
 
               <span className={`text-sm leading-tight max-w-[80px] text-center`}>
@@ -160,12 +154,12 @@ export default function MobileBottomNav({
           {isSpecialistToolActive && (
             <motion.div
               layoutId="mobileNavIndicator"
-              className="absolute inset-0 bg-emerald-50/90 dark:bg-emerald-950/60 rounded-xl -z-10 border border-emerald-200/60 dark:border-emerald-800/40"
+              className="absolute inset-0 bg-emerald-100 dark:bg-emerald-900/70 rounded-xl -z-10 border-2 border-emerald-600 dark:border-emerald-500"
               transition={{ type: 'spring', stiffness: 500, damping: 35 }}
             />
           )}
-          <div className="p-1">
-            <Grid className={`${simple ? 'w-6 h-6' : 'w-5 h-5'} transition-colors ${isSpecialistToolActive ? 'text-emerald-800 dark:text-emerald-300 stroke-[2.2]' : 'text-stone-500 dark:text-stone-400 stroke-[1.8]'}`} />
+          <div className="p-0.5">
+            <Picture name="all" className={`${simple ? 'w-9 h-9' : 'w-8 h-8'} ${isSpecialistToolActive ? '' : 'opacity-80'}`} />
           </div>
           <span className={`text-sm leading-tight max-w-[80px] text-center`}>
             {simple ? (lang === 'bn' ? 'সব সেবা' : 'All') : (lang === 'bn' ? 'আরও সেবা' : 'More')}

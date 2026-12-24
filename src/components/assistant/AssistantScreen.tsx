@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { HeartHandshake, Loader2, MessageCircle, PhoneCall, SquarePen } from 'lucide-react';
+import { Loader2, Mic, PhoneCall, SquarePen } from 'lucide-react';
+import Picture from '../ui/Picture';
 import toast from 'react-hot-toast';
 import type { Tab } from '../../nav/tabs';
 import { ASSISTANT_NAME, type AssistantHistoryTurn, type OpenScreen } from '../../constants/assistant';
@@ -558,7 +559,7 @@ export default function AssistantScreen({
           </Card>
         )}
         <Card className="text-center space-y-3">
-          <MessageCircle className="w-10 h-10 mx-auto text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+          <Picture name="assistant" className="w-28 h-28 mx-auto" />
           <p className="text-lg font-bold text-stone-900 dark:text-white">
             {bn ? 'কথা বলতে শুরু করুন' : 'Start a conversation'}
           </p>
@@ -578,7 +579,7 @@ export default function AssistantScreen({
             disabled={guestBusy}
             className="w-full min-h-[72px] rounded-2xl bg-emerald-700 text-white text-xl font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60"
           >
-            {guestBusy ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <HeartHandshake className="w-5 h-5" aria-hidden="true" />}
+            {guestBusy ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <Mic className="w-7 h-7" aria-hidden="true" />}
             <span>{bn ? 'অতিথি হিসেবে শুরু করুন' : 'Start as a guest'}</span>
           </button>
           <button
@@ -617,7 +618,7 @@ export default function AssistantScreen({
     <div ref={rootRef} className={`max-w-xl mx-auto w-full flex flex-col gap-3 min-h-[calc(100dvh-8.5rem)] ${bottomPull}`}>
       <div className="flex items-center justify-between gap-3">
         <h1 className="flex items-center gap-2 text-2xl font-bold text-stone-900 dark:text-white min-w-0">
-          <MessageCircle className="w-7 h-7 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+          <Picture name="assistant" className="w-10 h-10" />
           <span className="truncate">{name}</span>
         </h1>
         {canClear && (
