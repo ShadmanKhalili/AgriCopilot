@@ -34,7 +34,7 @@ const MIXED = new RegExp(
   'giu'
 );
 // "1:500", "1:1:100". A clock time never has three digits after the colon.
-const RATIO = /(?<![\p{N}:.,])[0-9০-৯]{1,3}\s*:\s*(?:[0-9০-৯]{1,3}\s*:\s*[0-9০-৯]{2,4}|[0-9০-৯]{3,5})(?![\p{N}:])/gu;
+const RATIO = /(?<![\p{N}:.,T])[0-9০-৯]{1,3}\s*:\s*(?:[0-9০-৯]{1,3}\s*:\s*[0-9০-৯]{2,4}|[0-9০-৯]{3,5})(?![\p{N}:])/gu;
 const PACKS = new RegExp(
   `${RANGE}\\s*(?:টি|টা)?\\s*-?\\s*(?:মুখ|মুখা|কর্ক|ক্যাপ|মুটকি|ঢাকনা|ট্যাবলেট|বড়ি|বড\u09bcি|প্যাকেট|পুরিয়া|পুরিয\u09bcা|tablets?|sachets?|packets?)${SUFFIX}${END}`,
   'giu'
@@ -49,9 +49,9 @@ const AREA =
  * The sentence tells the farmer to use something. "দিন" is also "day" ("৭ দিন পর", "তিন দিন") and "pay" ("২০ টাকা দিন").
  */
 const ORDER = new RegExp(
-  `(?<!(?:${NUM}|টাকা|কয়েক|কয\u09bcেক|কত|প্রতি|সারা|লিখে|বাদ|জানিয়ে|জানিয\u09bcে)\\s*)(?<![\\p{L}\\p{M}])দিন(?![\\p{L}\\p{M}])(?!\\s*(?:পর|আগে|ধরে|পর্যন্ত|বাকি))|` +
-    `(?<![\\p{L}\\p{M}])(?:দেবেন|দিবেন|দিতে\\s+হবে|মেশা|মিশা|মিশি|ছিটা|ছিটি|ঢাল|গুল|প্রয়োগ|প্রয\u09bcোগ|ব্যবহার\\s+কর)|` +
-    `\\b(?:apply|use|mix|add|give|put|spray|spread|broadcast|dissolve|pour|top[- ]?dress)\\b`,
+  `(?<!(?:${NUM}|টাকা|দিন|কয়েক|কয\u09bcেক|কত|প্রতি|সারা|লিখে|বাদ|জানিয়ে|জানিয\u09bcে)\\s*)(?<![\\p{L}\\p{M}])দিন(?![\\p{L}\\p{M}])(?!\\s*(?:পর|আগে|ধরে|পর্যন্ত|বাকি|দিন))|` +
+    `(?<![\\p{L}\\p{M}])(?:দেবেন|দিবেন|দিলে|ছ(?:ড়|ড\u09bc)ান|ছ(?:ড়|ড\u09bc)াবেন|ছ(?:ড়|ড\u09bc)ি|দিতে\\s+হবে|মেশা|মিশা|মিশি|ছিটা|ছিটি|ঢাল|গুল|প্রয়োগ|প্রয\u09bcোগ|ব্যবহার\\s+কর)|` +
+    `\\b(?:apply|use|mix|add|(?<!(?:can|may|will|would|could|might|does|did)\\s)give|put|spray|spread|broadcast|dissolve|pour|top[- ]?dress)\\b`,
   'iu'
 );
 const FERTILISER =
@@ -59,12 +59,18 @@ const FERTILISER =
 /** Seed, or something bought, sold or written down: its weight is a fact, not a dose. */
 const SEED = /বীজ|চারা|seed/iu;
 const NOTED = /কিন|কেনা|বিক্রি|দাম|খরচ|খাতা|লিখ|লেখা|bought|buy|sold|sell|price|cost|record|note/iu;
+/** A purchase, a sale or something already done; a bare "খরচ" beside an amount for one bigha is still advice. */
+const RECORDED = /কিনেছ|কিনল|কেনা|বিক্রি|খাতা|লিখ|দিয়েছ|দিয\u09bcেছ|bought|sold|record|noted|(?:you|was|were)\s+(?:used|applied|gave)/iu;
+/** "৯০০ কেজি ফলন", "yield of 900 kg". */
+const YIELD_AFTER = /^\s*(?:পর্যন্ত\s*)?(?:ফলন|উৎপাদন|yield|harvest)/iu;
+const YIELD_BEFORE = /(?:ফলন|উৎপাদন|yields?|harvests?)(?:\s+(?:হবে|প্রায়|প্রায\u09bc|of|is|about|up\s+to))*\s*$/iu;
 const WAIT = /phi|pre-?\s*harvest|before\s+harvest|harvest\s+interval|অপেক্ষ|তোলার\s+(?:আগে|বিরতি)|(?:তুল|তোল|কাট|সংগ্রহ|harvest|pick|eat|খাও|খাবেন)/iu;
 /** "do not pick the crop for two weeks", unless it is about the weather or a crop that is not ripe. */
-const NO_PICKING = /(?:তুল|কাট|খা|সংগ্রহ\s+কর)[\p{L}\p{M}]*\s*না(?![\p{L}\p{M}])|(?:do\s+not|don'?t|never)\s+(?:harvest|pick|eat|sell)/iu;
+const NO_PICKING =
+  /(?:তুলবেন|তুলবে|কাটবেন|কাটবে|খাবেন|খাওয়াবেন|খাওয\u09bcাবেন|বিক্রি\s*করবেন|সংগ্রহ\s*করবেন|(?:তোলা|কাটা|খাওয়া|খাওয\u09bcা|বিক্রি\s*করা)\s*যাবে)\s*না(?![\p{L}\p{M}])|(?:do\s+not|don'?t|never)\s+(?:harvest|pick|eat|sell)/iu;
 const NOT_ABOUT_MEDICINE = /বৃষ্টি|ঝড়|ঝড\u09bc|বন্যা|পাক|rain|storm|flood|ripe/iu;
 /** "you sprayed 3 days ago": a day that has passed is a fact. */
-const PASSED = /করেছ|দিয়েছ|দিয\u09bcেছ|হয়েছ|হয\u09bcেছ|ছিটিয়েছ|ago|sprayed|applied|did/iu;
+const PASSED = /করেছ|দিয়েছ|দিয\u09bcেছ|হয়েছ|হয\u09bcেছ|ছিটিয়েছ|ছিটিয\u09bcেছ/u;
 /** Stop or wait some days before the harvest, and it is not about water. */
 const STOP_BEFORE = /(?:আগে|আগ\s+থেকে|before).*(?:বন্ধ|অপেক্ষ|stop|wait|last)|(?:বন্ধ|অপেক্ষ|stop|wait|last).*(?:আগে|আগ\s+থেকে|before)/iu;
 const WATER = /সেচ|পানি|জল|irrigat|water|drain/iu;
@@ -74,6 +80,13 @@ const NOT_MEDICINE = /বীজ|ফাঁদ|seed|trap/iu;
 const SPRAY = /স্প্রে|ওষুধ|ঔষধ|কীটনাশক|ছত্রাকনাশক|প্রয়োগ|প্রয\u09bcোগ|phi|spray|pesticide|fungicide|insecticide|appl(?:y|ication)/iu;
 
 const isBangla = (text: string) => /[\u0980-\u09ff]/.test(text);
+
+/** The text before and after a match, from what `replace` hands its callback. */
+const around = (found: string, rest: unknown[]): [string, string] => {
+  const at = rest[rest.length - 2] as number;
+  const whole = rest[rest.length - 1] as string;
+  return [whole.slice(0, at), whole.slice(at + found.length)];
+};
 
 /** The same text with every medicine or fertiliser amount replaced by "as the label says". */
 export function withoutDoses(text: string): string {
@@ -98,20 +111,24 @@ export function withoutDoses(text: string): string {
       // Kilos are a dose when the farmer is told to give them; "৩ কেজি পর্যন্ত হয়" is a harvest.
       const fertiliser = FERTILISER.test(part);
       const area = AREA.test(part);
-      const dose = fertiliser ? (order && (area || !NOTED.test(part))) || (area && !NOTED.test(part)) : area && order && !SEED.test(part);
+      const dose = fertiliser ? (order && (area || !NOTED.test(part))) || (area && !RECORDED.test(part)) : area && order && !SEED.test(part);
       if (dose) {
         const officer = bn ? 'কৃষি কর্মকর্তার বলা পরিমাণে' : 'the amount your agriculture officer advises';
-        out = out.replace(KILOS, officer).replace(LITRES, label);
+        out = out
+          .replace(KILOS, (found: string, ...rest: unknown[]) => {
+            const [before, after] = around(found, rest);
+            return YIELD_AFTER.test(after) || YIELD_BEFORE.test(before) ? found : officer;
+          })
+          .replace(LITRES, label);
       }
       const waiting =
         (WAIT.test(part) && (SPRAY.test(part) || (STOP_BEFORE.test(part) && !WATER.test(part)))) ||
         (NO_PICKING.test(part) && !NOT_ABOUT_MEDICINE.test(part));
       if (waiting) {
-        const passed = PASSED.test(part);
         out = out.replace(DAYS, (found: string, ...rest: unknown[]) => {
-          const at = rest[rest.length - 2] as number;
-          const after = (rest[rest.length - 1] as string).slice(at + found.length);
-          return passed && /^\s*(?:আগে|ago)/iu.test(after) ? found : bn ? 'লেবেলে লেখা দিন' : 'the days on the label';
+          const clause = around(found, rest)[1].split(/[,;]/)[0];
+          const passed = /^\s*ago/iu.test(clause) || (/^\s*আগে/u.test(clause) && PASSED.test(clause));
+          return passed ? found : bn ? 'লেবেলে লেখা দিন' : 'the days on the label';
         });
       }
       return out;

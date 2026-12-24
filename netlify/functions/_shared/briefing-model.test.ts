@@ -1471,8 +1471,10 @@ describe('acceptAiBriefing: only the app\'s own sentences', () => {
   });
 
   it('lets the AI choose and reorder whole sentences', () => {
-    const b = accept({ headline: `শুভ সকাল, রহিম। ${NO}`, lines: ['এ পর্যন্ত খরচ ৳১২,৪০০, বিক্রি ৳১৮,০০০।', 'আপনার আলুর বয়স 46 দিন।'] });
-    expect(b?.lines).toEqual(['এ পর্যন্ত খরচ ৳১২,৪০০, বিক্রি ৳১৮,০০০।', 'আপনার আলুর বয়স ৪৬ দিন।']);
+    const advice = ruleOf({ rules: SPRAY_STOP }).lines[0]; // the other verdicts of the day
+    const b = accept({ headline: `শুভ সকাল, রহিম। ${NO}`, lines: ['এ পর্যন্ত খরচ ৳১২,৪০০, বিক্রি ৳১৮,০০০।', advice, 'আপনার আলুর বয়স 46 দিন।'] });
+    expect(b?.lines).toEqual(['এ পর্যন্ত খরচ ৳১২,৪০০, বিক্রি ৳১৮,০০০।', advice, 'আপনার আলুর বয়স ৪৬ দিন।']);
+    expect(accept({ headline: NO, lines: ['আপনার আলুর বয়স ৪৬ দিন।'] })).toBeNull(); // the others left out
   });
 
   it.each([
@@ -1485,12 +1487,15 @@ describe('acceptAiBriefing: only the app\'s own sentences', () => {
     'আলুতে ছত্রাকনাশক ব্যবহার করুন।',
     'লিটার প্রতি ৩ গ্রাম করে স্প্রে করুন।',
   ])('refuses known words put together into something else: %s', (line) => {
-    expect(accept({ headline: NO, lines: [line] })).toBeNull();
+    const own = ruleOf({ rules: SPRAY_STOP });
+    expect(accept({ headline: own.headline, lines: [...own.lines.slice(0, 3)] })).not.toBeNull();
+    expect(accept({ headline: own.headline, lines: [...own.lines.slice(0, 3), line] })).toBeNull();
   });
 
   it.each(['There is no rain today.', 'But spraying is good this morning.', 'Do it after the rain today.'])('refuses in English: %s', (line) => {
     const en = bfOf({ rules: SPRAY_STOP }, 'en');
-    expect(accept({ headline: ruleOf({ rules: SPRAY_STOP }, 'en').headline, lines: [line] }, en, 'en')).toBeNull();
+    const own = ruleOf({ rules: SPRAY_STOP }, 'en');
+    expect(accept({ headline: own.headline, lines: [own.lines[0], line] }, en, 'en')).toBeNull();
   });
 
   it('under a WAIT nothing may say that now is a good time', () => {
@@ -1498,6 +1503,11 @@ describe('acceptAiBriefing: only the app\'s own sentences', () => {
     const own = ruleOf({ rules: [rule('spray', 'wait', 'rain_possible')] });
     expect(accept({ headline: own.headline, lines: own.lines }, wait)).not.toBeNull();
     for (const line of ['আজ স্প্রে।', 'আজ স্প্রে করতে ভালো সময়।']) expect(accept({ headline: own.headline, lines: [line] }, wait), line).toBeNull();
+  });
+
+  it('refuses a text that leaves out a WAIT', () => {
+    const wait = bfOf({ rules: [rule('spray', 'wait', 'rain_possible')] });
+    expect(accept({ headline: 'শুভ সকাল, রহিম।', lines: ['আপনার আলুর বয়স ৪৬ দিন।'] }, wait)).toBeNull();
   });
 
   it('keeps the calendar step together with its day', () => {

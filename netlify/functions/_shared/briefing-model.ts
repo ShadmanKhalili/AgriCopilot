@@ -1539,7 +1539,7 @@ const ownPieces = (bf: BriefingFacts, lang: BriefingLang, now: Date): string[] =
   const rules = ruleBriefing(bf, lang, bf.date, now);
   const out: Array<string | null | undefined> = [rules.headline, ...rules.lines, greeting(null, lang), NOT_CONFIRMED[lang], stageHeadline(bf, lang)];
   if (bf.name) out.push(greeting(bf.name, lang));
-  for (const r of bf.rules) out.push(verdictSentence(r, lang, true), verdictSentence(r, lang, false), verdictReasonSentence(r.kind, r.reason, lang));
+  for (const r of bf.rules) out.push(verdictSentence(r, lang, true), verdictSentence(r, lang, false));
   // The calendar's step and what to do in it stay together with the day they are for.
   if (bf.season) for (const detail of ['full', 'no_action', 'age_only'] as const) out.push(seasonLine(bf.season, lang, detail));
   if (bf.tasks) out.push(taskCounts(bf.tasks, lang), taskTitleSentence(bf.tasks, lang));
@@ -1740,7 +1740,12 @@ export const acceptAiBriefing = (
 ): Briefing | null => {
   const when = validDate(now) ? now : new Date();
   const briefing = checkAiBriefing(raw, bf, lang, date, model, when);
-  return briefing && isOwnText([briefing.headline, ...briefing.lines], bf, briefing.lang, when) ? briefing : null;
+  if (!briefing) return null;
+  const texts = [briefing.headline, ...briefing.lines];
+  // No verdict may be left out, a "wait" as little as a "do not".
+  const said = texts.map(flat).join('');
+  if (!bf.rules.every((r) => said.includes(flat(verdictSentence(r, briefing.lang, false))))) return null;
+  return isOwnText(texts, bf, briefing.lang, when) ? briefing : null;
 };
 
 // ---------------------------------------------------------------------------
