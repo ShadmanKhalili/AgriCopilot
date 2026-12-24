@@ -18,6 +18,7 @@ import { audioFeedback } from '../utils/audioFeedback';
 import { copyText } from '../utils/clipboard';
 import { speakChecked } from '../utils/speech';
 import toBn from '../utils/banglaNum';
+import { saveAdvice } from '../utils/savedAdvice';
 import {
   toStorablePrescription,
   stableRxId,
@@ -276,35 +277,24 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
   const handleSaveToDossier = async () => {
     if (isSaving) return;
     setIsSaving(true);
-    const saveLocally = () => {
-      try {
-        const existing = JSON.parse(localStorage.getItem('farmer_saved_prescriptions') || '[]');
-        // Keep the whole card, not just three fields — the local dossier is
-        // the only copy a farmer has when the audit registry write is
-        // refused, so a trimmed copy would lose the regimen.
-        existing.unshift({ ...data, date: currentDate });
-        localStorage.setItem('farmer_saved_prescriptions', JSON.stringify(existing.slice(0, 20)));
-        toast.success(lang === 'bn' ? 'এই ফোনে সংরক্ষিত হয়েছে।' : 'Saved on this phone.');
-      } catch (e) {
-        toast.error(lang === 'bn' ? 'সংরক্ষণ করা যায়নি' : 'Error saving');
-      }
-    };
+    // Kept on this phone, whole, and listed again under "Crop doctor".
+    let kept = false;
     try {
-      // The Firestore rules only accept a prescription filed by a signed-in
-      // owner. A signed-out visitor is kept on the local dossier instead of
-      // writing an `anonymous` row into the national audit registry.
-      if (!user) {
-        saveLocally();
-        return;
+      saveAdvice(data, currentDate);
+      kept = true;
+    } catch (e) {
+      console.warn('The advice sheet could not be kept on this phone:', e);
+    }
+    if (kept) toast.success(lang === 'bn' ? 'এই ফোনে রাখা হলো। ফসলের ডাক্তার পাতার নিচে পাবেন।' : 'Kept on this phone, at the bottom of the Crop doctor screen.');
+    else toast.error(lang === 'bn' ? 'এই ফোনে রাখা গেল না। ফোনে জায়গা আছে কি না দেখুন।' : 'Could not be kept on this phone. Check its free space.');
+    try {
+      // A signed-in farmer's sheet also goes to the list an agriculture officer
+      // can check. A visitor who is not signed in has no account to file it under.
+      if (user) {
+        await addDoc(collection(db, 'prescriptions'), toStorablePrescription(data, user.uid, user.displayName || ''));
       }
-      await addDoc(
-        collection(db, 'prescriptions'),
-        toStorablePrescription(data, user.uid, user.displayName || '')
-      );
-      toast.success(lang === 'bn' ? 'খামারের খাতায় সংরক্ষিত হয়েছে।' : 'Saved to your farm record.');
     } catch (err) {
-      console.warn("Could not save to firestore, falling back to local:", err);
-      saveLocally();
+      console.warn('The advice sheet was not sent to the registry:', err);
     } finally {
       setIsSaving(false);
     }

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, lazy, Suspense } from 'react';
+import SavedAdviceList from './cropDoctor/SavedAdviceList';
 import { Camera, Loader2, Leaf, Volume2, Sparkles, HelpCircle, Calendar, MapPin, Navigation, Send, User, Bot, MessageSquare, AlertTriangle, CheckCircle2, Plus, X, ShieldAlert, Search, Globe, Radar, ThumbsUp, ThumbsDown, Bug, Activity, Share2, Download, Image as ImageIcon, Copy, Calculator, TrendingUp, Waves, Satellite, Cloud, ArrowRight, ArrowUpRight, Mic, MicOff, Video, Compass, RotateCcw, Briefcase, FileText, Printer, HeartHandshake, BellRing } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { toPng } from 'html-to-image';
@@ -3824,7 +3825,16 @@ export default function AgriCopilot({
       </div>
       </Layered>
 
-      {/* 1-Click Certified Digital Krishi Prescription Modal */}
+      <SavedAdviceList
+        lang={lang}
+        refreshKey={isRxModalOpen}
+        onOpen={(sheet) => {
+          setRxModalData(sheet);
+          setIsRxModalOpen(true);
+        }}
+      />
+
+      {/* The advice sheet */}
       {rxModalData && (
         <Suspense fallback={null}>
         <DigitalPrescriptionModal
