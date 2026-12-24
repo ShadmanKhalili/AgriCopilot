@@ -995,8 +995,6 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
               fetchWeatherAndAdvisory(m);
             }}
             lang={lang}
-            weatherNextData={weather?.weatherNext3}
-            standardData={weather}
           />
 
           {/* Weather Dashboard Card - TOP (Squeezed & Reduced Whitespace) */}

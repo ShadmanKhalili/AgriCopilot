@@ -1161,6 +1161,7 @@ export const getPlantingRecommendations = async (
       - Recommend the Top 3 crops.
       - Suggest 1-2 crops to AVOID.
       - Suggest 1 diversification crop.
+      - Give no profit, margin, price or yield number: you have no price or cost data here.
       - Language: ${lang === 'bn' ? 'Bangla' : 'English'}.
 
       RESPONSE FORMAT (JSON):
@@ -1168,7 +1169,6 @@ export const getPlantingRecommendations = async (
         "recommended": [
           {
             "crop": "Crop Name",
-            "expectedMargin": "Estimated net margin",
             "reasons": ["Reason 1"],
             "detailedAnalysis": "...",
             "riskLevel": "Low" | "Medium" | "High",
@@ -1198,13 +1198,12 @@ export const getPlantingRecommendations = async (
                 type: Type.OBJECT,
                 properties: {
                   crop: { type: Type.STRING },
-                  expectedMargin: { type: Type.STRING },
                   reasons: { type: Type.ARRAY, items: { type: Type.STRING } },
                   detailedAnalysis: { type: Type.STRING },
                   riskLevel: { type: Type.STRING },
                   riskReason: { type: Type.STRING }
                 },
-                required: ['crop', 'expectedMargin', 'reasons', 'detailedAnalysis', 'riskLevel', 'riskReason']
+                required: ['crop', 'reasons', 'detailedAnalysis', 'riskLevel', 'riskReason']
               }
             },
             avoid: {
@@ -1240,7 +1239,7 @@ export const getPlantingRecommendations = async (
         model: getModelName(isAdvanced)
       });
       
-      return parseJsonResponse(response.text);
+      return withoutDosesIn(parseJsonResponse(response.text));
     } catch (error) {
       console.error("AI Service Error (Planting Recommendations):", error);
       throw error;

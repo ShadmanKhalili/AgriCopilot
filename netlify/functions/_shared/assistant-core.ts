@@ -20,6 +20,7 @@ import {
   type AssistantProposal,
   type OpenScreen,
 } from './assistant-actions.ts';
+import { withoutDoses } from '../../../src/utils/doseFilter.ts';
 
 export type { AssistantProposal, OpenScreen } from './assistant-actions.ts';
 
@@ -650,7 +651,8 @@ export const runAssistantTurn = async (req: AssistantRequest, deps: TurnDeps): P
       kind: 'ok',
       response: {
         // Only the farmer's tap saves anything: a sentence that says "saved" is replaced.
-        text: cleanAnswer(stripSavedClaims(text, req.lang, made.proposals, made.openScreens), req.lang),
+        // No amount of medicine or fertiliser, whatever the model wrote.
+        text: cleanAnswer(withoutDoses(stripSavedClaims(text, req.lang, made.proposals, made.openScreens)), req.lang),
         toolCalls: records.slice(0, MAX_TOOL_CALLS),
         sources: collectSources(okResults),
         model: usedModel,

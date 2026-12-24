@@ -64,6 +64,7 @@ import { recordFarmerInteractionEvent } from '../utils/farmerProfiler';
 import { INVESTOR_DEMO_PRESETS, DemoPreset } from '../data/investorDemoPresets';
 import type { PrescriptionData } from './DigitalPrescriptionModal';
 import { stableRxId } from '../utils/prescriptionData';
+import { withoutDosesIn } from '../utils/doseFilter';
 
 const DigitalPrescriptionModal = lazy(() => import('./DigitalPrescriptionModal'));
 
@@ -1604,8 +1605,8 @@ export default function LiveVideoCopilot({
 
     // Safe generic fallback steps when the model could not distill specific ones
     const defaultActionSteps = lang === 'bn'
-      ? ['সন্দেহজনক আক্রান্ত পাতা আলাদা করে ফেলুন', 'পরিষ্কার ছবি তুলে সংরক্ষণ করুন', '৩ দিন পর আবার লাইভ ভিডিওতে দেখান']
-      : ['Isolate suspicious affected leaves', 'Keep clear photos for comparison', 'Re-check with live video in 3 days'];
+      ? ['পরিষ্কার ছবি তুলে রাখুন', 'কৃষি অফিসে বা ১৬১২৩ নম্বরে জানান', '৩ দিন পর আবার লাইভ ভিডিওতে দেখান']
+      : ['Keep clear photos for comparison', 'Tell the agriculture office or call 16123', 'Re-check with live video in 3 days'];
 
     // The AI's own summary text of this session, once the model has given one.
     let aiSummaryText: string | null = null;
@@ -1668,14 +1669,14 @@ Return a JSON object with this exact structure:
 
         if (proxyResp.ok) {
           const proxyData = await readJsonWithTimeout<any>(proxyResp, 45000);
-          const parsed = JSON.parse(proxyData.text || '{}');
+          const parsed = withoutDosesIn(JSON.parse(proxyData.text || '{}'));
           if (typeof parsed.comprehensiveSummary === 'string' && parsed.comprehensiveSummary.trim()) {
             aiSummaryText = parsed.comprehensiveSummary.trim();
           }
           const title = parsed.sessionTitle || (lang === 'bn' ? 'লাইভ ভিডিও ও ভয়েস পরামর্শ সেশন' : 'Live Video & Voice Consultation Session');
           const summary = parsed.comprehensiveSummary || (lang === 'bn' 
-            ? 'সরাসরি ভিডিও ক্যামেরায় ফসলের স্বাস্থ্য পর্যবেক্ষণ করা হয়েছে এবং বালাই ব্যবস্থাপনার প্রাথমিক পরামর্শ প্রদান করা হয়েছে (এআই অনুমান, অপ্রমাণিত)।'
-            : 'Visual crop health inspection completed with IPM management advisory provided (AI-generated, unverified).');
+            ? 'এআই-এর সাথে লাইভ ভিডিওতে কথা হয়েছে। সারসংক্ষেপ তৈরি করা যায়নি।'
+            : 'You talked with the AI on live video. No summary could be made.');
           const keyFacts: string[] = [
             ...(Array.isArray(parsed.keyFacts) && parsed.keyFacts.length > 0
               ? parsed.keyFacts
@@ -1737,8 +1738,8 @@ Return a JSON object with this exact structure:
     // 2. Factual fallback summary (NO verbatim transcripts saved)
     const summaryText = dialogueTurns.length > 0
       ? (lang === 'bn' 
-          ? `কৃষক এবং এআই কৃষি সহকারীর মধ্যে ${Math.max(1, Math.round(duration))} সেকেন্ডের লাইভ ভিডিও পর্যবেক্ষণ সম্পন্ন হয়েছে। সরাসরি ক্যামেরায় দৃশ্যমান লক্ষণ আলোচনা করা হয়েছে (AI-generated, unverified)।`
-          : `Live video agronomic scouting completed (${Math.max(1, Math.round(duration))}s). Real-time visual crop symptoms discussed (AI-generated, unverified).`)
+          ? `কৃষক এবং এআই কৃষি সহকারীর মধ্যে ${Math.max(1, Math.round(duration))} সেকেন্ড লাইভ ভিডিওতে কথা হয়েছে। সারসংক্ষেপ তৈরি করা যায়নি।`
+          : `Live video talk with the AI (${Math.max(1, Math.round(duration))}s). No summary could be made.`)
       : (lang === 'bn' 
           ? `কৃষক ${Math.max(1, Math.round(duration))} সেকেন্ডের জন্য লাইভ ক্যামেরা পরিদর্শন সম্পন্ন করেছেন। কোনো নির্দিষ্ট রোগের বিবরণ রেকর্ড করা হয়নি।` 
           : `Farmer conducted a ${Math.max(1, Math.round(duration))}s visual crop inspection.`);
@@ -2053,31 +2054,23 @@ Return a JSON object with this exact structure:
     }
     setCurrentRxData({
       rxId: stableRxId(`live|${lastSavedSession?.crop || ''}|${lastSavedSession?.title || ''}|${lastSavedSession?.summary || ''}`),
-      crop: lastSavedSession?.crop || (lang === 'bn' ? 'শনাক্তকৃত ফসল / উদ্ভিদ' : 'Observed Crop / Plant'),
+      crop: lastSavedSession?.crop || (lang === 'bn' ? 'ফসলের নাম জানা যায়নি' : 'Crop not known'),
       cropStage: lang === 'bn' ? 'মাঠ পর্যায় (লাইভ স্ক্যান)' : 'Field Stage (Live Multimodal Scan)',
       location: locationContext || 'Bangladesh',
-      diseaseName: lastSavedSession?.title || (lang === 'bn' ? 'সম্ভাব্য রোগের লক্ষণ (প্রাথমিক পর্যবেক্ষণ)' : 'Preliminary Visual Symptom Observation'),
+      diseaseName: lastSavedSession?.title || (lang === 'bn' ? 'কোনো রোগ ঠিক করা হয়নি' : 'No disease was identified'),
       pathogen: lang === 'bn' ? 'অনির্ধারিত (সরেজমিন পর্যবেক্ষণ আবশ্যক)' : 'Unconfirmed (Field Agronomic Inspection Required)',
       severity: lang === 'bn' ? 'যাচাই করা হয়নি (Not Assessed)' : 'Not Assessed',
       confidence: null,
       chemicalGated: true,
-      symptoms: lastSavedSession?.keyFacts && lastSavedSession.keyFacts.length > 0 
-        ? lastSavedSession.keyFacts 
-        : [
-            lang === 'bn' ? 'লাইভ ভিডিওতে পাতার রঙ ও কলার প্রাথমিক অস্বাভাবিকতা পরিলক্ষিত' : 'Preliminary foliar discoloration noticed on live video'
-          ],
+      // Only what this talk recorded: never a sign nobody saw.
+      symptoms: lastSavedSession?.keyFacts ?? [],
       investigationSteps: [
-        lang === 'bn' ? 'আক্রান্ত পাতার তাজা নমুনা সংগ্রহ করে নিকটস্থ উপজেলা কৃষি অফিসে (DAE/SAAO) প্রদর্শন করুন।' : 'Collect fresh leaf sample for physical inspection by Upazila Agriculture Officer (DAE/SAAO).',
-        lang === 'bn' ? 'পাতার নিচের পিঠ ও কাণ্ডে ম্যাগনিফায়িং গ্লাস বা হ্যান্ড লেন্স দিয়ে জীবাণু বা ডিম্ব গুচ্ছ পরীক্ষা করুন।' : 'Examine foliar undersides with a hand lens for mycelia, spores, or insect egg clusters.',
-        lang === 'bn' ? 'জমি বা টবের ড্রেনেজ ব্যবস্থা ও মাটির আর্দ্রতা পরীক্ষা করে শিকড়ের স্বাস্থ্য পর্যবেক্ষণ করুন।' : 'Check furrow drainage, soil compaction, and root health.'
+        lang === 'bn' ? 'গাছের সমস্যার জায়গা থেকে একটি তাজা নমুনা নিয়ে উপজেলা কৃষি অফিসে দেখান।' : 'Take a fresh sample of the affected part to the upazila agriculture office.',
+        lang === 'bn' ? 'পাতার নিচের দিক ও কাণ্ড কাছ থেকে দেখুন।' : 'Look closely at the underside of the leaves and at the stem.'
       ],
-      culturalSteps: [
-        lang === 'bn' ? 'আক্রান্ত পাতা সাবধানে কেটে ধ্বংস করুন এবং জমি বা টবের ড্রেনেজ নিশ্চিত করুন।' : 'Prune severely infected leaves safely and ensure adequate container drainage.',
-        lang === 'bn' ? 'ইউরিয়া সারের অতিরিক্ত প্রয়োগ সাময়িক স্থগিত রাখুন।' : 'Temporarily suspend high-nitrogen urea fertilizer.'
-      ],
-      organicSteps: [
-        lang === 'bn' ? 'প্রাথমিক জৈব সুরক্ষা হিসেবে নিম তেল ব্যবহার করতে পারেন। মাত্রা বোতলের লেবেল দেখে নিন।' : 'You can use neem oil as organic protection. Take the amount from the label.'
-      ],
+      // The steps this talk gave, or none.
+      culturalSteps: lastSavedSession?.actionSteps ?? [],
+      organicSteps: [],
       chemicalSteps: [
         lang === 'bn' ? '🔒 রাসায়নিক চিকিৎসা স্থগিত: মাঠ পর্যায়ের অনুমোদিত কৃষি কর্মকর্তা বা উদ্ভিদ রোগতত্ত্ববিদের সরেজমিন যাচাই ও প্রেসক্রিপশন ব্যতিরেকে কোনো রাসায়নিক কীটনাশক প্রয়োগ করবেন না।' : '🔒 Chemical Rx Withheld: Direct field verification by an authorised agricultural extension officer or plant pathologist is required before chemical application.'
       ],

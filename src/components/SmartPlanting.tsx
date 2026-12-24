@@ -557,14 +557,14 @@ export default function SmartPlanting({ lang, globalLocation, setGlobalLocation,
           {/* AI Voice Call Section */}
           <div className="bg-gradient-to-br from-green-900 to-emerald-900 rounded-[28px] p-4 md:p-6 shadow-xl border border-green-800 text-white">
             <div className="mb-3">
-              <h3 className="text-lg font-black mb-1">{lang === 'bn' ? 'মাস্টার এগ্রোনমিস্টের সাথে কথা বলুন' : 'Discuss Your Plan with AI'}</h3>
+              <h3 className="text-lg font-black mb-1">{lang === 'bn' ? 'এআই-এর সাথে পরিকল্পনা নিয়ে কথা বলুন' : 'Discuss Your Plan with AI'}</h3>
               <p className="text-green-200 text-xs">{lang === 'bn' ? 'আপনার প্ল্যান সম্পর্কে এআই এর সাথে সরাসরি কথা বলুন' : 'Have a live conversation with our AI expert about these crop recommendations.'}</p>
             </div>
             <div className="bg-white/10 rounded-2xl p-3 backdrop-blur-sm border border-white/10">
               <LiveExpertCall 
                 diagnosisContext={`User Profile: ${landSize} decimal ${landType} land, ${irrigation} irrigation, budget: ${budget}. 
 Top Recommendations:
-${results.recommended?.map((r:any)=> `- ${r.crop}: ${r.detailedAnalysis} (Margin: ${r.expectedMargin}, Risk: ${r.riskLevel} - ${r.riskReason})`).join('\n')}
+${results.recommended?.map((r:any)=> `- ${r.crop}: ${r.detailedAnalysis} (Risk: ${r.riskLevel} - ${r.riskReason})`).join('\n')}
 
 Diversification Option:
 ${results.diversification?.crop}: ${results.diversification?.detailedAnalysis}
@@ -625,13 +625,6 @@ ${results.avoid?.map((r:any) => `- ${r.crop}: ${r.evidence}`).join('\n')}`}
                     </span>
                   </div>
                   
-                  <div className="mb-4">
-                    <div className="text-xs text-gray-500 font-bold uppercase tracking-wider mb-1">
-                      {lang === 'bn' ? 'আনুমানিক লাভ (প্রতি শতাংশ)' : 'Expected Margin (per decimal)'}
-                    </div>
-                    <div className="text-lg font-black text-green-700">{rec.expectedMargin}</div>
-                  </div>
-
                   <div className="space-y-2 mb-4 flex-grow">
                     {rec.reasons?.map((reason: string, rIdx: number) => (
                       <div key={rIdx} className="flex items-start space-x-2 text-sm text-gray-600">

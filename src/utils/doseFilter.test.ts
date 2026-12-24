@@ -51,6 +51,36 @@ describe('withoutDoses', () => {
   });
 
   it.each([
+    ['প্রতি লিটারে ২ মিঃলিঃ দিন।', '২'],
+    ['প্রতি লিটারে ২ মিঃ লিঃ দিন।', '২'],
+    ['২% ইউরিয়া পাতায় স্প্রে করুন।', '২'],
+    ['Spray 2% urea on the leaves.', '2'],
+    ['ওষুধ ১:৫০০ অনুপাতে মেশান।', '৫০০'],
+    ['Dilute it 1:1000 in water.', '1000'],
+    ['বোর্দো মিশ্রণ ১:১:১০০ করে নিন।', '১০০'],
+    ['ট্যাংকে ২টি ট্যাবলেট মেশান।', '২'],
+    ['Mix two sachets into the tank.', 'two'],
+    ['Apply 5 kg MOP for each bigha.', '5'],
+    ['Give 3 kg urea to every decimal.', '3'],
+    ['শতকে ২ কেজি পটাশ দিন।', '২'],
+    ['ফসল তোলার ১৪ দিন আগে বন্ধ করুন।', '১৪'],
+    ['Stop 14 days before harvest.', '14'],
+    ['Wait 7 days before you harvest.', '7'],
+  ])('also takes the amount out of: %s', (text, amount) => {
+    expect(withoutDoses(text)).not.toContain(amount);
+  });
+
+  it.each([
+    'সকাল ৬:৩০ টায় মাঠে যান।',
+    'Meet at 10:30 in the morning.',
+    '১০০ গ্রাম মরিচের দাম ২০ টাকা।',
+    'ফসল তোলার ১৫ দিন আগে সেচ বন্ধ করুন।',
+    'একটি প্যাকেট বীজ রাখুন।',
+    '৫% গাছে দাগ দেখলে কৃষি অফিসে জানান।',
+    'ধান ১২০ দিনে কাটা যায়।',
+  ])('does not touch: %s', (text) => expect(withoutDoses(text)).toBe(text));
+
+  it.each([
     'পাতায় ৩০% দাগ দেখা যাচ্ছে।',
     'তাপমাত্রা ২৫ ডিগ্রি, আর্দ্রতা ৯০%।',
     'জমিতে ২-৩ সেমি পানি রাখুন।',

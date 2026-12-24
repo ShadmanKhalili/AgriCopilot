@@ -252,14 +252,14 @@ export default function DigitalPrescriptionModal({
 🌾 ${lang === 'bn' ? 'ফসল' : 'Crop'}: ${data.crop} (${data.cropStage || 'Field'})
 📍 ${lang === 'bn' ? 'এলাকা' : 'Location'}: ${data.location}
 🔬 ${lang === 'bn' ? 'রোগ নির্ণয়' : 'Diagnosis'}: ${data.diseaseName} (${severityUnknown ? (lang === 'bn' ? 'তীব্রতা জানা নেই — কৃষি অফিসারকে দেখান' : 'Severity unknown — show an agriculture officer') : data.severity})
-📊 ${lang === 'bn' ? 'নির্ভুলতা' : 'Confidence'}: ${data.confidence !== null && data.confidence !== undefined ? `${lang === 'bn' ? toBn(data.confidence) : data.confidence}%` : (lang === 'bn' ? 'মূল্যায়ন করা হয়নি' : 'Not assessed')}
+📊 ${lang === 'bn' ? 'এআই-এর নিজের অনুমান' : "The AI's own estimate"}: ${data.confidence !== null && data.confidence !== undefined ? `${lang === 'bn' ? toBn(data.confidence) : data.confidence}%` : (lang === 'bn' ? 'মূল্যায়ন করা হয়নি' : 'Not assessed')}
 
 💊 ${data.chemicalGated ? (lang === 'bn' ? 'রাসায়নিক চিকিৎসা স্থগিত — কৃষি কর্মকর্তার অনুমোদন ছাড়া স্প্রে করবেন না' : 'Chemical treatment withheld — do not spray without an agriculture officer\'s approval') : (lang === 'bn' ? 'এআই পরামর্শ — বোতলের লেবেল মিলিয়ে নিন' : 'AI suggestion — check the product label')}:
 ${data.chemicalGated ? '' : data.chemicalSteps.map((s, i) => `${i + 1}. ${s}`).join('\n')}
-
+${data.organicSteps.length > 0 ? `
 🌱 ${lang === 'bn' ? 'জৈব পদ্ধতি' : 'Organic Protocol'}:
-${data.organicSteps.map((s, i) => `• ${s}`).join('\n')}
-
+${data.organicSteps.map((s) => `• ${s}`).join('\n')}
+` : ''}
 🏛️ ${lang === 'bn' ? 'কৃষি কল সেন্টার' : 'Krishi Helpline'}: 16123
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
 KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
@@ -534,11 +534,11 @@ KrishiVip Agri-Copilot Multimodal AI • Decision-Support Advisory`;
                   {/* Confidence or Not Assessed */}
                   {data.confidence !== null && data.confidence !== undefined ? (
                     <div className="bg-white/10 px-3 py-1 rounded-xl text-xs font-bold text-white border border-white/20">
-                      {lang === 'bn' ? toBn(data.confidence) : data.confidence}% {lang === 'bn' ? 'সঠিকতা' : 'Confidence'}
+                      {lang === 'bn' ? `এআই-এর নিজের অনুমান: ${toBn(data.confidence)}%` : `The AI's own estimate: ${data.confidence}%`}
                     </div>
                   ) : (
                     <div className="bg-amber-500/20 text-amber-200 border border-amber-400/40 px-3 py-1 rounded-xl text-xs font-bold">
-                      {lang === 'bn' ? 'সঠিকতা: যাচাই করা হয়নি' : 'Confidence: Not Assessed'}
+                      {lang === 'bn' ? 'কতটা নিশ্চিত: জানা নেই' : 'How sure: not known'}
                     </div>
                   )}
                 </div>
