@@ -11,6 +11,7 @@ import type { PriceHistoryDoc } from '../../../netlify/functions/_shared/price-t
 import { dhakaDateString } from '../../utils/farmTaskDates';
 import ListenButton from '../ui/ListenButton';
 import { useShopPrices } from '../../hooks/useShopPrices';
+import { bulletinDateLabel } from '../../utils/marketPriceView';
 import { shopPriceWords } from '../../utils/shopPriceView';
 import { isShopCrop, pickShopPrice } from '../../../netlify/functions/_shared/shop-crops';
 import { buildPriceStrip, PRICE_STRIP_MAX_ITEMS, priceRangeText, priceStripSourceLine, trendWords, type PriceStripItem } from './priceStripView';
@@ -115,10 +116,20 @@ export default function PriceStrip({ lang, onNavigate }: Props) {
   }
 
   const items = (view?.items ?? []).slice(0, shop ? PRICE_STRIP_MAX_ITEMS - 1 : PRICE_STRIP_MAX_ITEMS);
-  const source = view ? priceStripSourceLine(view.bulletinDate, l) : bn ? 'সরকারি তালিকার দাম' : 'Government list prices';
+  // With a shop price among them, each line says for itself what kind of price it is.
+  // The day stands once in the title, or on every line when the two lists are of different days.
+  const oneDay = !view || view.bulletinDate === shopPick?.date;
+  const listTitle = bn ? 'সরকারি তালিকার দাম' : 'Government list prices';
+  const source = view && !shop ? priceStripSourceLine(view.bulletinDate, l) : oneDay ? `${listTitle}, ${shop?.day}` : listTitle;
+  const withDay = (label: string, day: string) => (oneDay || !day ? label : `${label}, ${day}`);
+  const shopKind = shop ? withDay(shop.shops, shop.day) : '';
+  const wholesale = shop
+    ? withDay(bn ? 'ঢাকার পাইকারি' : 'Dhaka wholesale', view?.bulletinDate ? bulletinDateLabel(`${view.bulletinDate}T12:00:00+06:00`, l) : '')
+    : '';
   const speech = [
-    ...(shop ? [`${shop.name}, ${shop.short}, ${shop.range} ${bn ? 'প্রতি কেজি' : 'a kg'}।`] : []),
-    ...(view ? [`${source}।`] : []),
+    `${source}।`,
+    ...(shop ? [`${shop.name}, ${shopKind}, ${shop.range} ${bn ? 'প্রতি কেজি' : 'a kg'}।`] : []),
+    ...(shop && items.length ? [`${wholesale}।`] : []),
     ...items.map((item) => {
       const range = priceRangeText(item.low, item.high, l).replace('/কেজি', ' প্রতি কেজি').replace('/kg', ' a kg');
       const words = trendWords(item, l);
@@ -151,7 +162,7 @@ export default function PriceStrip({ lang, onNavigate }: Props) {
               <span className="flex items-center gap-2 py-1.5 min-h-[40px]">
                 <span className="flex-1 min-w-0">
                   <span className="block truncate text-base font-bold text-stone-900 dark:text-white">{shop.name}</span>
-                  <span className="block text-sm text-stone-600 dark:text-stone-300 leading-snug">{shop.short}</span>
+                  <span className="block text-sm text-stone-600 dark:text-stone-300 leading-snug">{shopKind}</span>
                 </span>
                 <span className="shrink-0 text-base font-bold tabular-nums text-stone-900 dark:text-white">
                   {bn ? `${shop.range}/কেজি` : `${shop.range.replace('৳', 'Tk ')}/kg`}
@@ -161,8 +172,11 @@ export default function PriceStrip({ lang, onNavigate }: Props) {
             )}
             {items.map((item) => (
               <span key={item.id} className="flex items-center gap-2 py-1.5 min-h-[40px]">
-                <span className={`flex-1 min-w-0 truncate text-base ${item.mainCrop ? 'font-bold text-stone-900 dark:text-white' : 'font-semibold text-stone-800 dark:text-stone-100'}`}>
-                  {bn ? item.nameBn : item.nameEn}
+                <span className="flex-1 min-w-0">
+                  <span className={`block truncate text-base ${item.mainCrop ? 'font-bold text-stone-900 dark:text-white' : 'font-semibold text-stone-800 dark:text-stone-100'}`}>
+                    {bn ? item.nameBn : item.nameEn}
+                  </span>
+                  {wholesale && <span className="block text-sm text-stone-600 dark:text-stone-300 leading-snug">{wholesale}</span>}
                 </span>
                 <span className="shrink-0 text-base font-bold tabular-nums text-stone-900 dark:text-white">
                   {priceRangeText(item.low, item.high, l)}

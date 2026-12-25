@@ -11,11 +11,11 @@
  */
 export const priceSource = { paused: false };
 
-/** The department's list of daily onion and potato sheets for Dhaka, the one source the app reads. */
+/** The department's list of daily onion and potato sheets for Dhaka: wholesale prices (`market-bulletin.ts`). */
 export const SHEET_LIST_PAGE =
   'https://dam.gov.bd/pages/monthly-reports/wholesale-and-retail-market-prices-of-onions-and-potatoes-zeq0oi-6a69c79926a072a44ede0379';
 
-/** The department's daily sheets for all crops, one per division: for farmers to open, not read by the app. */
+/** The department's daily sheets, one per division: city shop prices for chilli, tomato and brinjal (`shop-prices.ts`). */
 export const CURRENT_PRICE_PAGE = 'https://dam.gov.bd/pages/static-pages/6922e0d1933eb65569e28b21';
 
 /** Fridays and holidays leave gaps; a price older than this is not "current". */

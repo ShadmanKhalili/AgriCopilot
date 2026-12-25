@@ -15,13 +15,13 @@ export const shopPriceWords = (picked: PickedShopPrice, crop: ShopCrop, lang: La
   const name = SHOP_CROP_NAMES[crop][lang];
   const city = DIVISIONS[picked.division][lang];
   const range = picked.low === picked.high ? `${picked.low}` : `${picked.low}–${picked.high}`;
-  const day = bulletinDateLabel(`${picked.date}T12:00:00+06:00`, lang);
+  const day = bulletinDateLabel(`${picked.date}T12:00:00+06:00`, lang).replace(' ', '\u00a0');
   return {
     name,
     range: bn ? `৳${toBn(range)}` : `৳${range}`,
     where: bn ? `${city} শহরের দোকানে, খুচরা` : `In shops in ${city} city`,
     /** For one small line on Home. */
-    short: bn ? `${ofPlace(city)} দোকানে, ${day}` : `${city} shops, ${day}`,
+    shops: bn ? `${ofPlace(city)} দোকানে` : `${city} shops`,
     day,
     explain: bn
       ? 'শহরের দোকানে ক্রেতা এই দামে কেনেন। কৃষক এর চেয়ে কম দাম পান। বেচার আগে কাছের পাইকারি বাজারে দাম জেনে নিন।'

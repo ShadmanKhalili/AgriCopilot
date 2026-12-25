@@ -11,10 +11,11 @@ describe('shopPriceWords', () => {
   it('always says it is a shop price and that the farmer gets less', () => {
     const bn = shopPriceWords(picked(), 'tomato', 'bn');
     expect(bn).toMatchObject({ name: 'টমেটো', range: '৳৮০–৯০', where: 'খুলনা শহরের দোকানে, খুচরা', elsewhere: '' });
-    expect(bn.short).toMatch(/^খুলনার দোকানে, ২৪/);
+    expect(bn.shops).toBe('খুলনার দোকানে');
+    expect(bn.day).toMatch(/^২৪/);
     expect(bn.explain).toContain('কৃষক এর চেয়ে কম দাম পান');
     expect(shopPriceWords(picked(), 'chili', 'en').explain).toContain('Farmers get less');
-    expect(shopPriceWords(picked({ division: 'sylhet', own: 'sylhet' }), 'chili', 'bn').short).toMatch(/^সিলেটের দোকানে/);
+    expect(shopPriceWords(picked({ division: 'sylhet', own: 'sylhet' }), 'chili', 'bn').shops).toBe('সিলেটের দোকানে');
   });
 
   it('says why another city is shown', () => {
