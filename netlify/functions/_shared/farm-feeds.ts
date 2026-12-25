@@ -164,12 +164,13 @@ export const priceFactsFromBulletin = (
   // A date after the day asked about is a mis-read: treat it as unknown.
   const date = isDay(bulletin.bulletinDate) && !(isDay(forDay) && bulletin.bulletinDate > forDay) ? bulletin.bulletinDate : null;
   return {
-    item: (first?.label ?? item.name).slice(0, 60),
+    item: (item.nameEn ?? first?.label ?? item.name).slice(0, 60),
     low: item.low,
     high: item.high,
     unit: 'BDT/kg',
     date,
-    changePct: numOrNull(item.changePct),
+    // Signed: the list gives the size and the direction apart.
+    changePct: isNum(item.changePct) ? (item.direction === 'down' ? -item.changePct : item.changePct) : null,
     stale: !!bulletin.stale || date === null || (isDay(forDay) && date < forDay),
   };
 };

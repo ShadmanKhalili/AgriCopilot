@@ -152,7 +152,7 @@ export const READ_TOOL_DECLARATIONS: ToolDeclaration[] = [
   {
     name: 'get_market_price',
     description:
-      "Today's price range for a crop or food item from the government DAM daily price bulletin, with the bulletin date. Says when the item is not in the bulletin.",
+      "The latest government (DAM) Dhaka WHOLESALE price range for onion or potato, with the shop price and the date on the list. The app has no price for any other crop; the answer says so.",
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -472,7 +472,7 @@ export const matchMarket = (items: BulletinItem[], crop: string, raw: string): M
   const missing = NOT_IN_BULLETIN;
   const primary: MarketMatch['primary'] = [];
   for (const m of matched) {
-    if (!m.found || !m.item) continue;
+    if (!m.found || !m.item || primary.some((p) => p.item === m.item)) continue;
     // By crop key, or by the screen's own label ("Fine Rice (Miniket)", "Green Chilli").
     const byLabel = asked.length >= 3 && m.label.toLowerCase().includes(asked);
     if (ids.has(m.id) || byLabel) primary.push({ id: m.id, label: m.label, item: m.item });
@@ -542,7 +542,7 @@ export const forecastView = (f: SeasonForecast, lang: AssistantLang) => {
 };
 
 const ESTIMATE_NOTE =
-  "estimate = the app's rule-built estimate for the whole season (আনুমানিক; typical costs and yields pending agronomist review), the same as the Home card. Say the headline range as written and that it is an estimate, not a promise; name overTypical lines if any. pricePerMon.source: sales = the farmer's average sale price, farmer = the price they planned with, bulletin = the LOW end of the government's Dhaka market price per mon (only onion and green chilli; NOT the farm price, so say the estimate assumes the Dhaka price and farmers usually get less), benchmark = a typical price, not today's market. missing = what would make it better.";
+  "estimate = the app's rule-built estimate for the whole season (আনুমানিক; typical costs and yields pending agronomist review), the same as the Home card. Say the headline range as written and that it is an estimate, not a promise; name overTypical lines if any. pricePerMon.source: sales = the farmer's average sale price, farmer = the price they planned with, bulletin = the LOW end of the government's Dhaka market price per mon (only onion and potato; NOT the farm price, so say the estimate assumes the Dhaka price and farmers usually get less), benchmark = a typical price, not today's market. missing = what would make it better.";
 
 // ---------------------------------------------------------------------------
 // Price trend (Phase 14)
@@ -561,7 +561,12 @@ const cleanHistoryDay = (id: string, data: any): PriceHistoryDoc | null => {
     const low = Number(raw?.low);
     const high = Number(raw?.high);
     if (!(Number.isFinite(low) && Number.isFinite(high) && low > 0 && high >= low)) continue;
-    items[key] = { low, high, unit: typeof raw?.unit === 'string' ? raw.unit : 'kg' };
+    items[key] = {
+      low,
+      high,
+      unit: typeof raw?.unit === 'string' ? raw.unit : 'kg',
+      ...(typeof raw?.line === 'string' ? { line: raw.line } : {}),
+    };
   }
   // A day the list did not date itself came from the frozen 2023 page (price-source.ts).
   if (data.dateSource === 'fetch') return null;
@@ -677,19 +682,19 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
   };
 
   /**
-   * The bulletin price the Home card's estimate uses: only for a crop the
-   * bulletin carries itself (onion, green chilli; never rice for paddy), the
+   * The bulletin price the Home card's estimate uses: only for a crop
+   * with its own line (onion, potato; never rice for paddy), the
    * LOW end of the range × 40 kg. Null when the bulletin cannot be read (the
    * Home card then has none either).
    */
   const bulletinPerMon = async (crop: string, signal: AbortSignal): Promise<MarketPriceInput | null> => {
-    const link = commodityForCrop(crop);
-    if (!link || link.related) return null;
+    const commodity = commodityForCrop(crop);
+    if (!commodity) return null;
     try {
       const bulletin = await deps.getBulletin(signal);
       // An old copy is not a price to forecast with.
       if (bulletin.stale) return null;
-      const hit = matchCommodities(bulletin.items ?? []).matched.find((m) => m.id === link.commodity && m.found && m.item);
+      const hit = matchCommodities(bulletin.items ?? []).matched.find((m) => m.id === commodity && m.found && m.item);
       const perMon = hit?.item ? Math.round(hit.item.low * KG_PER_MON) : 0;
       return perMon > 0 ? { perMon, source: 'bulletin' } : null;
     } catch {
@@ -887,22 +892,22 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
         hint: bn ? SOURCE_LABELS.estimate.bn : SOURCE_LABELS.estimate.en,
       };
       const base = { source: 'govt_bulletin' as const, crop: key, cropName: name, storable, localPrice: local };
-      const link = commodityForCrop(key);
-      if (!link) {
+      const commodity = commodityForCrop(key);
+      if (!commodity) {
         return {
           ...base,
           found: false,
           inGovtList: false,
           text: bn
-            ? `${name}-এর দাম সরকারি দৈনিক তালিকায় নেই, তাই দামের ধারা দেখানো যাচ্ছে না।`
-            : `${name} is not in the government's daily price list, so there is no price trend to show.`,
+            ? `${name}-এর সরকারি দাম অ্যাপে নেই, তাই দামের ধারা দেখানো যাচ্ছে না।`
+            : `${name} has no government price in the app, so there is no price trend to show.`,
           note: 'Not in the government daily price list: there is no price trend. Say so plainly (the text field); never guess or predict a price. localPrice, if any, is what farmers nearby reported (not checked).',
         };
       }
       const days = await priceHistory(signal);
-      const points = historyPoints(days, link.commodity);
+      const points = historyPoints(days, commodity);
       const trend = priceTrend(points, facts.today ?? dhakaDay(now()));
-      const unit = days.find((d) => d.items[link.commodity])?.items[link.commodity]?.unit ?? 'kg';
+      const unit = days.find((d) => d.items[commodity])?.items[commodity]?.unit ?? 'kg';
       const hint = sellHint({ trend, storable, localPrice: local });
       const latest = trend.latest;
       const perMon = (n: number) => (unit === 'kg' ? Math.round(n * KG_PER_MON) : null);
@@ -910,17 +915,9 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
         ...base,
         found: true,
         inGovtList: true,
-        related: link.related,
-        ...(link.related
-          ? {
-              relatedNote: bn
-                ? 'ধানের নিজের দাম তালিকায় নেই; এটি মোটা চালের দাম।'
-                : 'Paddy itself is not listed; this is the coarse rice price.',
-            }
-          : {}),
         unit: (UNIT_WORDS[unit] ?? { bn: unit, en: unit })[bn ? 'bn' : 'en'],
         latest: latest
-          ? { date: latest.date, low: latest.low, high: latest.high, lowPerMon: perMon(latest.low), highPerMon: perMon(latest.high) }
+          ? { date: latest.date, goods: days.find((d) => d.date === latest.date)?.items[commodity]?.line ?? null, low: latest.low, high: latest.high, lowPerMon: perMon(latest.low), highPerMon: perMon(latest.high) }
           : null,
         change14dPct: trend.change14d,
         change30dPct: trend.change30d,
@@ -930,7 +927,7 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
         hint: bn ? hint.text.bn : hint.text.en,
         hintTone: hint.tone,
         sources,
-        note: "latest = the newest government bulletin price (Dhaka markets, per unit; perMon = × 40 kg), সরকারি তথ্য. hint = the app's rule-built hint (আনুমানিক): repeat it in your own short words. It describes what the price did, never what it will do: never say the price will rise or fall, and never add advice it does not give.",
+        note: "latest = the newest government price (Dhaka WHOLESALE, per unit; perMon = × 40 kg; farmers usually get less), সরকারি তথ্য. goods = which goods it is for (new harvest or old stock); the trend is for those goods only. hint = the app's rule-built hint (আনুমানিক): repeat it in your own short words. It describes what the price did, never what it will do: never say the price will rise or fall, and never add advice it does not give.",
       };
     },
 
@@ -981,9 +978,10 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
       }
       const view = (i: BulletinItem, label: string | null) => ({
         item: i.name,
-        label,
+        label: i.nameEn ?? label,
         low: i.low,
         high: i.high,
+        retail: i.retail ?? null,
         changePct: i.changePct,
         direction: i.direction,
         per: EGG.test(i.name) ? 'hali (4 eggs)' : 'kg',
@@ -996,7 +994,7 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
         note:
           (match.primary.length > 0 ? 'The first line(s) are the ones the Market screen shows (same label). ' : '') +
           (key === 'paddy' ? 'The bulletin lists rice (চাল), not paddy (ধান). ' : '') +
-          'A national bulletin range (Dhaka markets); the local price can differ.' +
+          'low and high are the Dhaka WHOLESALE price; retail is what shops charge. Farmers usually get less than wholesale: say so. changePct is against a week earlier. Old stock and the new harvest are separate lines: name which one. Never give a price for anything not listed here.' +
           (date ? '' : ' The bulletin prints no date (date is null): do not call these today\'s prices; say the list date is not known and give fetchedOn as the day it was fetched.') +
           (bulletin.stale ? ' The bulletin could not be refreshed, so this is the last known copy.' : ''),
       };
@@ -1102,11 +1100,11 @@ const marketQuick = (r: any, lang: AssistantLang): string | null => {
       ? 'অ্যাপে এখন হালনাগাদ সরকারি বাজারদর নেই। বেচার আগে কাছের দুই-তিনটি বাজারে দাম জেনে নিন।'
       : 'The app has no up-to-date government price right now. Ask the price at two or three nearby markets before you sell.';
   }
-  if (r.notInBulletin && typeof r.notInBulletin.label === 'string') {
-    const name = bn ? cropNames(canonicalCrop(r.crop)).bn ?? String(r.crop ?? '') : r.notInBulletin.label;
+  if (r.found === false && typeof r.crop === 'string' && r.crop) {
+    const known = cropNames(canonicalCrop(r.crop));
     return bn
-      ? `${name} আজকের সরকারি দৈনিক বাজারদর বুলেটিনে নেই, তাই সরকারি দাম বলা যাচ্ছে না। স্থানীয় বাজারে খোঁজ নিন।`
-      : `${name} is not in today's government daily price bulletin, so there is no official price. Please check your local market.`;
+      ? `${known.bn ?? r.crop}: অ্যাপে এখন এর সরকারি দাম নেই। বেচার আগে কাছের দুই-তিনটি বাজারে দাম জেনে নিন।`
+      : `${known.en ?? r.crop}: the app has no government price for this now. Ask the price at two or three nearby markets before you sell.`;
   }
   if (r.found !== true || !Array.isArray(r.prices) || r.prices.length === 0) return null;
   const lines = r.prices.slice(0, 2).map((p: any) => {
@@ -1124,9 +1122,9 @@ const marketQuick = (r: any, lang: AssistantLang): string | null => {
         ? bn ? `তালিকার তারিখ জানা নেই, আনা হয়েছে ${fetched}` : `list date not known, fetched ${fetched}`
         : null;
   if (bn) {
-    return `সরকারি বাজারদর বুলেটিন (কৃষি বিপণন অধিদপ্তর${date ? `, ${date}` : ''}): ${lines.join('; ')}। এটি ঢাকার বাজারের দাম, স্থানীয় দাম আলাদা হতে পারে।${r.stale ? ' বুলেটিন নতুন করে আনা যায়নি, এটি শেষ জানা দাম।' : ''}`;
+    return `সরকারি বাজারদর বুলেটিন (কৃষি বিপণন অধিদপ্তর${date ? `, ${date}` : ''}): ${lines.join('; ')}। এটি ঢাকার পাইকারি দাম, কৃষক সাধারণত এর চেয়ে কম পান।${r.stale ? ' বুলেটিন নতুন করে আনা যায়নি, এটি শেষ জানা দাম।' : ''}`;
   }
-  return `Government price bulletin (DAM${date ? `, ${date}` : ''}): ${lines.join('; ')}. These are Dhaka market prices; your local price can differ.${r.stale ? ' The bulletin could not be refreshed, so this is the last known copy.' : ''}`;
+  return `Government price bulletin (DAM${date ? `, ${date}` : ''}): ${lines.join('; ')}. This is the Dhaka wholesale price; farmers usually get less.${r.stale ? ' The bulletin could not be refreshed, so this is the last known copy.' : ''}`;
 };
 
 const trendQuick = (r: any, lang: AssistantLang): string | null => {
@@ -1134,10 +1132,9 @@ const trendQuick = (r: any, lang: AssistantLang): string | null => {
   if (r.found === false && typeof r.text === 'string') return r.text;
   if (r.found !== true || typeof r.hint !== 'string') return null;
   // Paddy: the trend is the rice price; say so, or the hint reads as the paddy price.
-  const related = typeof r.relatedNote === 'string' && r.relatedNote ? ` ${r.relatedNote}` : '';
   return lang === 'bn'
-    ? `${r.cropName}: ${r.hint}${related} (আনুমানিক পরামর্শ)`
-    : `${r.cropName}: ${r.hint}${related} (an estimate)`;
+    ? `${r.cropName}: ${r.hint} (আনুমানিক পরামর্শ)`
+    : `${r.cropName}: ${r.hint} (an estimate)`;
 };
 
 /**

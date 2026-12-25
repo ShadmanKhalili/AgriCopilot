@@ -87,7 +87,7 @@ describe('priceFactsFromBulletin', () => {
       bulletinDate: '2026-12-01',
     });
     expect(priceFactsFromBulletin(b, 'onion', '2026-12-01')).toEqual({
-      item: 'Deshi Onion',
+      item: 'Onion',
       low: 60,
       high: 70,
       unit: 'BDT/kg',
@@ -95,6 +95,11 @@ describe('priceFactsFromBulletin', () => {
       changePct: 2.5,
       stale: false,
     });
+  });
+
+  it('says a falling price fell, and names the goods', () => {
+    const b = bulletin([{ name: 'নতুন আলু', nameEn: 'New potato', low: 20, high: 30, changePct: 18, direction: 'down' }], { bulletinDate: '2026-12-01' });
+    expect(priceFactsFromBulletin(b, 'potato', '2026-12-01')).toMatchObject({ item: 'New potato', changePct: -18 });
   });
 
   it('never dates the price by the fetch day: unknown date is null and stale', () => {
@@ -116,7 +121,9 @@ describe('priceFactsFromBulletin', () => {
 
   it('says "not in the bulletin" (null) for crops the bulletin does not carry or does not list', () => {
     const b = bulletin([{ name: 'আলু (নতুন)', low: 20, high: 25, changePct: null, direction: 'flat' }]);
-    expect(priceFactsFromBulletin(b, 'potato')).toBeNull();
+    expect(priceFactsFromBulletin(b, 'onion')).toBeNull();
+    // No source for these: never rice for paddy.
+    expect(priceFactsFromBulletin(b, 'paddy')).toBeNull();
     expect(priceFactsFromBulletin(bulletin([]), 'onion')).toBeNull();
     expect(priceFactsFromBulletin(b, '')).toBeNull();
   });

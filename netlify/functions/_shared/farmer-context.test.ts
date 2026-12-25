@@ -131,7 +131,7 @@ describe('formatFarmerContext', () => {
     expect(text).toContain('- 2026-11-20 "potato": "Late blight on leaves" (severity High)');
     expect(text).toContain('- Last recovery note 2026-11-22: did "Sprayed as advised"; change seen "Fewer spots"');
     expect(text).toContain('- "My land floods every July"');
-    expect(text).toContain('- Onion: 60-70 BDT/kg on 2026-11-28, up 2.1% on the day before');
+    expect(text).toContain('- Onion: 60-70 BDT/kg on 2026-11-28, up 2.1% on a week earlier');
     expect(text).toContain('- 2 plots, 66 decimals in total');
   });
 
@@ -263,7 +263,7 @@ describe('formatFarmerContext', () => {
     const facts = fullFacts();
     facts.price = { item: 'Onion', low: 60, high: 70, date: '2026-11-27', changePct: -3, stale: true };
     const text = formatFarmerContext(facts, 'bn');
-    expect(text).toContain('down 3% on the day before');
+    expect(text).toContain('down 3% on a week earlier');
     expect(text).toContain('OLDER than today');
   });
 

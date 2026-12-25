@@ -1,21 +1,21 @@
 /**
  * Whether the app may show government market prices at all. One switch for the
- * server and every screen.
+ * server and every screen; set `paused: true` to take every price down.
  *
- * OFF since 25 December 2026. The page the app reads
- * (market.dam.gov.bd/market_daily_price_report) still answers every day, but
- * its prices have not changed since at least September 2024 (compared cell by
- * cell with Internet Archive copies; only the visitor counter differs), and the
- * department's own menu calls it the daily price "until June 2023". It prints
- * no date, so the app showed a dead list as the current government price: green
- * chilli at 218-237 taka when Dhaka markets asked 60-100.
+ * On again since 25 December 2026, reading the department's dated daily onion
+ * and potato sheet (`price-sheet.ts`). It was off for a day because the page
+ * read before that was a frozen 2023 list with no date on it.
  *
- * Turn it on again only with a source that prints its OWN date. A price without
- * a recent printed date is refused by `isRecentPriceDay` whatever this says.
+ * A price without a recent printed date is refused by `isRecentPriceDay`
+ * whatever this says.
  */
-export const priceSource = { paused: true };
+export const priceSource = { paused: false };
 
-/** The department's own page of dated daily price sheets, one list per division. */
+/** The department's list of daily onion and potato sheets for Dhaka, the one source the app reads. */
+export const SHEET_LIST_PAGE =
+  'https://dam.gov.bd/pages/monthly-reports/wholesale-and-retail-market-prices-of-onions-and-potatoes-zeq0oi-6a69c79926a072a44ede0379';
+
+/** The department's daily sheets for all crops, one per division: for farmers to open, not read by the app. */
 export const CURRENT_PRICE_PAGE = 'https://dam.gov.bd/pages/static-pages/6922e0d1933eb65569e28b21';
 
 /** Fridays and holidays leave gaps; a price older than this is not "current". */

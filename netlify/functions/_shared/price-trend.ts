@@ -23,7 +23,19 @@ export interface PriceHistoryItem {
   high: number;
   /** 'kg' for almost everything; eggs are priced per hali (4). */
   unit: string;
+  /** Which goods the price was for ("New onion"): the line under one id changes with the season. */
+  line?: string;
 }
+
+/** The kinds of goods the government sheet prices: English name (`PriceHistoryItem.line`) -> Bangla. */
+export const LINE_NAMES_BN: Record<string, string> = {
+  'New onion': 'নতুন পেঁয়াজ',
+  Onion: 'পেঁয়াজ',
+  'Old onion': 'পুরোনো পেঁয়াজ',
+  'New potato': 'নতুন আলু',
+  Potato: 'আলু',
+  'Old potato': 'পুরোনো আলু',
+};
 
 /** One stored day: `priceHistory/{date}`. */
 export interface PriceHistoryDoc {
@@ -178,8 +190,12 @@ export const dropFrozenDays = (docs: PriceHistoryDoc[]): PriceHistoryDoc[] => {
 /** The points for one commodity out of stored days. Bad, missing and frozen (repeated) entries are skipped. */
 export const historyPoints = (docs: PriceHistoryDoc[], commodity: string): PricePoint[] => {
   const out: PricePoint[] = [];
-  for (const doc of dropFrozenDays(docs)) {
+  const days = dropFrozenDays(docs);
+  // Only days that priced the same goods as the newest one: old stock and the new harvest are not one trend.
+  const line = days.filter((d) => d.items[commodity]).at(-1)?.items[commodity].line;
+  for (const doc of days) {
     const item = doc?.items?.[commodity];
+    if (item?.line !== line) continue;
     if (!item || !goodPrice(item.low) || !goodPrice(item.high) || item.high < item.low) continue;
     if (!DATE_RE.test(String(doc.date))) continue;
     out.push({ date: doc.date, low: item.low, high: item.high });
@@ -191,30 +207,16 @@ export const historyPoints = (docs: PriceHistoryDoc[], commodity: string): Price
 // Crops -> bulletin commodities, and which crops keep
 // ---------------------------------------------------------------------------
 
-export interface CropCommodity {
-  /** Commodity id in the bulletin (COMMODITY_MATCHERS). */
-  commodity: string;
-  /** True when the line is a related product (rice for a paddy grower), not the crop itself. */
-  related: boolean;
-}
-
-/**
- * Crop keys (Market screen, main-crop picker, seasons) -> the bulletin line.
- * The bulletin carries onion, green chilli and rice; not potato, tomato,
- * brinjal, watermelon or betel leaf.
- */
-export const CROP_TO_COMMODITY: Record<string, CropCommodity> = {
-  chili: { commodity: 'pabna_chili', related: false },
-  onion: { commodity: 'faridpur_onion', related: false },
-  paddy: { commodity: 'dinajpur_rice', related: true },
-  paddy_boro: { commodity: 'dinajpur_rice', related: true },
-  paddy_aman: { commodity: 'dinajpur_rice', related: true },
+/** Crop keys (Market screen, main-crop picker, seasons) -> the price line. Only crops with a source. */
+export const CROP_TO_COMMODITY: Record<string, string> = {
+  onion: 'faridpur_onion',
+  potato: 'munshiganj_potato',
 };
 
-export const commodityForCrop = (crop: string | null | undefined): CropCommodity | null =>
-  (crop && Object.prototype.hasOwnProperty.call(CROP_TO_COMMODITY, crop.toLowerCase())
+export const commodityForCrop = (crop: string | null | undefined): string | null =>
+  crop && Object.prototype.hasOwnProperty.call(CROP_TO_COMMODITY, crop.toLowerCase())
     ? CROP_TO_COMMODITY[crop.toLowerCase()]
-    : null);
+    : null;
 
 /**
  * Crops that can be kept for weeks with ordinary farm storage, so waiting is a

@@ -1,29 +1,14 @@
 /**
- * Live market prices from the Department of Agricultural Marketing (DAM).
- *
- * ── Why this exists ────────────────────────────────────────────────────────
- * The mandi ticker and the market analysis used to ask Gemini to run a
- * Google Search for the daily bulletin. The `googleSearch` tool is refused
- * by this project's Gemini key — measured: the upstream rejects the tool and
- * the request is retried without it — so the search returned nothing, the
- * ticker kept showing prices frozen at 30 September 2026, and the market
- * answers came from the model's training data. Asked for today's date, the
- * ungrounded model answered "2024-05-18".
- *
- * The bulletin itself is public and free, so the server fetches and parses
- * it (`/api/market-prices`) and this module reads the result. No search
- * engine, no API key, no per-call cost, and the prices are the ones the
- * government actually published.
- *
- * The model still does the work it is good at — explaining those numbers to
- * a farmer in Bangla. It just is no longer asked to find them.
+ * The Department of Agricultural Marketing's (DAM) daily onion and potato
+ * prices, as the server read them from the dated sheet (`/api/market-prices`).
+ * No search engine, no key, no AI: the numbers are the ones the government
+ * published, and the model is only ever asked to explain them.
  */
 
 import { fetchWithTimeout, readJsonWithTimeout } from '../utils/fetchWithTimeout';
 import { safeStorage } from '../utils/security';
 import { dhakaDateString } from '../utils/farmTaskDates';
-import { bulletinUnit } from '../../netlify/functions/_shared/price-trend';
-import { isRecentPriceDay, priceSource } from '../../netlify/functions/_shared/price-source';
+import { isRecentPriceDay, priceSource, SHEET_LIST_PAGE } from '../../netlify/functions/_shared/price-source';
 
 /** One commodity, as published in the bulletin. */
 export interface BulletinPrice {
@@ -31,13 +16,15 @@ export interface BulletinPrice {
   id: string;
   /** English label for the commodity. */
   label: string;
-  /** The name exactly as the bulletin prints it (Bangla). */
+  /** Bangla name, such as "নতুন পেঁয়াজ". */
   name: string;
-  /** Lowest published price, BDT. */
+  /** Lowest published wholesale price, BDT. */
   low: number;
-  /** Highest published price, BDT. */
+  /** Highest published wholesale price, BDT. */
   high: number;
-  /** Percentage change against the previous day, when published. */
+  /** The shop price range, when published. */
+  retail: { low: number; high: number } | null;
+  /** Size of the change against the same day last week in percent, when known. */
   changePct: number | null;
   /** Which way the price moved. */
   direction: 'up' | 'down' | 'flat';
@@ -62,8 +49,6 @@ export interface OfficialBulletin {
   itemCount: number;
   /** The commodities the app knows about that the bulletin carries. */
   prices: BulletinPrice[];
-  /** The commodities the app knows about that the bulletin does not carry. */
-  missing: Array<{ id: string; label: string }>;
 }
 
 const ENDPOINT = '/api/market-prices';
@@ -139,10 +124,14 @@ export const fetchOfficialBulletin = async (signal?: AbortSignal): Promise<Offic
       .filter((entry: any) => entry?.found && entry?.item)
       .map((entry: any) => ({
         id: String(entry.id),
-        label: String(entry.label ?? ''),
+        label: String(entry.item?.nameEn ?? entry.label ?? ''),
         name: String(entry.item?.name ?? ''),
         low: Number(entry.item?.low),
         high: Number(entry.item?.high),
+        retail:
+          Number(entry.item?.retail?.low) > 0 && Number(entry.item?.retail?.high) >= Number(entry.item?.retail?.low)
+            ? { low: Number(entry.item.retail.low), high: Number(entry.item.retail.high) }
+            : null,
         changePct: typeof entry.item?.changePct === 'number' ? entry.item.changePct : null,
         direction: (entry.item?.direction ?? 'flat') as 'up' | 'down' | 'flat',
       }))
@@ -155,14 +144,13 @@ export const fetchOfficialBulletin = async (signal?: AbortSignal): Promise<Offic
 
     const bulletin: OfficialBulletin = {
       source: String(data?.source ?? 'Department of Agricultural Marketing (DAM)'),
-      sourceUrl: String(data?.sourceUrl ?? 'https://market.dam.gov.bd/market_daily_price_report'),
+      sourceUrl: String(data?.sourceUrl ?? SHEET_LIST_PAGE),
       fetchedAt: String(data?.fetchedAt ?? new Date().toISOString()),
       stale: Boolean(data?.stale),
       bulletinDate:
         typeof data?.bulletinDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.bulletinDate) ? data.bulletinDate : null,
       itemCount: Number(data?.itemCount) || prices.length,
       prices,
-      missing: Array.isArray(data?.missing) ? data.missing : [],
     };
 
     if (!isRecentPriceDay(bulletin.bulletinDate, dhakaDateString())) return readCachedBulletin();
@@ -195,32 +183,19 @@ export const bulletinPromptContext = (
     ].join('\n');
   }
 
-  const date = bulletin.fetchedAt.slice(0, 10);
-  const lines = bulletin.prices.map(
-    (price) =>
-      `- ${price.name} (${price.label}): ${price.low} - ${price.high} BDT/${bulletinUnit(price.id) === 'hali' ? 'hali (4 eggs)' : 'kg'}${
-        price.changePct !== null
-          ? ` (${price.direction === 'down' ? 'down' : price.direction === 'up' ? 'up' : 'change'} ${Math.abs(price.changePct)}% on the previous day)`
-          : ''
-      }`
-  );
-
-  const produceNote = produce
-    ? [
-        '',
-        `The commodity asked about is "${produce}".`,
-        bulletin.missing.some((entry) => entry.label.toLowerCase().includes(produce.toLowerCase()))
-          ? 'It is NOT in today\'s bulletin, so do not present any figure as official.'
-          : 'If one of the entries above is that commodity, use it as the authoritative base price and do not contradict it.',
-      ].join('\n')
-    : '';
+  const lines = bulletin.prices.map((price) => {
+    const shop = price.retail ? `; in shops ${price.retail.low} - ${price.retail.high}` : '';
+    const change = price.changePct ? `; ${price.direction} ${price.changePct}% on a week earlier` : '';
+    return `- ${price.name} (${price.label}): wholesale ${price.low} - ${price.high} BDT/kg${shop}${change}`;
+  });
+  const asked = produce?.trim().toLowerCase();
+  const listed = !!asked && bulletin.prices.some((p) => `${p.name} ${p.label}`.toLowerCase().includes(asked));
 
   return [
-    `OFFICIAL REFERENCE PRICES — Department of Agricultural Marketing (DAM) daily bulletin, ${bulletin.bulletinDate ? `dated ${bulletin.bulletinDate}` : 'date not printed'}, fetched ${date}.`,
-    `Source: ${bulletin.sourceUrl}`,
-    'These are the price ranges (lowest to highest) the government published for Dhaka markets, in BDT per kg (eggs: per hali, 4 eggs).',
-    'They are not farm-gate prices and not a wholesale/retail split. Use them as the reference figure.',
+    `OFFICIAL REFERENCE PRICES: Department of Agricultural Marketing (DAM) daily sheet dated ${bulletin.bulletinDate}, Dhaka markets.`,
+    'Wholesale is what traders pay in Dhaka. It is not a farm-gate price: farmers usually get less.',
     ...lines,
-    ...(produceNote ? [produceNote] : []),
+    'These are the only prices you know. Do not state, estimate or remember any other price, for any crop or market.',
+    ...(asked ? ['', `The commodity asked about is "${produce}". ${listed ? 'It is listed above.' : 'It is NOT listed above, so give no price for it.'}`] : []),
   ].join('\n');
 };

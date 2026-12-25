@@ -4,26 +4,18 @@ import { getMarketBulletin } from './_shared/market-bulletin.ts';
 import { CURRENT_PRICE_PAGE, isPriceSourcePausedError } from './_shared/price-source.ts';
 
 /**
- * Live market prices from the Department of Agricultural Marketing (DAM).
+ * Onion and potato prices from the Department of Agricultural Marketing (DAM).
  *
- * ── Why this endpoint exists ───────────────────────────────────────────────
- * The market feature used to ask Gemini to run a Google Search for the
- * daily bulletin. The `googleSearch` tool is refused by this project's key —
- * measured: the upstream rejects the tool and the request is retried without
- * it — so the search returned nothing, the ticker kept its prices frozen at
- * 30 September 2026, and the model, asked for prices it could not look up,
- * was free to invent them.
+ * The numbers come from the department's own dated daily sheet, never from an
+ * AI or a search engine: `_shared/market-bulletin.ts` finds the newest sheet and
+ * `_shared/price-sheet.ts` reads it, leaving out any price it cannot prove.
  *
- * The bulletin is public and free, so the server fetches and parses it:
- *   https://market.dam.gov.bd/market_daily_price_report
+ * The source is slow and changes about once a day, so farmers are not made to
+ * wait on it: `price-refresh.ts` reads it every hour and saves it, and this
+ * endpoint serves that saved copy with the time it was read. Only when no copy
+ * exists does a request go to the source itself.
  *
- * The source is slow (3 to 14 seconds) and changes about once a day, so
- * farmers are not made to wait on it: `price-refresh.ts` reads it every hour
- * and saves it, and this endpoint serves that saved copy with the time it was
- * read. Only when no copy exists does a request go to the source itself.
- *
- * SWITCHED OFF since 25 December 2026: that page is a frozen 2023 list (see
- * `_shared/price-source.ts`). Until a dated source replaces it, this answers
+ * With `priceSource.paused` set (`_shared/price-source.ts`) this answers
  * `paused: true` with no prices and the page where farmers can look themselves.
  *
  * There is no user-supplied URL here, so this endpoint cannot be used as a

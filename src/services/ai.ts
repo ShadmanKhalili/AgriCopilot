@@ -1028,8 +1028,8 @@ The farmer grows "${produce}". Today is ${today} (${currentYear}).
 ${officialPrices}
 
 YOUR TASKS:
-1. If the official bulletin above lists "${produce}", explain in plain words what that price range means for a farmer (it is a Dhaka market range; farm-gate prices are usually lower). If it does not list it, say so in one sentence.
-${bulletin ? `2. Give ONE estimated wholesale price range per kg that a farmer might expect at a local wholesale market (aarot) for "${produce}" now. This is an ESTIMATE: say so, and anchor it on the official figure when there is one. Set "isEstimate": true.` : `2. Give NO price at all, in any field: not a range, not an average, not "around". There is no current official list to check it against.`}
+1. If the official bulletin above lists "${produce}", explain in plain words what that price range means for a farmer (it is the Dhaka wholesale range; farm-gate prices are usually lower). If it does not list it, say so in one sentence.
+2. Give no price of your own, in any field: not a range, not an average, not "around". The only prices you may repeat are the official ones above.
 3. List up to 4 things that are moving the price now (season, supply, weather, festivals), as short plain sentences. Do not invent statistics, percentages, tonnages or named sources.
 4. Give up to 4 practical selling tips (when to sell, sorting and grading, storage, selling together with neighbours, checking prices with the upazila agriculture office or the DAM bulletin).
 
@@ -1050,19 +1050,6 @@ ${locationContext}`;
               type: Type.STRING,
               description: 'Short plain-language market note in markdown bullets.'
             },
-            ...(bulletin ? { wholesaleRates: {
-              type: Type.OBJECT,
-              description: 'An ESTIMATED local wholesale range, not an official or live price.',
-              properties: {
-                minPriceBdt: { type: Type.NUMBER },
-                maxPriceBdt: { type: Type.NUMBER },
-                avgPriceBdt: { type: Type.NUMBER },
-                unit: { type: Type.STRING },
-                trend: { type: Type.STRING },
-                isEstimate: { type: Type.BOOLEAN }
-              },
-              required: ['minPriceBdt', 'maxPriceBdt', 'avgPriceBdt', 'unit', 'trend', 'isEstimate']
-            } } : {}),
             priceDrivers: {
               type: Type.ARRAY,
               items: { type: Type.STRING }
@@ -1072,7 +1059,7 @@ ${locationContext}`;
               items: { type: Type.STRING }
             }
           },
-          required: ['insights', ...(bulletin ? ['wholesaleRates'] : []), 'priceDrivers', 'farmerActionTips']
+          required: ['insights', 'priceDrivers', 'farmerActionTips']
         }
       };
 

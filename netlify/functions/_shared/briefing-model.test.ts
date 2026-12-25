@@ -677,7 +677,7 @@ describe('ruleBriefing: lines', () => {
     expect(b.lines[2]).toBe('আজ ১টি কাজ আছে, বকেয়া আছে ১টি। প্রথম কাজ: আলুতে সার দেওয়া।');
     expect(b.lines[3]).toBe('এ পর্যন্ত খরচ ৳১২,৪০০, বিক্রি ৳১৮,০০০। লেখা হিসাবে এখন পর্যন্ত লাভ ৳৫,৬০০।');
     expect(b.lines[4]).toBe(
-      'আপনার কাছের ৩ জন কৃষক গত ১৪ দিনে আলু ফসলে নাবি ধসা (মড়ক) হয়েছে বলে জানিয়েছেন। সরকারি বাজারদর (ঢাকা, ১ ডিসেম্বর): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।'
+      'আপনার কাছের ৩ জন কৃষক গত ১৪ দিনে আলু ফসলে নাবি ধসা (মড়ক) হয়েছে বলে জানিয়েছেন। সরকারি বাজারদর (ঢাকা পাইকারি, ১ ডিসেম্বর): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।'
     );
   });
 
@@ -881,24 +881,30 @@ describe('ruleBriefing: lines', () => {
 
     it('writes the price with its bulletin date', () => {
       expect(lastLine({ price: { item: 'আলু', low: 25, high: 30, date: TODAY } })).toBe(
-        'সরকারি বাজারদর (ঢাকা, ১ ডিসেম্বর): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।'
+        'সরকারি বাজারদর (ঢাকা পাইকারি, ১ ডিসেম্বর): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।'
       );
     });
 
     it('says "latest" for an old bulletin, with its own day, and gives no day when it has none', () => {
       expect(lastLine({ price: { item: 'আলু', low: 25, high: 30, date: '2026-11-28', stale: true } })).toBe(
-        'সর্বশেষ সরকারি বাজারদর (ঢাকা, ২৮ নভেম্বর): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।'
+        'সর্বশেষ সরকারি বাজারদর (ঢাকা পাইকারি, ২৮ নভেম্বর): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।'
       );
-      expect(lastLine({ price: { item: 'আলু', low: 25, high: 30, date: null } })).toBe('সর্বশেষ সরকারি বাজারদর (ঢাকা): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।');
+      expect(lastLine({ price: { item: 'আলু', low: 25, high: 30, date: null } })).toBe('সর্বশেষ সরকারি বাজারদর (ঢাকা পাইকারি): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।');
       // Said stale with no day: still no day, and never today's.
       const noDay = lastLine({ price: { item: 'আলু', low: 25, high: 30, date: null, stale: true } });
-      expect(noDay).toBe('সর্বশেষ সরকারি বাজারদর (ঢাকা): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।');
+      expect(noDay).toBe('সর্বশেষ সরকারি বাজারদর (ঢাকা পাইকারি): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।');
       expect(noDay).not.toMatch(/১ ডিসেম্বর|আজ/);
+    });
+
+    it('says new harvest or old stock in Bangla too', () => {
+      expect(lastLine({ price: { item: 'New onion', low: 26, high: 35, date: '2026-12-01' } })).toBe(
+        'সরকারি বাজারদর (ঢাকা পাইকারি, ১ ডিসেম্বর): নতুন পেঁয়াজ, কেজি প্রতি ৳২৬ থেকে ৳৩৫।'
+      );
     });
 
     it('works out an old bulletin from its day even when the server did not say so', () => {
       const line = lastLine({ price: { item: 'আলু', low: 25, high: 30, date: '2026-11-30' } });
-      expect(line).toBe('সর্বশেষ সরকারি বাজারদর (ঢাকা, ৩০ নভেম্বর): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।');
+      expect(line).toBe('সর্বশেষ সরকারি বাজারদর (ঢাকা পাইকারি, ৩০ নভেম্বর): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।');
       expect(bfOf({ price: { item: 'আলু', low: 25, high: 30, date: '2026-11-30' } }).price).toMatchObject({ stale: true });
     });
 
@@ -925,13 +931,13 @@ describe('ruleBriefing: lines', () => {
 
     it('writes the price in English', () => {
       expect(lastLine({ price: { item: 'Potato', low: 25, high: 30, date: TODAY } }, 'en')).toBe(
-        'Official market price (Dhaka, 1 Dec): Potato, ৳25 to ৳30 per kg.'
+        'Official market price (Dhaka wholesale, 1 Dec): Potato, ৳25 to ৳30 per kg.'
       );
       expect(lastLine({ price: { item: 'Potato', low: 25, high: 30, date: '2026-11-28', stale: true } }, 'en')).toBe(
-        'Latest government price (Dhaka, 28 Nov): Potato, ৳25 to ৳30 per kg.'
+        'Latest government price (Dhaka wholesale, 28 Nov): Potato, ৳25 to ৳30 per kg.'
       );
       expect(lastLine({ price: { item: 'Potato', low: 25, high: 30, date: null } }, 'en')).toBe(
-        'Latest government price (Dhaka): Potato, ৳25 to ৳30 per kg.'
+        'Latest government price (Dhaka wholesale): Potato, ৳25 to ৳30 per kg.'
       );
     });
 
@@ -941,7 +947,7 @@ describe('ruleBriefing: lines', () => {
         price: { item: 'আলু', low: 25, high: 30, date: TODAY },
       });
       expect(line).toBe(
-        'আপনার কাছের ৯ জন কৃষক গত ১৪ দিনে টমেটো ফসলে একই সমস্যা হয়েছে বলে জানিয়েছেন। সরকারি বাজারদর (ঢাকা, ১ ডিসেম্বর): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।'
+        'আপনার কাছের ৯ জন কৃষক গত ১৪ দিনে টমেটো ফসলে একই সমস্যা হয়েছে বলে জানিয়েছেন। সরকারি বাজারদর (ঢাকা পাইকারি, ১ ডিসেম্বর): আলু, কেজি প্রতি ৳২৫ থেকে ৳৩০।'
       );
     });
 
@@ -2445,5 +2451,6 @@ describe('ruleBriefing on many random facts', () => {
         expect(briefingPrompt(bf, lang).user.length).toBeGreaterThan(50);
       }
     }
-  });
+    // 400 cases: about 2 s alone, more than the usual 5 s limit on a busy machine.
+  }, 30_000);
 });

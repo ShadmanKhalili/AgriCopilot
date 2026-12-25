@@ -103,9 +103,11 @@ describe('historyPoints', () => {
 
 describe('crops', () => {
   it('maps crops to the bulletin and knows which keep', () => {
-    expect(commodityForCrop('onion')).toEqual({ commodity: 'faridpur_onion', related: false });
-    expect(commodityForCrop('paddy')).toEqual({ commodity: 'dinajpur_rice', related: true });
-    expect(commodityForCrop('potato')).toBeNull();
+    expect(commodityForCrop('onion')).toBe('faridpur_onion');
+    expect(commodityForCrop('Potato')).toBe('munshiganj_potato');
+    // No source for these: never rice for paddy.
+    expect(commodityForCrop('paddy')).toBeNull();
+    expect(commodityForCrop('chili')).toBeNull();
     expect(commodityForCrop(null)).toBeNull();
     expect(isStorableCrop('potato')).toBe(true);
     expect(isStorableCrop('onion')).toBe(true);
@@ -211,10 +213,22 @@ describe('a bulletin that stopped updating', () => {
   });
 });
 
+describe('one trend, one kind of goods', () => {
+  it('starts again when the line changes from last season\'s stock to the new harvest', () => {
+    const on = (date: string, low: number, line: string): PriceHistoryDoc => ({
+      date,
+      dateSource: 'bulletin',
+      items: { faridpur_onion: { low, high: low + 10, unit: 'kg', line } },
+    });
+    const days = [on('2026-12-19', 36, 'Onion'), on('2026-12-20', 32, 'Onion'), on('2026-12-21', 25, 'New onion'), on('2026-12-22', 26, 'New onion')];
+    expect(historyPoints(days, 'faridpur_onion').map((p) => p.date)).toEqual(['2026-12-21', '2026-12-22']);
+  });
+});
+
 describe('CROP_TO_COMMODITY', () => {
   it('agrees with the bulletin lines the assistant uses for the same crop', () => {
-    for (const [crop, { commodity }] of Object.entries(CROP_TO_COMMODITY)) {
-      expect(CROP_COMMODITIES[crop.replace(/_(boro|aman)$/, '')], crop).toContain(commodity);
+    for (const [crop, commodity] of Object.entries(CROP_TO_COMMODITY)) {
+      expect(CROP_COMMODITIES[crop], crop).toContain(commodity);
     }
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchCommodities, parseBulletinDate, type BulletinItem } from './market-prices';
+import { matchCommodities, type BulletinItem } from './market-prices';
 
 const item = (name: string, low = 10, high = 20): BulletinItem => ({
   name,
@@ -40,26 +40,19 @@ describe('matchCommodities', () => {
   });
 });
 
-describe('parseBulletinDate', () => {
-  it('reads a labelled date, day first, in Bangla or ASCII digits', () => {
-    expect(parseBulletinDate('<div>তারিখ: ০১/১২/২০২৬</div>')).toBe('2026-12-01');
-    expect(parseBulletinDate('<p>Date: 30-11-2026</p>')).toBe('2026-11-30');
-    expect(parseBulletinDate('<span>তারিখঃ 2026-12-01</span>')).toBe('2026-12-01');
+describe('old stock and the new harvest', () => {
+  const both = [item('নতুন পেঁয়াজ', 26, 35), item('পুরোনো পেঁয়াজ', 25, 45), item('নতুন আলু', 20, 30), item('পুরোনো আলু', 14, 18)];
+
+  it('gives the crop its first line, the new harvest, and the old stock its own id', () => {
+    expect(find(both, 'faridpur_onion')?.item?.low).toBe(26);
+    expect(find(both, 'onion_old')?.item?.low).toBe(25);
+    expect(find(both, 'munshiganj_potato')?.item?.low).toBe(20);
+    expect(find(both, 'potato_old')?.item?.low).toBe(14);
   });
 
-  it('reads a date written with a month name', () => {
-    expect(parseBulletinDate('<h3>দৈনিক বাজারদর, ০১ ডিসেম্বর ২০২৬</h3>')).toBe('2026-12-01');
-    expect(parseBulletinDate('<h3>Daily prices, 1 December 2026</h3>')).toBe('2026-12-01');
-    expect(parseBulletinDate('<h3>29th Nov, 2026</h3>')).toBe('2026-11-29');
-  });
-
-  it('is null when the page prints no date (as the live page did on 1 Dec 2026), or only numbers that are not one', () => {
-    const live =
-      '<div class="input_label">তারিখ*</div><input type="text" id="date" name="date" readonly/>' +
-      '<span class="stockbox"><a href="#x">পেঁয়াজ - দেশী</a>:&nbsp;৬০.০০ - ৬৪.০০ <span>&#x25B2;০.০০%</span></span>' +
-      '<em>Need Help? Call Us +88 02 9114093</em>';
-    expect(parseBulletinDate(live)).toBeNull();
-    expect(parseBulletinDate('<p>Date: 31/02/2026</p>')).toBeNull();
-    expect(parseBulletinDate('')).toBeNull();
+  it('falls back to the only line there is', () => {
+    expect(find([item('পেঁয়াজ', 32, 46)], 'faridpur_onion')?.item?.low).toBe(32);
+    expect(find([item('পেঁয়াজ', 32, 46)], 'onion_old')?.found).toBe(false);
+    expect(find([item('পুরোনো আলু', 14, 18)], 'munshiganj_potato')?.item?.low).toBe(14);
   });
 });

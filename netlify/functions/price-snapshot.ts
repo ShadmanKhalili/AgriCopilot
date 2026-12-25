@@ -44,8 +44,8 @@ export default async (): Promise<Response> => {
 };
 
 /**
- * 06:15 UTC = 12:15 in Dhaka, once a day. DAM posts the day's prices during
- * office hours in the morning, so midday catches that day's bulletin; it also
- * keeps clear of the 05:30 briefing and 07:00 push runs (Dhaka).
+ * 12:15 UTC = 18:15 in Dhaka, once a day. The department posts the day's sheet
+ * between about 14:00 and 17:00; this also keeps clear of the 05:30 briefing
+ * and 07:00 push runs (Dhaka).
  */
-export const config: Config = { schedule: '15 6 * * *' };
+export const config: Config = { schedule: '15 12 * * *' };

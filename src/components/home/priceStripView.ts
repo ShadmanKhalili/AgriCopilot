@@ -3,8 +3,7 @@
  *
  * Pure: no React, no network. Only lines the government bulletin actually
  * carries are shown; nothing is invented. The farmer's main crop comes first
- * when the bulletin lists it (rice for a paddy grower), then fixed staples
- * (rice, onion, potato) when listed, up to MAX_ITEMS. A trend arrow is given
+ * when the bulletin lists it, then fixed staples (onion, potato) when listed, up to MAX_ITEMS. A trend arrow is given
  * only when the stored price history has enough days (`priceTrend`).
  */
 
@@ -20,7 +19,7 @@ import toBn from '../../utils/banglaNum';
 export const PRICE_STRIP_MAX_ITEMS = 3;
 
 /** Staples, in order, shown after the main crop when the bulletin lists them. */
-export const PRICE_STRIP_STAPLES = ['dinajpur_rice', 'faridpur_onion', 'munshiganj_potato'] as const;
+export const PRICE_STRIP_STAPLES = ['faridpur_onion', 'munshiganj_potato'] as const;
 
 export type StripTrend = 'up' | 'down' | 'flat';
 
@@ -33,7 +32,7 @@ export interface PriceStripItem {
   nameEn: string;
   low: number;
   high: number;
-  /** True for the farmer's main crop (or its related line, e.g. rice for paddy). */
+  /** True for the farmer's main crop. */
   mainCrop: boolean;
   /** Only when the stored history has enough recent days; otherwise null (no arrow). */
   trend: StripTrend | null;
@@ -48,14 +47,6 @@ export interface PriceStripView {
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** Short names for a small strip; anything else uses the bulletin's own name. */
-const SHORT_NAMES: Record<string, { bn: string; en: string }> = {
-  dinajpur_rice: { bn: 'মোটা চাল', en: 'Coarse rice' },
-  faridpur_onion: { bn: 'দেশি পেঁয়াজ', en: 'Deshi onion' },
-  pabna_chili: { bn: 'কাঁচা মরিচ', en: 'Green chilli' },
-  munshiganj_potato: { bn: 'আলু', en: 'Potato' },
-};
 
 const trendFor = (
   history: PriceHistoryDoc[] | null | undefined,
@@ -87,7 +78,7 @@ export const buildPriceStrip = ({
 }): PriceStripView | null => {
   if (!bulletin || !Array.isArray(bulletin.prices) || !bulletin.prices.length) return null;
 
-  const mainId = commodityForCrop(mainCrop)?.commodity ?? null;
+  const mainId = commodityForCrop(mainCrop);
   const order = [...(mainId ? [mainId] : []), ...PRICE_STRIP_STAPLES];
   const seen = new Set<string>();
   const items: PriceStripItem[] = [];
@@ -102,8 +93,8 @@ export const buildPriceStrip = ({
     if (!(Number.isFinite(low) && Number.isFinite(high) && low > 0 && high >= low)) continue;
     items.push({
       id,
-      nameBn: SHORT_NAMES[id]?.bn ?? (price.name || price.label),
-      nameEn: SHORT_NAMES[id]?.en ?? (price.label || price.name),
+      nameBn: price.name || price.label,
+      nameEn: price.label || price.name,
       low,
       high,
       mainCrop: id === mainId,
@@ -120,8 +111,8 @@ const BN_MONTHS = ['জানুয়ারি', 'ফেব্রুয়া�
 const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /**
- * "সরকারি দর, ৫ ডিসেম্বর" when the bulletin's date is known; otherwise
- * "সর্বশেষ সরকারি দর" with no date (the fetch day is not the bulletin's day).
+ * Whose price and which market, with the sheet's own date when it is known
+ * (the fetch day is not the sheet's day).
  */
 export const priceStripSourceLine = (bulletinDate: string | null, lang: 'bn' | 'en'): string => {
   if (bulletinDate && DATE_RE.test(bulletinDate)) {
@@ -129,11 +120,11 @@ export const priceStripSourceLine = (bulletinDate: string | null, lang: 'bn' | '
     const day = Number(bulletinDate.slice(8, 10));
     if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
       return lang === 'bn'
-        ? `সরকারি দর, ${toBn(day)} ${BN_MONTHS[month - 1]}`
-        : `Government price, ${day} ${EN_MONTHS[month - 1]}`;
+        ? `ঢাকার পাইকারি দর, সরকারি তালিকা, ${toBn(day)}\u00a0${BN_MONTHS[month - 1]}`
+        : `Dhaka wholesale, government list, ${day}\u00a0${EN_MONTHS[month - 1]}`;
     }
   }
-  return lang === 'bn' ? 'সর্বশেষ সরকারি দর' : 'Latest government price';
+  return lang === 'bn' ? 'ঢাকার পাইকারি দর, সরকারি তালিকা' : 'Dhaka wholesale, government list';
 };
 
 /** "৳৫০–৫৫/কেজি" (Bangla numerals) or "Tk 50–55/kg". */
