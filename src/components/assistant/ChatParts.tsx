@@ -4,6 +4,7 @@ import type { AssistantSource } from '../../constants/assistant';
 import { ASSISTANT_NAME } from '../../constants/assistant';
 import Card from '../ui/Card';
 import ListenButton from '../ui/ListenButton';
+import ScreenGuide from '../ui/ScreenGuide';
 import {
   exampleQuestions,
   helplineText,
@@ -33,8 +34,16 @@ const chipClass = (source: AssistantSource): string =>
     ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
     : 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200';
 
+interface BubbleProps {
+  item: ChatItem;
+  lang: ViewLang;
+  extras?: React.ReactNode;
+  /** Set for the answer to a spoken question: it is read out by itself, with these words. */
+  speakText?: string;
+}
+
 /** The assistant's answer: left side, white, with Listen and the sources it used. */
-function AssistantBubble({ item, lang, extras }: { item: ChatItem; lang: ViewLang; extras?: React.ReactNode }) {
+function AssistantBubble({ item, lang, extras, speakText }: BubbleProps) {
   const bn = lang === 'bn';
   const sources = sourcesForItem(item);
   return (
@@ -44,7 +53,12 @@ function AssistantBubble({ item, lang, extras }: { item: ChatItem; lang: ViewLan
         {item.text}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <ListenButton text={item.text} lang={lang} />
+        <ListenButton
+          text={speakText ?? item.text}
+          lang={lang}
+          autoPlay={speakText !== undefined}
+          className={speakText !== undefined ? 'min-h-[56px]! px-6! text-lg!' : ''}
+        />
         {sources.length > 0 && (
           <ul className="flex flex-wrap gap-1.5" aria-label={bn ? 'তথ্যের উৎস' : 'Where this comes from'}>
             {sources.map((source) => (
@@ -71,8 +85,12 @@ function AssistantBubble({ item, lang, extras }: { item: ChatItem; lang: ViewLan
  * One message. `extras` is what sits under an assistant answer: the cards that
  * ask before saving and the buttons that open a screen (see AnswerExtras).
  */
-export function MessageBubble({ item, lang, extras }: { item: ChatItem; lang: ViewLang; extras?: React.ReactNode }) {
-  return item.role === 'user' ? <UserBubble item={item} lang={lang} /> : <AssistantBubble item={item} lang={lang} extras={extras} />;
+export function MessageBubble({ item, lang, extras, speakText }: BubbleProps) {
+  return item.role === 'user' ? (
+    <UserBubble item={item} lang={lang} />
+  ) : (
+    <AssistantBubble item={item} lang={lang} extras={extras} speakText={speakText} />
+  );
 }
 
 /** Shown while the answer is on its way. */
@@ -95,12 +113,15 @@ export function ThinkingBubble({ lang }: { lang: ViewLang }) {
   );
 }
 
-/** A question that got no answer: what went wrong, and how to go on. */
-export function FailureCard({ view, lang, onRetry }: { view: ErrorView; lang: ViewLang; onRetry: () => void }) {
+/** A question that got no answer: what went wrong, and how to go on. Said aloud when the question was spoken. */
+export function FailureCard({ view, lang, onRetry, spoken = false }: { view: ErrorView; lang: ViewLang; onRetry: () => void; spoken?: boolean }) {
   const bn = lang === 'bn';
   return (
     <div role="alert" className="rounded-2xl border-2 border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-4 space-y-3">
-      <p className="text-base font-bold leading-snug text-stone-900 dark:text-white">{view.text}</p>
+      <div className="flex items-start gap-3">
+        <p className="flex-1 min-w-0 text-base font-bold leading-snug text-stone-900 dark:text-white">{view.text}</p>
+        <ListenButton text={view.text} lang={lang} variant="icon" autoPlay={spoken} className="shrink-0" />
+      </div>
       {(view.canRetry || view.showHelpline) && (
         <div className="flex flex-wrap gap-2">
           {view.canRetry && (
@@ -149,7 +170,7 @@ export function EmptyState({
           <span className="shrink-0 w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-950 flex items-center justify-center" aria-hidden="true">
             <MessageCircle className="w-6 h-6 text-emerald-700 dark:text-emerald-400" />
           </span>
-          <div className="min-w-0">
+          <div className="flex-1 min-w-0">
             <h2 className="text-xl font-bold leading-snug text-stone-900 dark:text-white">{bn ? `আমি ${name}` : `I am ${name}`}</h2>
             <p className="mt-1 text-base leading-relaxed text-stone-700 dark:text-stone-300">
               {bn
@@ -157,6 +178,7 @@ export function EmptyState({
                 : 'Ask me about what to do today, the weather, market prices or your costs. You can speak or type.'}
             </p>
           </div>
+          <ScreenGuide id="assistant" lang={lang} />
         </div>
 
         <p className="mt-4 text-base font-bold text-stone-900 dark:text-white">{bn ? 'যেমন জিজ্ঞাসা করতে পারেন:' : 'For example:'}</p>

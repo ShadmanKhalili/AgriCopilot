@@ -11,7 +11,7 @@ Checked on the live app, signed out, Bangla, Simple view, 375px, with every word
 6. **Messages that pop up** (about 160 error messages in the code) are written only.
 
 ## Plan
-**Step 1. Make the voice we have work.** No new service, no AI, no cost.
+**Step 1. Make the voice we have work.** No new service, no AI, no cost. **Built 25 December 2026** (branch `voice-for-non-readers`), tried only on pretend phones: no real phone, no signed-in chat, nobody has listened to it yet. A phone counts as silent when no sound has begun after 5 seconds.
 - A question asked by voice is answered by voice, with a big Stop button. Typed questions stay quiet.
 - One Listen button at the top of each screen in point 1: what this screen does and what to tap.
 - Prices, dates and units turned into words before they are spoken, in one place (`utils/speech.ts`).

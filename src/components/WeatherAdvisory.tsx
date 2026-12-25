@@ -25,6 +25,7 @@ import { addDaysToDateString } from '../utils/farmTaskDates';
 import { isSafeSprayWindowHour, localHourOf, rainAhead } from '../../netlify/functions/_shared/spray-window';
 import Disclosure from './ui/Disclosure';
 import Card from './ui/Card';
+import ScreenGuide from './ui/ScreenGuide';
 import TodayCard from './weather/TodayCard';
 import WeekStrip from './weather/WeekStrip';
 import { useOnReturn } from '../hooks/useOnReturn';
@@ -782,7 +783,10 @@ export default function WeatherAdvisory({ lang, globalLocation, setGlobalLocatio
       className="space-y-4 md:space-y-6 w-full"
     >
       {simple ? (
-        <h1 className="text-2xl font-bold text-stone-900 dark:text-white">{bn ? 'আবহাওয়া ও খামারের কাজ' : 'Weather and farm work'}</h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold text-stone-900 dark:text-white">{bn ? 'আবহাওয়া ও খামারের কাজ' : 'Weather and farm work'}</h1>
+          {!globalLocation && <ScreenGuide id="weather" lang={lang} />}
+        </div>
       ) : (
       <div className="bg-white dark:bg-stone-900 rounded-2xl p-4 md:p-6 border border-stone-200/80 dark:border-stone-800 mb-4 md:mb-6 shadow-xs">
         <div className="flex items-center space-x-3 md:space-x-4">

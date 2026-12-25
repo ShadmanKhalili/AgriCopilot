@@ -20,6 +20,7 @@ import {
 import toast from 'react-hot-toast';
 import { signInErrorText } from '../utils/authErrors';
 import { useAuth } from './AuthProvider';
+import ScreenGuide from './ui/ScreenGuide';
 import ConsultationRoom from './ConsultationRoom';
 import ExpertOnboarding from './ExpertOnboarding';
 import ExpertRequestWizard from './ExpertRequestWizard';
@@ -321,10 +322,13 @@ export default function ExpertHub({ lang, requestSeed, onClearRequestSeed }: Exp
           <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
             <HeartHandshake className="w-7 h-7" />
           </div>
-          <div className="min-w-0">
-            <h1 className="font-black text-xl sm:text-2xl leading-tight">
-              {bn ? 'মানুষ বিশেষজ্ঞ সহায়তা' : 'Human Expert Help'}
-            </h1>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-start justify-between gap-3">
+              <h1 className="font-black text-xl sm:text-2xl leading-tight">
+                {bn ? 'মানুষ বিশেষজ্ঞ সহায়তা' : 'Human Expert Help'}
+              </h1>
+              {!isExpert && <ScreenGuide key={user ? 'in' : 'out'} id={user ? 'expert' : 'expertStart'} lang={lang} onDark />}
+            </div>
             <p className="mt-1.5 text-sm font-medium text-emerald-50/90 leading-relaxed">
               {bn
                 ? 'এআই-এর পরের ধাপ — উপজেলা কৃষি অফিসার, কৃষি এনজিওর মাঠকর্মী ও যাচাইকৃত বিশেষজ্ঞ। আপনি অনুমতি দিলে তবেই তিনি আপনার খামারের তথ্য দেখতে পাবেন।'

@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canListen, canSpeak, hasVoiceForLang, plainSpeechText, speakChecked, speakWithBrowser, startListening } from './speech';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SILENT_AFTER_MS, canListen, canSpeak, hasVoiceForLang, plainSpeechText, speakChecked, speakWithBrowser, startListening, stopSpeaking } from './speech';
 
 describe('plainSpeechText', () => {
   it('removes markdown marks so they are not read out', () => {
@@ -83,6 +83,81 @@ describe('speakChecked with a fake speech engine', () => {
     const speak = install([{ lang: 'en-US' }]);
     expect(await speakChecked('rice', 'en')).toBe('started');
     expect(speak).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('noticing that nothing is heard', () => {
+  let said: any[];
+  beforeEach(() => {
+    vi.useFakeTimers();
+    said = [];
+    vi.stubGlobal('window', {
+      speechSynthesis: { getVoices: () => [{ lang: 'bn-BD' }], cancel: vi.fn(), speak: (u: any) => said.push(u), addEventListener: vi.fn(), removeEventListener: vi.fn() },
+    });
+    vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text: string) {} });
+  });
+  afterEach(() => {
+    stopSpeaking();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const speak = (text = 'ধান') => {
+    const seen = { onProblem: vi.fn(), onEnd: vi.fn(), onStart: vi.fn() };
+    expect(speakWithBrowser(text, 'bn', seen)).toBe(true);
+    return { ...seen, utterance: said[said.length - 1] };
+  };
+
+  it('says so when no sound has begun in time, and lets a slow voice still begin', () => {
+    const { onProblem, onStart, utterance } = speak();
+    vi.advanceTimersByTime(SILENT_AFTER_MS - 1);
+    expect(onProblem).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(onProblem).toHaveBeenCalledWith('silent');
+    utterance.onstart();
+    expect(onStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing when the voice began', () => {
+    const { onProblem, onEnd, utterance } = speak();
+    utterance.onstart();
+    vi.advanceTimersByTime(60000);
+    utterance.onend();
+    expect(onProblem).not.toHaveBeenCalled();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so when the phone "finishes" at once without beginning', () => {
+    const { onProblem, onEnd, utterance } = speak();
+    vi.advanceTimersByTime(20);
+    utterance.onend();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(onProblem).toHaveBeenCalledWith('silent');
+  });
+
+  it('tells a broken voice from a browser that wants a tap first', () => {
+    const broken = speak();
+    broken.utterance.onerror({ error: 'synthesis-failed' });
+    expect(broken.onProblem).toHaveBeenCalledWith('failed');
+    const blocked = speak();
+    blocked.utterance.onerror({ error: 'not-allowed' });
+    expect(blocked.onProblem).toHaveBeenCalledWith('blocked');
+  });
+
+  it('is quiet when the farmer stops it, or another text takes over', () => {
+    const stopped = speak();
+    stopSpeaking();
+    stopped.utterance.onerror({ error: 'canceled' });
+    const first = speak('এক');
+    const second = speak('দুই');
+    first.utterance.onerror({ error: 'interrupted' });
+    second.utterance.onstart();
+    vi.advanceTimersByTime(60000);
+    [stopped, first, second].forEach(({ onProblem }) => expect(onProblem).not.toHaveBeenCalled());
+    expect(first.onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends prices to the voice as words', () => {
+    expect(speak('**টমেটো** ৳৮০–৯০/কেজি').utterance.text).toBe('টমেটো প্রতি কেজি ৮০ থেকে ৯০ টাকা');
   });
 });
 

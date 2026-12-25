@@ -11,8 +11,9 @@ import { useUiMode } from '../../context/useUiMode';
 import { askAssistant, isAssistantAbort, type AssistantErrorKind } from '../../services/assistant';
 import { getTodayReading } from '../../hooks/useTodayWeather';
 import { appendMessage, clearThread, getOrCreateMainThread, listMessages } from '../../services/assistantThreads';
-import { answerToolCalls, lateFailureMessage, proposalToolCall, resultMessage } from '../../services/assistantActions';
+import { answerToolCalls, describeProposal, lateFailureMessage, proposalToolCall, resultMessage } from '../../services/assistantActions';
 import Card from '../ui/Card';
+import ScreenGuide from '../ui/ScreenGuide';
 import { AnswerExtras } from './AnswerExtras';
 import { AskBar } from './AskBar';
 import { EmptyState, FailureCard, MessageBubble, ThinkingBubble } from './ChatParts';
@@ -20,6 +21,7 @@ import { useProposalFlow, type CardEnd } from './useProposalFlow';
 import {
   LOAD_TIMEOUT_MS,
   SAVE_TIMEOUT_MS,
+  answerSpeech,
   buildHistory,
   cardOutcome,
   carryLiveExtras,
@@ -127,6 +129,8 @@ export default function AssistantScreen({
   const [failure, setFailure] = useState<Failure | null>(null);
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [clearing, setClearing] = useState(false);
+  /** The newest answer to a spoken question, read out by itself. A saved conversation opened again is not. */
+  const [speakKey, setSpeakKey] = useState<string | null>(null);
   const [guestBusy, setGuestBusy] = useState(false);
   const [guestError, setGuestError] = useState<string | null>(null);
 
@@ -344,6 +348,7 @@ export default function AssistantScreen({
     pendingRef.current = true;
     setPending(true);
     setFailure(null);
+    setSpeakKey(null);
     try {
       const position = requestLocation(location);
       // The same reading Home shows (its cache), so "can I spray today" and the Home card agree.
@@ -378,6 +383,7 @@ export default function AssistantScreen({
         ...(openScreens.length > 0 ? { openScreens } : {}),
       };
       setItems((current) => [...current, answer]);
+      if (spec.channel === 'voice') setSpeakKey(answer.key);
       unsyncedRef.current.add(answer.key);
       void persistAnswer(spec, answer);
     } catch (error) {
@@ -478,6 +484,8 @@ export default function AssistantScreen({
       saved: true,
     };
     setItems((current) => [...current, entry]);
+    // The farmer is talking with the assistant: say that it was saved, or was not.
+    setSpeakKey((current) => (current ? entry.key : null));
     unsyncedRef.current.add(entry.key);
     void persistResult(entry, answerKey, gen);
   };
@@ -546,7 +554,10 @@ export default function AssistantScreen({
   if (!uid) {
     return (
       <div ref={rootRef} className="max-w-xl mx-auto w-full space-y-4">
-        <h1 className="text-2xl font-bold text-stone-900 dark:text-white">{name}</h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold text-stone-900 dark:text-white">{name}</h1>
+          <ScreenGuide id="assistantStart" lang={lang} />
+        </div>
         {initialText && (
           <Card className="space-y-1" role="note">
             <p className="text-base font-bold text-emerald-800 dark:text-emerald-300">
@@ -706,6 +717,7 @@ export default function AssistantScreen({
                 key={item.key}
                 item={item}
                 lang={lang}
+                speakText={item.key === speakKey ? answerSpeech(item, lang, (proposal) => describeProposal(proposal, lang)) : undefined}
                 extras={
                   item.role === 'assistant' && hasAnswerExtras(item) ? (
                     <AnswerExtras
@@ -725,7 +737,7 @@ export default function AssistantScreen({
         )}
 
         {pending && <ThinkingBubble lang={lang} />}
-        {failure && <FailureCard view={errorView(failure.kind, lang)} lang={lang} onRetry={retry} />}
+        {failure && <FailureCard view={errorView(failure.kind, lang)} lang={lang} onRetry={retry} spoken={failure.channel === 'voice'} />}
         <div ref={endRef} aria-hidden="true" />
       </div>
 

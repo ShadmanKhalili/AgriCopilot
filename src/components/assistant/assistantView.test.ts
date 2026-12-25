@@ -4,6 +4,7 @@ import {
   HISTORY_TEXT_MAX,
   QUESTION_MAX,
   SAVE_TEXT_MAX,
+  answerSpeech,
   buildHistory,
   chatItemFromThread,
   cleanQuestion,
@@ -24,6 +25,7 @@ import {
   SOURCE_BY_TOOL,
   type ChatItem,
 } from './assistantView';
+import type { AssistantProposal } from '../../constants/assistant';
 import { safetyBlockMessage } from '../../utils/safetyBlock';
 
 const item = (over: Partial<ChatItem> & Pick<ChatItem, 'key' | 'role'>): ChatItem => ({
@@ -361,6 +363,26 @@ describe('sourcesForItem', () => {
       expect(sourceLabel(source, 'bn')).toMatch(/[ঀ-৿]/);
       expect(sourceLabel(source, 'en')).toMatch(/[A-Za-z]/);
     }
+  });
+});
+
+describe('answerSpeech', () => {
+  const describeCard = () => ({ title: 'খরচ ৳500', lines: ['সার'] });
+  const proposal = (kind: string) => ({ id: 'p1', kind }) as unknown as AssistantProposal;
+
+  it('reads the answer alone when nothing else is on the card', () => {
+    expect(answerSpeech({ text: ' আজ স্প্রে করতে পারেন। ', sources: ['rules'] }, 'bn', describeCard)).toBe('আজ স্প্রে করতে পারেন।');
+  });
+
+  it('says that an AI estimate may be wrong', () => {
+    expect(answerSpeech({ text: 'উত্তর।', sources: ['ai_estimate'] }, 'bn', describeCard)).toContain('এআই-এর অনুমান');
+    expect(answerSpeech({ text: 'Answer.', sources: ['ai_estimate'] }, 'en', describeCard)).toContain('may be wrong');
+  });
+
+  it('reads what it asks to save, but leaves a sowing date to its own card', () => {
+    const spoken = answerSpeech({ text: 'উত্তর।', proposals: [proposal('add_expense')] }, 'bn', describeCard);
+    expect(spoken).toContain('খরচ ৳৫০০');
+    expect(answerSpeech({ text: 'উত্তর।', proposals: [proposal('set_sowing_date')] }, 'bn', describeCard)).toBe('উত্তর।');
   });
 });
 

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Camera, Loader2, Mic, Send, Video } from 'lucide-react';
-import { canListen, startListening, stopSpeaking } from '../../utils/speech';
+import { canListen, speakWithBrowser, startListening, stopSpeaking } from '../../utils/speech';
 import { QUESTION_MAX, cleanQuestion } from './assistantView';
 
 interface AskBarProps {
@@ -98,6 +98,13 @@ export function AskBar({ lang, onAsk, disabled = false, compact = false, placeho
     }
   };
 
+  /** Say why the microphone did not work, on the screen and aloud: the farmer was talking, not reading. */
+  const tellMicError = (code: string) => {
+    const message = micErrorText(code, bn);
+    setHint(message);
+    if (message) speakWithBrowser(message, lang);
+  };
+
   /** Stop listening and drop whatever it was about to deliver. */
   const cancelListening = useCallback(() => {
     sessionRef.current += 1;
@@ -156,7 +163,7 @@ export function AskBar({ lang, onAsk, disabled = false, compact = false, placeho
         if (session !== sessionRef.current || !mountedRef.current) return;
         failed = true;
         if (code === 'not-allowed') gestureRetryRef.current = true;
-        setHint(micErrorText(code, bn));
+        tellMicError(code);
       },
       onEnd: () => {
         if (session !== sessionRef.current) return;
@@ -165,7 +172,7 @@ export function AskBar({ lang, onAsk, disabled = false, compact = false, placeho
         if (!mountedRef.current) return;
         setPhase('idle');
         setInterim('');
-        if (!delivered && !failed) setHint(micErrorText('no-speech', bn));
+        if (!delivered && !failed) tellMicError('no-speech');
       },
     });
     if (!stop) {

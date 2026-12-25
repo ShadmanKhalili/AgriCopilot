@@ -6,6 +6,8 @@
  * `generateSpeech` themselves and fall back to `speakWithBrowser`.
  */
 
+import { spokenWords } from './spokenText';
+
 export type SpeechLang = 'bn' | 'en';
 
 const localeFor = (lang: SpeechLang): string => (lang === 'bn' ? 'bn-BD' : 'en-US');
@@ -23,10 +25,33 @@ export const plainSpeechText = (text: string): string =>
 export const canSpeak = (): boolean =>
   typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
 
+/**
+ * Why nothing is heard although the phone took the text: no sound began in time,
+ * the voice gave up, or the browser wants a tap on the page first.
+ */
+export type SpeechProblem = 'silent' | 'failed' | 'blocked';
+
 export interface SpeakOptions {
   rate?: number;
   onEnd?: () => void;
+  /** The voice has really begun. May still come after a `silent` problem on a slow phone. */
+  onStart?: () => void;
+  onProblem?: (problem: SpeechProblem) => void;
 }
+
+/** A phone that has not begun to speak after this is treated as silent. Loading a voice can take a few seconds. */
+export const SILENT_AFTER_MS = 5000;
+const ENDED_AT_ONCE_MS = 300;
+
+/** The wait for the voice now speaking to begin; ended by a new text, a stop, or any sign of life. */
+let silenceTimer: ReturnType<typeof setTimeout> | null = null;
+const endSilenceWatch = () => {
+  if (silenceTimer) clearTimeout(silenceTimer);
+  silenceTimer = null;
+};
+
+/** Kept so the browser does not drop the text (and its end event) while it is being read. */
+let currentUtterance: SpeechSynthesisUtterance | null = null;
 
 /** What happened when we tried to read aloud. */
 export type SpeakResult = 'started' | 'no-voice' | 'unsupported';
@@ -88,19 +113,54 @@ export const waitForVoices = (timeoutMs = 1000): Promise<SpeechSynthesisVoice[]>
  */
 export const speakWithBrowser = (text: string, lang: SpeechLang, options: SpeakOptions = {}): boolean => {
   if (!canSpeak()) return false;
-  const plain = plainSpeechText(text);
+  const plain = spokenWords(plainSpeechText(text), lang);
   if (!plain) return false;
   try {
     const voices = installedVoices();
     // An empty list may just mean the voices are still loading, so only a loaded list can say no.
     if (voices.length > 0 && !hasVoiceForLang(voices, lang)) return false;
+    endSilenceWatch();
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(plain);
     utterance.lang = localeFor(lang);
     utterance.rate = options.rate ?? 0.95;
-    if (options.onEnd) {
-      utterance.onend = options.onEnd;
-      utterance.onerror = options.onEnd;
+    // Events of a text that was replaced must not end the watch of the new one.
+    const isCurrent = () => currentUtterance === utterance;
+    const askedAt = Date.now();
+    let begun = false;
+    utterance.onstart = () => {
+      begun = true;
+      if (isCurrent()) endSilenceWatch();
+      options.onStart?.();
+    };
+    const finish = () => {
+      if (isCurrent()) {
+        endSilenceWatch();
+        currentUtterance = null;
+      }
+      options.onEnd?.();
+    };
+    utterance.onend = () => {
+      const wasCurrent = isCurrent();
+      finish();
+      // "Finished" at once, without ever beginning: nothing was said.
+      if (wasCurrent && !begun && Date.now() - askedAt < ENDED_AT_ONCE_MS) options.onProblem?.('silent');
+    };
+    utterance.onerror = (event) => {
+      const code = String(event?.error || '');
+      const wasCurrent = isCurrent();
+      finish();
+      // Stopped by the farmer or by the next text: nothing went wrong.
+      if (!wasCurrent || code === 'canceled' || code === 'interrupted') return;
+      options.onProblem?.(code === 'not-allowed' ? 'blocked' : 'failed');
+    };
+    currentUtterance = utterance;
+    if (options.onProblem) {
+      // The text is not cancelled: a slow voice may still begin, and then onStart says so.
+      silenceTimer = setTimeout(() => {
+        silenceTimer = null;
+        if (isCurrent()) options.onProblem?.('silent');
+      }, SILENT_AFTER_MS);
     }
     window.speechSynthesis.speak(utterance);
     return true;
@@ -127,6 +187,8 @@ export const speakChecked = async (text: string, lang: SpeechLang, options: Spea
 };
 
 export const stopSpeaking = (): void => {
+  endSilenceWatch();
+  currentUtterance = null;
   if (!canSpeak()) return;
   try {
     window.speechSynthesis.cancel();

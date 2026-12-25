@@ -20,6 +20,8 @@ const LiveMandiTicker = lazy(() =>
 // The area picker carries the full list of districts and upazilas.
 const RegionModal = lazyWithRetry(() => import('./RegionModal'));
 // Rarely opened, and long: kept out of the main script.
+// Loaded when shown: it brings the reading-aloud code, which the first screen does not need.
+const ScreenGuide = lazyWithRetry(() => import('./ui/ScreenGuide'));
 const LegalModal = lazyWithRetry(() => import('./LegalModal'));
 const Onboarding = lazyWithRetry(() => import('./Onboarding'));
 
@@ -589,7 +591,14 @@ export default function Layout() {
 
   const areaNeeded = (
     <div className="max-w-md mx-auto w-full text-center space-y-3 rounded-3xl bg-white dark:bg-[#0c1c13] border border-stone-200 dark:border-emerald-900/50 p-6 mt-4">
-      <MapPin className="w-10 h-10 mx-auto text-amber-600" aria-hidden="true" />
+      <div className="relative">
+        <MapPin className="w-10 h-10 mx-auto text-amber-600" aria-hidden="true" />
+        <div className="absolute -top-2 -right-2">
+          <Suspense fallback={null}>
+            <ScreenGuide id="areaNeeded" lang={lang} />
+          </Suspense>
+        </div>
+      </div>
       <p className="text-lg font-bold text-stone-900 dark:text-white">
         {lang === 'bn' ? 'আগে আপনার এলাকা বেছে নিন' : 'Choose your area first'}
       </p>
