@@ -710,7 +710,7 @@ const priceSection = (facts: FarmerFacts): Section => {
   else if (p === null) lines.push(`- Market price for ${cropText}: not in the official bulletin today (do not guess a price)`);
   else {
     const unit = txt(p.unit, 20) || 'BDT/kg';
-    const change = isNum(p.changePct) ? `, ${p.changePct >= 0 ? 'up' : 'down'} ${Math.abs(p.changePct)}% on the day before` : '';
+    const change = isNum(p.changePct) ? `, ${p.changePct >= 0 ? 'up' : 'down'} ${Math.abs(p.changePct)}% on a week earlier` : '';
     const stale = p.stale ? ' (OLDER than today: the bulletin has not updated)' : '';
     lines.push(
       `- ${txt(p.item, 60)}: ${p.low}-${p.high} ${unit} on ${p.date ?? 'an unknown date'}${change}${stale}`

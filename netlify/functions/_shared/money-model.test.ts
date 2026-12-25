@@ -298,7 +298,7 @@ describe('seasonForecast: confidence', () => {
     expect(dhaka.confidence).toBe('medium');
     expect(dhaka.expectedNet!.low).toBeLessThan(local.expectedNet!.low);
     expect(dhaka.expectedNet!.high).toBe(local.expectedNet!.high);
-    expect(forecastSpeech(dhaka, 'পেঁয়াজ', 'bn')).toContain('ঢাকার বাজারদর');
+    expect(forecastSpeech(dhaka, 'পেঁয়াজ', 'bn')).toContain('ঢাকার পাইকারি দাম');
   });
 });
 

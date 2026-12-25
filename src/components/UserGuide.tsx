@@ -47,7 +47,7 @@ const GUIDE: { icon: React.ComponentType<{ className?: string }>; name: Text; st
     icon: TrendingUp,
     name: NAMES.market,
     steps: [
-      { bn: 'বেচার আগে কাছের দুই-তিনটি বাজারে দাম জেনে নিন। সরকারি দৈনিক দামের পাতা খোলার বোতাম এখানে আছে।', en: 'Ask the price at two or three nearby markets before you sell. A button here opens the government page of daily prices.' },
+      { bn: 'পেঁয়াজ ও আলুর ঢাকার পাইকারি দাম এখানে দেখুন (সরকারি তালিকা)। বেচার আগে কাছের দুই-তিনটি বাজারেও দাম জেনে নিন।', en: 'See Dhaka wholesale prices for onion and potato here (government list). Ask at two or three nearby markets too before you sell.' },
       { bn: 'আপনি কত দামে বেচলেন, জানালে এলাকার অন্য কৃষকের কাজে লাগে।', en: 'Report the price you got; it helps other farmers near you.' },
     ],
   },

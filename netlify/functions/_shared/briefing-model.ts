@@ -26,6 +26,7 @@ import type { ActionKind, ActionStatus } from './farm-actions.ts';
 import { AREA_WINDOW_DAYS } from './area-model.ts';
 import { DUE_SOON_DAYS, OPEN_TASKS_SHOWN, calendarKeyFor, cropDisplayName, dhakaDay, type FarmerFacts } from './farmer-context.ts';
 import type { PushMessage } from './push-send.ts';
+import { LINE_NAMES_BN } from './price-trend.ts';
 import { stepKinds, verdictStopsStep } from './step-kinds.ts';
 import { OVERDUE_WINDOW_DAYS, daysBefore } from './task-reminders.ts';
 import { CROP_SCHEDULES } from '../../../src/data/cropCalendars.ts';
@@ -724,7 +725,7 @@ const buildPrice = (f: FarmerFacts, today: string): BriefingPrice | null => {
   if (!unit) return null;
   const crop = f.season?.crop || f.profile?.mainCrop || '';
   const fallback = crop ? cropNames(crop) : { bn: null, en: null };
-  const bn = itemText && hasBengali(itemText) ? itemText : fallback.bn;
+  const bn = itemText && hasBengali(itemText) ? itemText : (LINE_NAMES_BN[itemText ?? ''] ?? fallback.bn);
   const en = itemText && !hasBengali(itemText) && LATIN_LETTER.test(itemText) ? itemText : fallback.en;
   if (!bn && !en) return null;
   const date = isRealDay(p.date) ? p.date : null;
@@ -885,10 +886,10 @@ const priceSentence = (p: BriefingPrice, lang: BriefingLang): string | null => {
   const day = p.date ? dayLabel(p.date, lang) : '';
   const latest = p.stale || !day;
   if (lang === 'bn') {
-    const tag = ['ঢাকা', day].filter(Boolean).join(', ');
+    const tag = ['ঢাকা পাইকারি', day].filter(Boolean).join(', ');
     return `${latest ? 'সর্বশেষ ' : ''}সরকারি বাজারদর (${tag}): ${item}, ${unit} প্রতি ${range}।`;
   }
-  const tag = ['Dhaka', day].filter(Boolean).join(', ');
+  const tag = ['Dhaka wholesale', day].filter(Boolean).join(', ');
   return `${latest ? 'Latest government price' : 'Official market price'} (${tag}): ${item}, ${range} per ${unit}.`;
 };
 

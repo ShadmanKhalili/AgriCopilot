@@ -1,69 +1,58 @@
 /**
- * Which line of the government price bulletin belongs to which crop, and how
- * to say it plainly.
+ * What the government's daily price sheet says about one crop, and how to say
+ * it plainly.
  *
- * The Department of Agricultural Marketing (DAM) daily bulletin is a price
- * range (lowest to highest, taka per kg) seen in Dhaka markets. It is not a
- * farm-gate price, and it is not split into "wholesale" and "retail". It
- * carries onion and green chilli, and rice (not paddy); it does not carry
- * tomato, potato, brinjal, maize, mustard, jute, watermelon or betel leaf.
+ * The price is the Department of Agricultural Marketing's (DAM) Dhaka WHOLESALE
+ * range, lowest to highest, taka per kg. It is not a farm-gate price. Only onion
+ * and potato have a source today (`commodityForCrop`).
  *
  * Kept free of React and network code so it can be unit-tested.
  */
 
 import type { BulletinPrice, OfficialBulletin } from '../services/marketPrices';
+import { commodityForCrop } from '../../netlify/functions/_shared/price-trend';
 import { KG_PER_MON } from './seasonMath';
 
-export interface CropBulletinLink {
-  /** Commodity id in the bulletin (see netlify/functions/_shared/market-prices.ts). */
-  bulletinId: string;
-  /**
-   * True when the bulletin line is a related product, not the crop itself
-   * (rice for a paddy grower). Such a price must never be used as the
-   * crop's own price.
-   */
-  related: boolean;
-}
-
-/**
- * Crop keys used by the Market screen, the main-crop picker and the profit
- * calculator, mapped to the bulletin.
- */
-const CROP_TO_BULLETIN: Record<string, CropBulletinLink> = {
-  chili: { bulletinId: 'pabna_chili', related: false },
-  onion: { bulletinId: 'faridpur_onion', related: false },
-  paddy: { bulletinId: 'dinajpur_rice', related: true },
-  paddy_boro: { bulletinId: 'dinajpur_rice', related: true },
-  paddy_aman: { bulletinId: 'dinajpur_rice', related: true },
-};
-
-export const bulletinLinkForCrop = (crop: string | null | undefined): CropBulletinLink | null =>
-  (crop && CROP_TO_BULLETIN[crop.toLowerCase()]) || null;
+/** Last season's stock, priced on its own line while old and new are both on sale. */
+const OLD_STOCK: Record<string, string> = { faridpur_onion: 'onion_old', munshiganj_potato: 'potato_old' };
 
 export type CropPriceState =
-  /** The bulletin carries this crop. */
-  | { kind: 'official'; price: BulletinPrice; related: false; fetchedAt: string; stale: boolean; bulletinDate: string | null }
-  /** The bulletin carries a related product only (rice for paddy). */
-  | { kind: 'related'; price: BulletinPrice; related: true; fetchedAt: string; stale: boolean; bulletinDate: string | null }
-  /** The bulletin does not list this crop at all. */
+  | {
+      kind: 'official';
+      /** The new harvest while the sheet lists it, else the only line there is. */
+      price: BulletinPrice;
+      /** The old stock, when it has its own line. */
+      oldStock: BulletinPrice | null;
+      fetchedAt: string;
+      stale: boolean;
+      bulletinDate: string | null;
+    }
+  /** The sheet covers this crop, but no price on it could be proven that day. */
+  | { kind: 'not_read' }
+  /** The app has no government price source for this crop. */
   | { kind: 'not_listed' }
-  /** No bulletin could be loaded. */
+  /** No sheet could be loaded. */
   | { kind: 'unavailable' };
 
-/** What the bulletin says about one crop. */
+/** What the sheet says about one crop. */
 export const cropPriceFromBulletin = (
   bulletin: OfficialBulletin | null,
   crop: string | null | undefined
 ): CropPriceState => {
+  const id = commodityForCrop(crop);
+  if (!id) return { kind: 'not_listed' };
   if (!bulletin) return { kind: 'unavailable' };
-  const link = bulletinLinkForCrop(crop);
-  if (!link) return { kind: 'not_listed' };
-  const price = bulletin.prices.find((p) => p.id === link.bulletinId);
-  if (!price) return { kind: 'not_listed' };
-  const base = { price, fetchedAt: bulletin.fetchedAt, stale: bulletin.stale, bulletinDate: bulletin.bulletinDate ?? null };
-  return link.related
-    ? { kind: 'related', related: true, ...base }
-    : { kind: 'official', related: false, ...base };
+  const price = bulletin.prices.find((p) => p.id === id);
+  if (!price) return { kind: 'not_read' };
+  const old = bulletin.prices.find((p) => p.id === OLD_STOCK[id]);
+  return {
+    kind: 'official',
+    price,
+    oldStock: old && old.name !== price.name ? old : null,
+    fetchedAt: bulletin.fetchedAt,
+    stale: bulletin.stale,
+    bulletinDate: bulletin.bulletinDate ?? null,
+  };
 };
 
 /** A per-kg price as a per-mon (40 kg) price. */

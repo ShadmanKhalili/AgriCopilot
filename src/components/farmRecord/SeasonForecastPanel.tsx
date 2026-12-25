@@ -61,8 +61,6 @@ function useBulletinPrice(crop: string): MarketPriceInput | null {
     setPrice(null);
     (async () => {
       const view = await import('../../utils/marketPriceView');
-      const link = view.bulletinLinkForCrop(crop);
-      if (!link || link.related) return;
       const bulletin = await loadBulletin();
       const state = view.cropPriceFromBulletin(bulletin, crop);
       // An old copy is not a price to forecast with.

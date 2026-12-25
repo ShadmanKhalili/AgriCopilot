@@ -363,7 +363,7 @@ const soilReason = (
 
 const priceReason = (benchmark: CropBenchmark | undefined, price: PriceInput | undefined): Scored | null => {
   if (!benchmark) return null;
-  // The bulletin is a Dhaka market range, not a farm-gate price. It is used
+  // The bulletin is a Dhaka wholesale range, not a farm-gate price. It is used
   // only when it is LOWER than the typical price (a falling market is worth
   // knowing); a higher bulletin price never inflates the estimate.
   const bulletinPerMon =
@@ -371,7 +371,7 @@ const priceReason = (benchmark: CropBenchmark | undefined, price: PriceInput | u
   const useBulletin = bulletinPerMon !== null && bulletinPerMon < benchmark.defaultPricePerMon;
   const result = typicalProfitPerBigha(benchmark, useBulletin ? bulletinPerMon! : benchmark.defaultPricePerMon);
   const basis = useBulletin
-    ? { bn: 'সরকারি বাজার-দরের সর্বনিম্ন দাম (ঢাকা) ধরলে', en: 'at the lowest price in the government bulletin (Dhaka)' }
+    ? { bn: 'সরকারি বাজার-দরের সর্বনিম্ন দাম (ঢাকা পাইকারি) ধরলে', en: 'at the lowest price in the government bulletin (Dhaka wholesale)' }
     : { bn: 'সাধারণ খরচ ও দাম ধরলে', en: 'at typical costs and prices' };
   const amount = formatTaka(roundThousand(result.profit), 'en');
   const amountBn = formatTaka(roundThousand(result.profit), 'bn');

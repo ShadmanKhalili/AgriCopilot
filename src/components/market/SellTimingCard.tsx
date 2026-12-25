@@ -17,6 +17,7 @@ import {
   commodityForCrop,
   historyPoints,
   isStorableCrop,
+  LINE_NAMES_BN,
   priceTrend,
   sellHint,
   type PricePoint,
@@ -103,16 +104,17 @@ export default function SellTimingCard({ lang, crop, cropName }: Props) {
     };
   }, [uid, district, upazila, reportCrop]);
 
-  const link = commodityForCrop(crop);
+  const commodity = commodityForCrop(crop);
   const view = useMemo(() => {
-    if (!link || history.kind !== 'ready' || !history.days) return null;
-    const points = historyPoints(history.days, link.commodity);
+    if (!commodity || history.kind !== 'ready' || !history.days) return null;
+    const points = historyPoints(history.days, commodity);
     const trend = priceTrend(points, dhakaDateString());
-    const unit = history.days.find((d) => d.items[link.commodity])?.items[link.commodity]?.unit ?? 'kg';
+    const unit = history.days.find((d) => d.items[commodity])?.items[commodity]?.unit ?? 'kg';
     const hint = sellHint({ trend, storable: isStorableCrop(crop), localPrice: local });
     const shown = points.filter((p) => trend.latest && p.date <= trend.latest.date).slice(-60);
-    return { points: shown, trend, unit, hint };
-  }, [link, history, crop, local]);
+    const goods = history.days.find((d) => d.date === trend.latest?.date)?.items[commodity]?.line ?? null;
+    return { points: shown, trend, unit, hint, goods };
+  }, [commodity, history, crop, local]);
 
   const num = (n: number) => (bn ? toBn(Math.round(n).toLocaleString('en-IN')) : Math.round(n).toLocaleString('en-IN'));
   const name = cropName(crop);
@@ -150,7 +152,7 @@ export default function SellTimingCard({ lang, crop, cropName }: Props) {
   );
 
   // Not in the government list, or no current list at all: the price card above already says so.
-  if (!link || priceSource.paused) return null;
+  if (!commodity || priceSource.paused) return null;
 
   if (history.kind === 'loading') {
     return (
@@ -191,15 +193,11 @@ export default function SellTimingCard({ lang, crop, cropName }: Props) {
     );
   }
 
-  const { trend, hint, points, unit } = view;
+  const { trend, hint, points, unit, goods } = view;
+  const goodsName = goods && (bn ? LINE_NAMES_BN[goods] ?? goods : goods);
   const unitName = bn ? UNIT_BN[unit] ?? unit : UNIT_EN[unit] ?? unit;
   const latest = trend.latest;
   const date = latest ? bulletinDateLabel(`${latest.date}T12:00:00+06:00`, lang) : '';
-  const relatedNote = link.related
-    ? bn
-      ? 'ধানের নিজের দাম তালিকায় নেই; এটি মোটা চালের দাম।'
-      : 'Paddy itself is not listed; this is the coarse rice price.'
-    : '';
   const priceLine = latest
     ? bn
       ? `৳${num(latest.low)}–${num(latest.high)} প্রতি ${unitName}${date ? ` (${date})` : ''}`
@@ -213,8 +211,7 @@ export default function SellTimingCard({ lang, crop, cropName }: Props) {
   const hintText = bn ? hint.text.bn : hint.text.en;
   const spoken = [
     bn ? `কখন বেচবেন? ${name}।` : `When to sell ${name}?`,
-    priceLine && (bn ? `সরকারি তালিকায় সর্বশেষ দাম ${priceLine}।` : `Latest government price ${priceLine}.`),
-    relatedNote,
+    priceLine && (bn ? `ঢাকার পাইকারি বাজারে ${goodsName || name}: ${priceLine}।` : `Dhaka wholesale, ${goodsName || name}: ${priceLine}.`),
     bn ? `আনুমানিক পরামর্শ: ${hintText}` : `Estimate: ${hintText}`,
   ]
     .filter(Boolean)
@@ -234,8 +231,10 @@ export default function SellTimingCard({ lang, crop, cropName }: Props) {
       {latest && (
         <div className="mt-3">
           {tag(bn ? 'সরকারি তথ্য' : 'Government data', 'gov')}
+          <p className="mt-1 text-base text-stone-600 dark:text-stone-300">
+            {bn ? `${goodsName || name}, ঢাকার পাইকারি দাম` : `${goodsName || name}, Dhaka wholesale price`}
+          </p>
           <p className="mt-1 text-2xl font-black text-stone-900 dark:text-white leading-tight">{priceLine}</p>
-          {relatedNote && <p className="text-sm text-stone-600 dark:text-stone-300">{relatedNote}</p>}
           {points.length >= 2 && (
             <div className="mt-2">
               <Sparkline
@@ -261,8 +260,8 @@ export default function SellTimingCard({ lang, crop, cropName }: Props) {
 
       <p className="mt-3 text-sm text-stone-500 dark:text-stone-400 leading-snug">
         {bn
-          ? 'সরকারি তথ্য: কৃষি বিপণন অধিদপ্তরের দৈনিক দামের তালিকা (ঢাকার বাজার, খামারের দাম নয়)। পরামর্শটি দামের আগের ধারা দেখে নিয়মে তৈরি; সামনের দাম কেউ নিশ্চিত জানে না।'
-          : "Government data: the Department of Agricultural Marketing's daily list (Dhaka markets, not farm-gate). The hint is rule-built from past prices; nobody knows future prices for sure."}
+          ? 'সরকারি তথ্য: কৃষি বিপণন অধিদপ্তরের দৈনিক দামের তালিকা (ঢাকার পাইকারি বাজার, খামারের দাম নয়)। পরামর্শটি দামের আগের ধারা দেখে নিয়মে তৈরি; সামনের দাম কেউ নিশ্চিত জানে না।'
+          : "Government data: the Department of Agricultural Marketing's daily list (Dhaka wholesale, not farm-gate). The hint is rule-built from past prices; nobody knows future prices for sure."}
       </p>
       <ListenButton text={spoken} lang={lang} className="mt-3" />
     </Card>

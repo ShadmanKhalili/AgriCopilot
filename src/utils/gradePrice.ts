@@ -15,9 +15,8 @@ import { bulletinWhenLabel, cropPriceFromBulletin } from './marketPriceView';
  * brinjal, mango, banana, fish, salt...) returns null: no government price.
  */
 const PRODUCE_TO_CROP: Record<string, string> = {
-  chili: 'chili',
-  greenChili: 'chili',
   onion: 'onion',
+  potato: 'potato',
 };
 
 export const cropKeyForProduce = (produce: string | null | undefined): string | null =>
@@ -32,6 +31,6 @@ export const offerPriceLine = (bulletin: OfficialBulletin | null, cropKey: strin
   const { low, high } = state.price;
   const when = bulletinWhenLabel(state, lang);
   return lang === 'bn'
-    ? `আলোচনা করে ঠিক হবে (সরকারি তালিকায় ঢাকার বাজারে ৳${toBn(low)}–${toBn(high)}/কেজি, ${when})`
-    : `to be agreed (government list, Dhaka markets: ৳${low}–${high}/kg, ${when})`;
+    ? `আলোচনা করে ঠিক হবে (সরকারি তালিকায় ঢাকার পাইকারি বাজারে ৳${toBn(low)}–${toBn(high)}/কেজি, ${when})`
+    : `to be agreed (government list, Dhaka wholesale: ৳${low}–${high}/kg, ${when})`;
 };

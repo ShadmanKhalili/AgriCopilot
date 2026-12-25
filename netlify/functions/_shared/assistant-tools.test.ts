@@ -368,6 +368,8 @@ describe('get_market_price', () => {
       stale: false,
       prices: [{ item: 'পেঁয়াজ (দেশী)', low: 110, high: 120, per: 'kg' }],
     });
+    expect(out.note).toContain('WHOLESALE');
+    expect(out.note).toContain('against a week earlier');
     const en: any = await make().runner.run('get_market_price', { crop: 'Onion' }, signal);
     expect(en.prices[0].low).toBe(110);
   });
@@ -394,14 +396,26 @@ describe('get_market_price', () => {
     expect(matchMarket(BULLETIN.items, 'green_chilli', 'Green Chilli').primary[0].label).toBe('Green Chilli');
   });
 
-  it('says clearly when the crop is not in the bulletin, with the Market screen label', async () => {
-    const out: any = await make().runner.run('get_market_price', { crop: 'আলু' }, signal);
-    expect(out).toMatchObject({ source: 'govt_bulletin', found: false, notInBulletin: { id: 'munshiganj_potato', label: 'Potato' } });
-    expect(out.note).toContain("Potato is NOT in today's bulletin");
-    expect(out.prices).toBeUndefined();
-    const other: any = await make().runner.run('get_market_price', { crop: 'dragon fruit' }, signal);
-    expect(other).toMatchObject({ found: false });
-    expect(other.note).toContain("not in today's government bulletin");
+  it('names the new harvest and the old stock apart, each once', async () => {
+    const fresh = { name: 'নতুন আলু', nameEn: 'New potato', low: 20, high: 30, retail: { low: 30, high: 50 }, changePct: 18, direction: 'down' as const };
+    const old = { name: 'পুরোনো আলু', nameEn: 'Old potato', low: 14, high: 18, retail: null, changePct: 18, direction: 'down' as const };
+    const ask = async (items: BulletinPayload['items'], crop: string): Promise<any> =>
+      make(FACTS, null, makeDeps({ getBulletin: async () => ({ ...BULLETIN, items }) })).runner.run('get_market_price', { crop }, signal);
+    for (const crop of ['আলু', 'potato']) {
+      const both = await ask([fresh, old], crop);
+      expect(both.prices.map((p: any) => p.label), crop).toEqual(['New potato', 'Old potato']);
+      expect(both.prices[0].retail).toEqual({ low: 30, high: 50 });
+      expect((await ask([old], crop)).prices.map((p: any) => p.label), crop).toEqual(['Old potato']);
+    }
+  });
+
+  it('says clearly when the app has no price for the crop', async () => {
+    for (const crop of ['আলু', 'dragon fruit']) {
+      const out: any = await make().runner.run('get_market_price', { crop }, signal);
+      expect(out).toMatchObject({ source: 'govt_bulletin', found: false });
+      expect(out.note).toContain("not in today's government bulletin");
+      expect(out.prices).toBeUndefined();
+    }
   });
 
   it("uses the bulletin's own date when it prints one, and says so when it does not", async () => {
@@ -447,25 +461,14 @@ describe('quickAnswerFromTools', () => {
     expect(bn).toContain('পেঁয়াজ (দেশী): ৳১১০–১২০');
     expect(bn).toContain('২০২৬-১১-২৮');
     const en = quickAnswerFromTools([{ name: 'get_market_price', result: onion }], 'en')!;
-    expect(en).toContain('Deshi Onion: Tk 110–120');
+    expect(en).toContain('Onion: Tk 110–120');
     const potato: any = await make().runner.run('get_market_price', { crop: 'আলু' }, signal);
-    expect(quickAnswerFromTools([{ name: 'get_market_price', result: potato }], 'bn')).toContain('আলু আজকের সরকারি দৈনিক বাজারদর বুলেটিনে নেই');
-    expect(quickAnswerFromTools([{ name: 'get_market_price', result: potato }], 'en')).toContain('Potato is not in today');
+    expect(quickAnswerFromTools([{ name: 'get_market_price', result: potato }], 'bn')).toContain('আলু: অ্যাপে এখন এর সরকারি দাম নেই');
+    expect(quickAnswerFromTools([{ name: 'get_market_price', result: potato }], 'en')).toContain('Potato: the app has no government price for this now');
   });
 
-  it('price trend: keeps the paddy-is-rice note so the hint is not read as the paddy price', () => {
-    const paddy = {
-      source: 'govt_bulletin',
-      crop: 'paddy',
-      cropName: 'ধান',
-      found: true,
-      related: true,
-      relatedNote: 'ধানের নিজের দাম তালিকায় নেই; এটি মোটা চালের দাম।',
-      hint: 'দাম গত ২ সপ্তাহে প্রায় একই আছে।',
-    };
-    const bn = quickAnswerFromTools([{ name: 'get_price_trend', result: paddy as any }], 'bn')!;
-    expect(bn).toContain('মোটা চালের দাম');
-    const onion = { ...paddy, crop: 'onion', cropName: 'পেঁয়াজ', related: false, relatedNote: undefined };
+  it('price trend: the hint, marked as an estimate', () => {
+    const onion = { source: 'govt_bulletin', crop: 'onion', cropName: 'পেঁয়াজ', found: true, hint: 'দাম গত ২ সপ্তাহে প্রায় একই আছে।' };
     expect(quickAnswerFromTools([{ name: 'get_price_trend', result: onion as any }], 'bn')).toBe(
       'পেঁয়াজ: দাম গত ২ সপ্তাহে প্রায় একই আছে। (আনুমানিক পরামর্শ)'
     );
@@ -682,7 +685,6 @@ describe('get_price_trend', () => {
       inGovtList: true,
       crop: 'onion',
       storable: true,
-      related: false,
       unit: 'কেজি',
       latest: { date: '2026-11-28', low: 100, high: 110, lowPerMon: 4000, highPerMon: 4400 },
       change14dPct: trend.change14d,
@@ -712,29 +714,22 @@ describe('get_price_trend', () => {
     expect(out.sources).toEqual({ price: 'Government data', hint: 'Estimate' });
   });
 
-  it('paddy: the coarse rice line, labelled as rice', async () => {
-    const { deps } = historyDeps();
-    const out: any = await make(FACTS, null, deps).runner.run('get_price_trend', { crop: 'ধান' }, signal);
-    expect(out).toMatchObject({ found: true, crop: 'paddy', related: true, direction: 'flat', storable: isStorableCrop('paddy') });
-    expect(out.relatedNote).toContain('মোটা চালের দাম');
-  });
-
   it('a crop not in the government list is a clear answer, not an error, and reads nothing', async () => {
     const { deps, adminFetch } = historyDeps();
-    for (const crop of ['আলু', 'tomato', 'something odd']) {
+    for (const crop of ['ধান', 'tomato', 'something odd']) {
       const out: any = await make(FACTS, null, deps).runner.run('get_price_trend', { crop }, signal);
       expect(out).toMatchObject({ source: 'govt_bulletin', found: false, inGovtList: false });
       expect(out.latest).toBeUndefined();
     }
-    const potato: any = await make(FACTS, null, deps).runner.run('get_price_trend', { crop: 'আলু' }, signal);
-    expect(potato.text).toBe('আলু-এর দাম সরকারি দৈনিক তালিকায় নেই, তাই দামের ধারা দেখানো যাচ্ছে না।');
-    expect(potato.storable).toBe(true);
+    const paddy: any = await make(FACTS, null, deps).runner.run('get_price_trend', { crop: 'ধান' }, signal);
+    expect(paddy.text).toBe('ধান-এর সরকারি দাম অ্যাপে নেই, তাই দামের ধারা দেখানো যাচ্ছে না।');
+    expect(paddy.storable).toBe(isStorableCrop('paddy'));
     expect(adminFetch).not.toHaveBeenCalled();
   });
 
   it("uses the active season's crop when none is named", async () => {
     const out: any = await make(FACTS, null, historyDeps().deps).runner.run('get_price_trend', {}, signal);
-    expect(out).toMatchObject({ crop: 'potato', found: false });
+    expect(out).toMatchObject({ crop: 'potato', found: true, latest: null });
   });
 
   it('says how few days there are when history is short, or none', async () => {
@@ -753,7 +748,7 @@ describe('get_price_trend', () => {
   it('gives a short fixed answer from the hint when the model cannot finish', async () => {
     const out: any = await make(FACTS, null, historyDeps().deps).runner.run('get_price_trend', { crop: 'onion' }, signal);
     expect(quickAnswerFromTools([{ name: 'get_price_trend', result: out }], 'bn')).toContain(out.hint);
-    const potato: any = await make(FACTS, null, historyDeps().deps).runner.run('get_price_trend', { crop: 'potato' }, signal);
-    expect(quickAnswerFromTools([{ name: 'get_price_trend', result: potato }], 'bn')).toBe(potato.text);
+    const paddy: any = await make(FACTS, null, historyDeps().deps).runner.run('get_price_trend', { crop: 'paddy' }, signal);
+    expect(quickAnswerFromTools([{ name: 'get_price_trend', result: paddy }], 'bn')).toBe(paddy.text);
   });
 });

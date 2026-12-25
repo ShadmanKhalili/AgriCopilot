@@ -38,7 +38,7 @@ const TrendArrow = ({ item, lang }: { item: PriceStripItem; lang: 'bn' | 'en' })
  * A small strip on Home with up to three lines from the government price
  * bulletin (DAM): the farmer's main crop first when the bulletin lists it,
  * then rice, onion and potato when listed. Dated with the bulletin's own date,
- * or "সর্বশেষ সরকারি দর" when the bulletin prints none. An arrow appears only
+ * or no date when the bulletin prints none. An arrow appears only
  * when the stored history has enough days. If the prices cannot be loaded it
  * says so with a retry; tapping the strip opens the market screen.
  */
@@ -91,7 +91,7 @@ export default function PriceStrip({ lang, onNavigate }: Props) {
         <p className="flex-1 min-w-0 text-base text-stone-700 dark:text-stone-300 leading-snug" role="status">
           {failed
             ? bn ? 'সরকারি বাজারদর এখন আনা যায়নি।' : 'Could not load government prices right now.'
-            : bn ? 'আজকের সরকারি তালিকায় আপনার ফসলের দর নেই।' : 'The government list has no price for your crops today.'}
+            : bn ? 'সরকারি তালিকায় আজ মিলিয়ে নেওয়ার মতো দর নেই।' : 'The government list has no price we could confirm today.'}
         </p>
         <button
           type="button"
@@ -123,7 +123,7 @@ export default function PriceStrip({ lang, onNavigate }: Props) {
       <div className="flex items-center justify-between gap-2 px-1">
         <p className="flex items-center gap-2 min-w-0 text-sm font-bold text-stone-700 dark:text-stone-300">
           <Landmark className="w-5 h-5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-          <span className="truncate">{source}</span>
+          <span className="leading-snug">{source}</span>
         </p>
         <ListenButton text={speech} lang={lang} variant="icon" className="shrink-0" />
       </div>

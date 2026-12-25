@@ -12,6 +12,9 @@ import { bulletinWhenLabel } from '../utils/marketPriceView';
 const COMMODITY_EMOJI: Record<string, string> = {
   pabna_chili: '🌶️',
   faridpur_onion: '🧅',
+  onion_old: '🧅',
+  munshiganj_potato: '🥔',
+  potato_old: '🥔',
   dinajpur_rice: '🌾',
   kushtia_miniket: '🍚',
   dhaka_egg: '🥚',
@@ -174,7 +177,7 @@ export default function LiveMandiTicker({ lang, onNavigateToMarket }: LiveMandiT
           {/* Fixed label + bulletin date */}
           <div className="h-full px-2 sm:px-3 py-1 bg-gradient-to-r from-emerald-950 via-stone-900 to-transparent flex flex-col justify-center shrink-0 z-10 border-r border-emerald-500/20">
             <span className="text-xs font-bold text-emerald-400 leading-tight">
-              {bn ? 'সরকারি বাজারদর (ঢাকা)' : 'Government prices (Dhaka)'}
+              {bn ? 'সরকারি বাজারদর (ঢাকা পাইকারি)' : 'Government prices (Dhaka wholesale)'}
             </span>
             {bulletin && (
               <span className="text-xs text-stone-300 leading-tight">
@@ -303,8 +306,8 @@ export default function LiveMandiTicker({ lang, onNavigateToMarket }: LiveMandiT
 
             <p className="text-xs text-stone-300 leading-relaxed">
               {bn
-                ? 'এটি ঢাকার বাজারের দামের সীমা। আপনার এলাকায় দাম আলাদা হতে পারে।'
-                : 'This is the price range in Dhaka markets. Prices in your area may differ.'}
+                ? 'এটি ঢাকার পাইকারি দামের সীমা। দাম বাড়া-কমা গত সপ্তাহের তুলনায়। আপনার এলাকায় দাম আলাদা হতে পারে।'
+                : 'This is the Dhaka wholesale range. The change is against a week earlier. Prices in your area may differ.'}
             </p>
 
             {onNavigateToMarket && (

@@ -148,8 +148,8 @@ export const forecastInputs = (forecast: SeasonForecast, lang: Lang): ForecastIn
       farmer: { bn: 'আপনার ধরা দাম', en: 'the price you planned with' },
       local: { bn: 'এলাকার কৃষকদের জানানো দাম', en: 'price reported by local farmers' },
       bulletin: {
-        bn: 'ঢাকার বাজারের সর্বনিম্ন দাম; কৃষক সাধারণত কম পান',
-        en: 'lowest Dhaka market price; farmers usually get less',
+        bn: 'ঢাকার পাইকারি বাজারের সর্বনিম্ন দাম; কৃষক সাধারণত কম পান',
+        en: 'lowest Dhaka wholesale price; farmers usually get less',
       },
       benchmark: { bn: 'সাধারণ দাম, আজকের বাজারদর নয়', en: "typical price, not today's market" },
     };
@@ -179,8 +179,8 @@ export const CONFIDENCE_LABELS: Record<SeasonForecast['confidence'], { bn: strin
 
 /** Shown and read out whenever the unsold crop is valued at the government's Dhaka price. */
 export const DHAKA_PRICE_NOTE = {
-  bn: 'ঢাকার বাজারদর ধরে হিসাব। আপনার এলাকায় দাম সাধারণত কম।',
-  en: 'Based on the Dhaka market price. Prices near you are usually lower.',
+  bn: 'ঢাকার পাইকারি দাম ধরে হিসাব। আপনার এলাকায় দাম সাধারণত কম।',
+  en: 'Based on the Dhaka wholesale price. Prices near you are usually lower.',
 };
 
 /** One short text for the Listen button. */

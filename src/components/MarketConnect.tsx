@@ -9,7 +9,6 @@ import { db } from '../firestore';
 import { auth } from '../firebase';
 import { getMarketInsights } from '../services/ai';
 import { fetchOfficialBulletin, type OfficialBulletin } from '../services/marketPrices';
-import { priceSource } from '../../netlify/functions/_shared/price-source';
 import { aiErrorMessage } from '../utils/aiErrorMessage';
 import { detectUserLocation } from '../utils/geolocation';
 import { useAuth } from './AuthProvider';
@@ -65,11 +64,6 @@ interface Props {
   globalLocation?: { latitude: number; longitude: number } | null;
   setGlobalLocation?: (loc: { latitude: number; longitude: number }) => void;
 }
-
-const finite = (value: unknown): number | null => {
-  const n = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(n) && n > 0 ? n : null;
-};
 
 export default function MarketConnect({
   lang,
@@ -411,11 +405,6 @@ export default function MarketConnect({
       );
     }
 
-    const w = insights.wholesaleRates || {};
-    const min = finite(w.minPriceBdt);
-    const max = finite(w.maxPriceBdt);
-    const avg = finite(w.avgPriceBdt);
-    const num = (n: number) => (bn ? toBn(Math.round(n)) : Math.round(n).toLocaleString('en-US'));
     const tips: string[] = Array.isArray(insights.farmerActionTips) ? insights.farmerActionTips : [];
     const drivers: string[] = Array.isArray(insights.priceDrivers) ? insights.priceDrivers : [];
 
@@ -436,24 +425,6 @@ export default function MarketConnect({
             <span>{bn ? `তৈরি: ${lastUpdated}` : `Made: ${lastUpdated}`}</span>
           )}
         </div>
-
-        {/* No range without a current official price to hang it on. */}
-        {min !== null && max !== null && !priceSource.paused && (
-          <div className="rounded-2xl border border-stone-200 dark:border-emerald-900/60 bg-white dark:bg-[#0c1c13] p-4">
-            <p className="text-base font-bold text-stone-800 dark:text-stone-100">
-              {bn ? 'স্থানীয় পাইকারি দামের আনুমানিক সীমা' : 'Estimated local wholesale range'}
-            </p>
-            <p className="mt-1 text-2xl font-black text-stone-900 dark:text-white">
-              {bn ? `৳${num(min)} – ৳${num(max)} প্রতি কেজি` : `৳${num(min)} – ৳${num(max)} per kg`}
-            </p>
-            {avg !== null && (
-              <p className="text-sm text-stone-600 dark:text-stone-300">
-                {bn ? `গড় প্রায় ৳${num(avg)}` : `Around ৳${num(avg)} on average`}
-              </p>
-            )}
-            {w.trend && <p className="mt-1 text-sm text-stone-600 dark:text-stone-300">{String(w.trend)}</p>}
-          </div>
-        )}
 
         {tips.length > 0 && (
           <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/30 p-4">

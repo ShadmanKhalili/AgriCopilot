@@ -81,18 +81,17 @@ const bulletin = (over: Partial<OfficialBulletin> = {}): OfficialBulletin => ({
   stale: false,
   itemCount: 3,
   prices: [
-    { id: 'faridpur_onion', label: 'Onion', name: 'পেঁয়াজ', low: 55, high: 70, changePct: null, direction: 'flat' },
-    { id: 'pabna_chili', label: 'Green chilli', name: 'কাঁচা মরিচ', low: 90, high: 120, changePct: null, direction: 'flat' },
-    { id: 'dinajpur_rice', label: 'Rice', name: 'চাল', low: 50, high: 60, changePct: null, direction: 'flat' },
+    { id: 'faridpur_onion', label: 'Onion', name: 'পেঁয়াজ', low: 55, high: 70, retail: null, changePct: null, direction: 'flat' },
+    { id: 'pabna_chili', label: 'Green chilli', name: 'কাঁচা মরিচ', low: 90, high: 120, retail: null, changePct: null, direction: 'flat' },
+    { id: 'dinajpur_rice', label: 'Rice', name: 'চাল', low: 50, high: 60, retail: null, changePct: null, direction: 'flat' },
   ],
-  missing: [],
   ...over,
 });
 
 describe('bulletinPricesForAdvice', () => {
-  it('takes onion and chilli, and never rice for paddy', () => {
+  it('takes only crops with a source, and never rice for paddy', () => {
     const prices = bulletinPricesForAdvice(bulletin());
-    expect(prices.map((p) => p.crop).sort()).toEqual(['chili', 'onion']);
+    expect(prices.map((p) => p.crop).sort()).toEqual(['onion']);
     expect(prices.find((p) => p.crop === 'onion')).toEqual({ crop: 'onion', low: 55, high: 70 });
   });
   it('gives nothing without a bulletin', () => {

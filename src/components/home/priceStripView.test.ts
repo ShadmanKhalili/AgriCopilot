@@ -9,6 +9,7 @@ const price = (id: string, low: number, high: number, name = id): BulletinPrice 
   name,
   low,
   high,
+  retail: null,
   changePct: null,
   direction: 'flat',
 });
@@ -21,13 +22,12 @@ const bulletin = (prices: BulletinPrice[], bulletinDate: string | null = null): 
   bulletinDate,
   itemCount: prices.length,
   prices,
-  missing: [],
 });
 
 const FULL = bulletin([
   price('pabna_chili', 80, 120),
   price('faridpur_onion', 70, 80),
-  price('dinajpur_rice', 50, 55),
+  price('munshiganj_potato', 20, 30),
   price('dhaka_egg', 45, 50),
 ]);
 
@@ -54,42 +54,35 @@ describe('buildPriceStrip', () => {
     expect(buildPriceStrip({ bulletin: b, mainCrop: null, today: '2026-12-05' })).toBeNull();
   });
 
-  it('puts the main crop first, then staples, at most 3', () => {
-    const view = buildPriceStrip({ bulletin: FULL, mainCrop: 'chili', today: '2026-12-05' })!;
-    expect(view.items.map((i) => i.id)).toEqual(['pabna_chili', 'dinajpur_rice', 'faridpur_onion']);
-    expect(view.items[0].mainCrop).toBe(true);
-    expect(view.items[1].mainCrop).toBe(false);
-  });
-
-  it('uses rice for a paddy grower without repeating it', () => {
-    const view = buildPriceStrip({ bulletin: FULL, mainCrop: 'paddy_boro', today: '2026-12-05' })!;
-    expect(view.items.map((i) => i.id)).toEqual(['dinajpur_rice', 'faridpur_onion']);
-    expect(view.items[0].mainCrop).toBe(true);
+  it('puts the main crop first, then staples', () => {
+    const both = bulletin([price('faridpur_onion', 26, 35), price('onion_old', 25, 45), price('munshiganj_potato', 20, 30), price('potato_old', 14, 18)]);
+    const view = buildPriceStrip({ bulletin: both, mainCrop: 'potato', today: '2026-12-05' })!;
+    expect(view.items.map((i) => i.id)).toEqual(['munshiganj_potato', 'faridpur_onion']);
+    expect(view.items.map((i) => i.mainCrop)).toEqual([true, false]);
   });
 
   it('shows only staples when the main crop is not in the bulletin', () => {
     const view = buildPriceStrip({ bulletin: FULL, mainCrop: 'tomato', today: '2026-12-05' })!;
-    expect(view.items.map((i) => i.id)).toEqual(['dinajpur_rice', 'faridpur_onion']);
+    expect(view.items.map((i) => i.id)).toEqual(['faridpur_onion', 'munshiganj_potato']);
     expect(view.items.every((i) => !i.mainCrop)).toBe(true);
   });
 
   it('shows potato only when the bulletin lists it', () => {
     const withPotato = bulletin([price('dinajpur_rice', 50, 55), price('munshiganj_potato', 25, 30)]);
     expect(buildPriceStrip({ bulletin: withPotato, mainCrop: null, today: '2026-12-05' })!.items.map((i) => i.id)).toEqual([
-      'dinajpur_rice',
       'munshiganj_potato',
     ]);
   });
 
   it('skips a line with bad numbers', () => {
-    const b = bulletin([price('dinajpur_rice', Number.NaN, 55), price('faridpur_onion', 80, 70), price('munshiganj_potato', 25, 30)]);
+    const b = bulletin([price('faridpur_onion', 80, 70), price('munshiganj_potato', 25, 30)]);
     expect(buildPriceStrip({ bulletin: b, mainCrop: null, today: '2026-12-05' })!.items.map((i) => i.id)).toEqual(['munshiganj_potato']);
   });
 
   it('keeps the bulletin date only when it is a real YYYY-MM-DD', () => {
-    expect(buildPriceStrip({ bulletin: bulletin([price('dinajpur_rice', 50, 55)], '2026-12-05'), mainCrop: null, today: '2026-12-05' })!.bulletinDate).toBe('2026-12-05');
-    expect(buildPriceStrip({ bulletin: bulletin([price('dinajpur_rice', 50, 55)], null), mainCrop: null, today: '2026-12-05' })!.bulletinDate).toBeNull();
-    const old = { ...bulletin([price('dinajpur_rice', 50, 55)]) } as OfficialBulletin;
+    expect(buildPriceStrip({ bulletin: bulletin([price('faridpur_onion', 50, 55)], '2026-12-05'), mainCrop: null, today: '2026-12-05' })!.bulletinDate).toBe('2026-12-05');
+    expect(buildPriceStrip({ bulletin: bulletin([price('faridpur_onion', 50, 55)], null), mainCrop: null, today: '2026-12-05' })!.bulletinDate).toBeNull();
+    const old = { ...bulletin([price('faridpur_onion', 50, 55)]) } as OfficialBulletin;
     delete (old as Partial<OfficialBulletin>).bulletinDate;
     expect(buildPriceStrip({ bulletin: old, mainCrop: null, today: '2026-12-05' })!.bulletinDate).toBeNull();
   });
@@ -113,7 +106,7 @@ describe('buildPriceStrip', () => {
     expect(view.items[0].trend).toBe('up');
     expect(view.items[0].trendPeriod).toBe('14d');
     // Rice has no history in that set: no arrow.
-    expect(view.items.find((i) => i.id === 'dinajpur_rice')!.trend).toBeNull();
+    expect(view.items.find((i) => i.id === 'munshiganj_potato')!.trend).toBeNull();
   });
 
   it('gives no arrow when the newest stored day is stale', () => {
@@ -125,13 +118,13 @@ describe('buildPriceStrip', () => {
 
 describe('priceStripSourceLine', () => {
   it('names the bulletin date in Bangla numerals', () => {
-    expect(priceStripSourceLine('2026-12-05', 'bn')).toBe('সরকারি দর, ৫ ডিসেম্বর');
-    expect(priceStripSourceLine('2026-12-05', 'en')).toBe('Government price, 5 Dec');
+    expect(priceStripSourceLine('2026-12-05', 'bn')).toBe('ঢাকার পাইকারি দর, সরকারি তালিকা, ৫\u00a0ডিসেম্বর');
+    expect(priceStripSourceLine('2026-12-05', 'en')).toBe('Dhaka wholesale, government list, 5\u00a0Dec');
   });
-  it('says "latest" with no date when the date is unknown or bad', () => {
-    expect(priceStripSourceLine(null, 'bn')).toBe('সর্বশেষ সরকারি দর');
-    expect(priceStripSourceLine('2026-13-40', 'bn')).toBe('সর্বশেষ সরকারি দর');
-    expect(priceStripSourceLine('yesterday', 'en')).toBe('Latest government price');
+  it('gives no date when the date is unknown or bad', () => {
+    expect(priceStripSourceLine(null, 'bn')).toBe('ঢাকার পাইকারি দর, সরকারি তালিকা');
+    expect(priceStripSourceLine('2026-13-40', 'bn')).toBe('ঢাকার পাইকারি দর, সরকারি তালিকা');
+    expect(priceStripSourceLine('yesterday', 'en')).toBe('Dhaka wholesale, government list');
   });
 });
 
