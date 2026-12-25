@@ -68,6 +68,7 @@ const setup = (opts: { seasons?: unknown[]; facts?: FarmerFacts; now?: string; i
     getBulletin: async () => {
       throw new Error('no bulletin in these tests');
     },
+    getShopPrices: async () => ({}),
     adminFetch,
     now: () => new Date(opts.now ?? '2026-11-28T04:00:00Z'),
     ...(opts.ids ? { randomId: () => opts.ids![n++ % opts.ids!.length] } : {}),

@@ -24,9 +24,9 @@ export interface BulletinItem {
 /**
  * The commodities the app asks about, and how to find each one in the list.
  *
- * Only onion and potato have a source today (25 December 2026). The other names
- * are as the department prints them, for its divisional sheets; until those are
- * read they are simply not found, and never guessed.
+ * Only onion and potato have a wholesale source (25 December 2026). The other
+ * names are simply not found, and never guessed. Chilli, tomato and brinjal have
+ * a city shop price instead, kept apart on purpose (`shop-prices.ts`).
  *
  * Onion and potato take the FIRST line that carries the name, and
  * `price-sheet.ts` puts the new harvest first. The old stock has its own id.

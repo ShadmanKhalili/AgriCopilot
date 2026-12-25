@@ -10,7 +10,11 @@ import { fetchPriceHistory } from '../../services/priceHistory';
 import type { PriceHistoryDoc } from '../../../netlify/functions/_shared/price-trend';
 import { dhakaDateString } from '../../utils/farmTaskDates';
 import ListenButton from '../ui/ListenButton';
-import { buildPriceStrip, priceRangeText, priceStripSourceLine, trendWords, type PriceStripItem } from './priceStripView';
+import { useShopPrices } from '../../hooks/useShopPrices';
+import { bulletinDateLabel } from '../../utils/marketPriceView';
+import { shopPriceWords } from '../../utils/shopPriceView';
+import { isShopCrop, pickShopPrice } from '../../../netlify/functions/_shared/shop-crops';
+import { buildPriceStrip, PRICE_STRIP_MAX_ITEMS, priceRangeText, priceStripSourceLine, trendWords, type PriceStripItem } from './priceStripView';
 
 interface Props {
   lang: Language;
@@ -39,12 +43,15 @@ const TrendArrow = ({ item, lang }: { item: PriceStripItem; lang: 'bn' | 'en' })
  * bulletin (DAM): the farmer's main crop first when the bulletin lists it,
  * then rice, onion and potato when listed. Dated with the bulletin's own date,
  * or no date when the bulletin prints none. An arrow appears only
- * when the stored history has enough days. If the prices cannot be loaded it
+ * when the stored history has enough days. A main crop that only has a shop price
+ * (chilli, tomato, brinjal) comes first, marked as a shop price. If the prices cannot be loaded it
  * says so with a retry; tapping the strip opens the market screen.
  */
 export default function PriceStrip({ lang, onNavigate }: Props) {
   const bn = lang === 'bn';
-  const { mainCrop } = useAppSettings();
+  const { mainCrop, place } = useAppSettings();
+  const shopCrop = isShopCrop(mainCrop) && !priceSource.paused ? mainCrop : null;
+  const { divisions } = useShopPrices(!!shopCrop);
   const { user } = useAuth();
   const uid = user?.uid ?? null;
   const [bulletin, setBulletin] = useState<OfficialBulletin | null>(null);
@@ -77,7 +84,11 @@ export default function PriceStrip({ lang, onNavigate }: Props) {
     () => buildPriceStrip({ bulletin, mainCrop, history, today: dhakaDateString() }),
     [bulletin, mainCrop, history]
   );
-  if (!view) {
+  const l = bn ? 'bn' : 'en';
+  const shopPick = shopCrop && pickShopPrice(divisions, shopCrop, place?.district);
+  const shop = shopCrop && shopPick ? shopPriceWords(shopPick, shopCrop, l) : null;
+
+  if (!view && !shop) {
     // While the source is switched off the market screen explains it; Home stays short.
     if (status === 'loading' || priceSource.paused) return null;
     // One honest line rather than a strip that silently is not there.
@@ -104,11 +115,22 @@ export default function PriceStrip({ lang, onNavigate }: Props) {
     );
   }
 
-  const l = bn ? 'bn' : 'en';
-  const source = priceStripSourceLine(view.bulletinDate, l);
+  const items = (view?.items ?? []).slice(0, shop ? PRICE_STRIP_MAX_ITEMS - 1 : PRICE_STRIP_MAX_ITEMS);
+  // With a shop price among them, each line says for itself what kind of price it is.
+  // The day stands once in the title, or on every line when the two lists are of different days.
+  const oneDay = !view || view.bulletinDate === shopPick?.date;
+  const listTitle = bn ? 'সরকারি তালিকার দাম' : 'Government list prices';
+  const source = view && !shop ? priceStripSourceLine(view.bulletinDate, l) : oneDay ? `${listTitle}, ${shop?.day}` : listTitle;
+  const withDay = (label: string, day: string) => (oneDay || !day ? label : `${label}, ${day}`);
+  const shopKind = shop ? withDay(shop.shops, shop.day) : '';
+  const wholesale = shop
+    ? withDay(bn ? 'ঢাকার পাইকারি' : 'Dhaka wholesale', view?.bulletinDate ? bulletinDateLabel(`${view.bulletinDate}T12:00:00+06:00`, l) : '')
+    : '';
   const speech = [
     `${source}।`,
-    ...view.items.map((item) => {
+    ...(shop ? [`${shop.name}, ${shopKind}, ${shop.range} ${bn ? 'প্রতি কেজি' : 'a kg'}।`] : []),
+    ...(shop && items.length ? [`${wholesale}।`] : []),
+    ...items.map((item) => {
       const range = priceRangeText(item.low, item.high, l).replace('/কেজি', ' প্রতি কেজি').replace('/kg', ' a kg');
       const words = trendWords(item, l);
       return `${bn ? item.nameBn : item.nameEn} ${range}${words ? `, ${words}` : ''}।`;
@@ -136,10 +158,25 @@ export default function PriceStrip({ lang, onNavigate }: Props) {
       >
         <span className="flex items-center gap-2">
           <span className="flex-1 min-w-0 flex flex-col divide-y divide-stone-200 dark:divide-emerald-900/50" aria-hidden="true">
-            {view.items.map((item) => (
+            {shop && (
+              <span className="flex items-center gap-2 py-1.5 min-h-[40px]">
+                <span className="flex-1 min-w-0">
+                  <span className="block truncate text-base font-bold text-stone-900 dark:text-white">{shop.name}</span>
+                  <span className="block text-sm text-stone-600 dark:text-stone-300 leading-snug">{shopKind}</span>
+                </span>
+                <span className="shrink-0 text-base font-bold tabular-nums text-stone-900 dark:text-white">
+                  {bn ? `${shop.range}/কেজি` : `${shop.range.replace('৳', 'Tk ')}/kg`}
+                </span>
+                <span className="w-5 shrink-0" />
+              </span>
+            )}
+            {items.map((item) => (
               <span key={item.id} className="flex items-center gap-2 py-1.5 min-h-[40px]">
-                <span className={`flex-1 min-w-0 truncate text-base ${item.mainCrop ? 'font-bold text-stone-900 dark:text-white' : 'font-semibold text-stone-800 dark:text-stone-100'}`}>
-                  {bn ? item.nameBn : item.nameEn}
+                <span className="flex-1 min-w-0">
+                  <span className={`block truncate text-base ${item.mainCrop ? 'font-bold text-stone-900 dark:text-white' : 'font-semibold text-stone-800 dark:text-stone-100'}`}>
+                    {bn ? item.nameBn : item.nameEn}
+                  </span>
+                  {wholesale && <span className="block text-sm text-stone-600 dark:text-stone-300 leading-snug">{wholesale}</span>}
                 </span>
                 <span className="shrink-0 text-base font-bold tabular-nums text-stone-900 dark:text-white">
                   {priceRangeText(item.low, item.high, l)}

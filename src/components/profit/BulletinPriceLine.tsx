@@ -27,7 +27,7 @@ export default function BulletinPriceLine({ lang, cropKey, bulletin, className =
   if (state.kind !== 'official') {
     return (
       <p className={`text-sm text-stone-500 dark:text-stone-400 ${className}`}>
-        {bn ? 'এই ফসলের সরকারি দাম এখন অ্যাপে নেই।' : 'The app has no government price for this crop now.'}
+        {bn ? 'এই ফসলের সরকারি পাইকারি দাম এখন অ্যাপে নেই।' : 'The app has no government wholesale price for this crop now.'}
       </p>
     );
   }

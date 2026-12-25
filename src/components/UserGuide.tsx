@@ -47,7 +47,7 @@ const GUIDE: { icon: React.ComponentType<{ className?: string }>; name: Text; st
     icon: TrendingUp,
     name: NAMES.market,
     steps: [
-      { bn: 'পেঁয়াজ ও আলুর ঢাকার পাইকারি দাম এখানে দেখুন (সরকারি তালিকা)। বেচার আগে কাছের দুই-তিনটি বাজারেও দাম জেনে নিন।', en: 'See Dhaka wholesale prices for onion and potato here (government list). Ask at two or three nearby markets too before you sell.' },
+      { bn: 'সরকারি তালিকার দাম এখানে দেখুন: পেঁয়াজ ও আলুর ঢাকার পাইকারি দাম, আর মরিচ, টমেটো ও বেগুনের আপনার বিভাগের দোকানের দাম। বেচার আগে কাছের দুই-তিনটি বাজারেও দাম জেনে নিন।', en: 'See government list prices here: Dhaka wholesale for onion and potato, and shop prices in your division for chilli, tomato and brinjal. Ask at two or three nearby markets too before you sell.' },
       { bn: 'আপনি কত দামে বেচলেন, জানালে এলাকার অন্য কৃষকের কাজে লাগে।', en: 'Report the price you got; it helps other farmers near you.' },
     ],
   },

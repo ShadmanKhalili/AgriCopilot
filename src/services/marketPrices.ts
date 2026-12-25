@@ -9,6 +9,8 @@ import { fetchWithTimeout, readJsonWithTimeout } from '../utils/fetchWithTimeout
 import { safeStorage } from '../utils/security';
 import { dhakaDateString } from '../utils/farmTaskDates';
 import { isRecentPriceDay, priceSource, SHEET_LIST_PAGE } from '../../netlify/functions/_shared/price-source';
+import { DIVISION_IDS, DIVISIONS } from '../../netlify/functions/_shared/divisions';
+import { isShopCrop, SHOP_CROP_NAMES, type ShopDivisions } from '../../netlify/functions/_shared/shop-crops';
 
 /** One commodity, as published in the bulletin. */
 export interface BulletinPrice {
@@ -173,8 +175,25 @@ export const fetchOfficialBulletin = async (signal?: AbortSignal): Promise<Offic
  */
 export const bulletinPromptContext = (
   bulletin: OfficialBulletin | null,
-  produce?: string
+  produce?: string,
+  shop?: ShopDivisions | null
 ): string => {
+  const crop = produce?.trim().toLowerCase();
+  const inShops = isShopCrop(crop)
+    ? DIVISION_IDS.flatMap((id) => {
+        const day = shop?.[id];
+        const price = day?.prices[crop];
+        return day && price ? [`- ${DIVISIONS[id].en} city, ${day.date}: ${price.low} - ${price.high} BDT/kg`] : [];
+      })
+    : [];
+  if (inShops.length && isShopCrop(crop)) {
+    return [
+      `OFFICIAL REFERENCE PRICES: Department of Agricultural Marketing (DAM) daily sheets, ${SHOP_CROP_NAMES[crop].en}, SHOP (retail) prices:`,
+      ...inShops,
+      'These are what shoppers pay in the city. There is no government wholesale or farm-gate price for this crop: say that farmers get less than the shop price.',
+      'These are the only prices you know. Do not state, estimate or remember any other price, for any crop or market.',
+    ].join('\n');
+  }
   if (!bulletin) {
     return [
       'OFFICIAL REFERENCE PRICES: none. The app has no current government price.',

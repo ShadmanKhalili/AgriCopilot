@@ -61,8 +61,8 @@ export default function OfficialPriceCard({ lang, crop, cropName, bulletin, stat
           ? `সরকারের সর্বশেষ তালিকায় ${cropName}-এর দাম মিলিয়ে নিশ্চিত হওয়া যায়নি, তাই দেখানো হচ্ছে না।`
           : `The ${cropName.toLowerCase()} price on the latest government list could not be confirmed, so it is not shown.`
         : bn
-          ? 'অ্যাপে এখন শুধু পেঁয়াজ ও আলুর সরকারি দাম দেখা যায়।'
-          : 'The app has government prices for onion and potato only.';
+          ? `অ্যাপে এখন ${cropName}-এর সরকারি দাম নেই।`
+          : `The app has no government price for ${cropName.toLowerCase()} now.`;
     const text = `${why} ${bn ? 'বেচার আগে কাছের দুই-তিনটি বাজারে দাম জেনে নিন।' : 'Ask the price at two or three nearby markets before you sell.'}`;
     return (
       <Card>

@@ -47,6 +47,8 @@ import { fromFirestoreDocument } from './service-account.ts';
 import { NOT_IN_BULLETIN, matchCommodities, type BulletinItem } from './market-prices.ts';
 import type { BulletinPayload } from './market-bulletin.ts';
 import { isPriceSourcePausedError } from './price-source.ts';
+import { DIVISION_IDS, DIVISIONS } from './divisions.ts';
+import { isShopCrop, pickShopPrice, SHOP_CROP_NAMES, type ShopCrop, type ShopDivisions } from './shop-crops.ts';
 import { MAIN_CROPS } from '../../../src/data/mainCrops.ts';
 import { CROP_KNOWLEDGE } from '../../../src/data/diseaseKb.ts';
 import { CROP_BENCHMARKS } from '../../../src/data/cropBenchmarks.ts';
@@ -92,6 +94,8 @@ export interface AssistantToolDeps {
   fetchWeatherFeed: (lat: number, lon: number, signal: AbortSignal) => Promise<unknown>;
   /** The parsed DAM bulletin (cached). Throws when it cannot be read. */
   getBulletin: (signal: AbortSignal) => Promise<BulletinPayload>;
+  /** The government's city shop prices for chilli, tomato and brinjal. Throws when they cannot be read. */
+  getShopPrices: (signal: AbortSignal) => Promise<ShopDivisions>;
   /** Firestore REST as the service account (only for a named crop's season in get_my_money). */
   adminFetch: (path: string, init?: RequestInit) => Promise<Response>;
   now?: () => Date;
@@ -152,7 +156,7 @@ export const READ_TOOL_DECLARATIONS: ToolDeclaration[] = [
   {
     name: 'get_market_price',
     description:
-      "The latest government (DAM) Dhaka WHOLESALE price range for onion or potato, with the shop price and the date on the list. The app has no price for any other crop; the answer says so.",
+      "The latest government (DAM) prices, with the date on the list: Dhaka WHOLESALE (and shop) price for onion and potato; for green chilli, tomato and brinjal the city SHOP price in the farmer's own division and the other divisions. The app has no price for any other crop; the answer says so.",
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -499,6 +503,51 @@ export const findBulletinItems = (items: BulletinItem[], crop: string, raw: stri
     }
   }
   return found.slice(0, 4);
+};
+
+/** Prices switched off are "no price"; any other failure stays a failure. */
+const pausedToNone = (error: unknown): ShopDivisions => {
+  if (!isPriceSourcePausedError(error)) throw error;
+  return {};
+};
+
+/** What the assistant is told about a crop that only has a shop price. */
+export const shopPriceAnswer = (crop: ShopCrop, asked: string, divisions: ShopDivisions, district: string | null | undefined) => {
+  const base = {
+    source: 'govt_bulletin' as const,
+    bulletin: 'Department of Agricultural Marketing (DAM) daily divisional sheets, city shop prices',
+    crop: asked,
+  };
+  const picked = pickShopPrice(divisions, crop, district);
+  if (!picked) {
+    return {
+      ...base,
+      found: false,
+      note: `There is no recent government price for "${asked}" in the app now. Say so clearly and do not guess a price; suggest asking at two or three nearby markets.`,
+    };
+  }
+  const { bn, en } = SHOP_CROP_NAMES[crop];
+  return {
+    ...base,
+    found: true,
+    priceType: 'shop' as const,
+    date: picked.date,
+    shop: { item: bn, label: en, city: DIVISIONS[picked.division].en, cityBn: DIVISIONS[picked.division].bn, low: picked.low, high: picked.high, per: 'kg' },
+    farmersDivision: picked.own && DIVISIONS[picked.own].en,
+    otherCities: DIVISION_IDS.flatMap((id) => {
+      const day = divisions[id];
+      const price = day?.prices[crop];
+      return day && price && id !== picked.division ? [{ city: DIVISIONS[id].en, cityBn: DIVISIONS[id].bn, date: day.date, ...price }] : [];
+    }),
+    note:
+      'This is the SHOP (retail) price that shoppers pay in the city, not wholesale and not what a farmer gets: always say it is the shop price and that farmers get less. There is no government wholesale price for this crop. Give the city and the date. ' +
+      (picked.own === picked.division
+        ? "It is for the farmer's own division. "
+        : picked.own
+          ? "The farmer's own division prints no price for this crop now, so this is another city: say so. "
+          : "The farmer's area is not known, so this is Dhaka or another city: say so. ") +
+      'Mention otherCities only when asked. Never work out or guess a selling price from it.',
+  };
 };
 
 // ---------------------------------------------------------------------------
@@ -899,8 +948,8 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
           found: false,
           inGovtList: false,
           text: bn
-            ? `${name}-এর সরকারি দাম অ্যাপে নেই, তাই দামের ধারা দেখানো যাচ্ছে না।`
-            : `${name} has no government price in the app, so there is no price trend to show.`,
+            ? `${name}-এর সরকারি পাইকারি দাম অ্যাপে নেই, তাই দামের ধারা দেখানো যাচ্ছে না।`
+            : `${name} has no government wholesale price in the app, so there is no price trend to show.`,
           note: 'Not in the government daily price list: there is no price trend. Say so plainly (the text field); never guess or predict a price. localPrice, if any, is what farmers nearby reported (not checked).',
         };
       }
@@ -935,6 +984,7 @@ export const createAssistantTools = (ctx: AssistantToolContext): ToolRunner => {
       const asked = argText(args.crop);
       if (!asked) return { source: 'govt_bulletin', found: false, note: 'No crop named. Ask which crop.' };
       const key = canonicalCrop(asked);
+      if (isShopCrop(key)) return shopPriceAnswer(key, asked, await deps.getShopPrices(signal).catch(pausedToNone), facts.profile?.place?.district);
       let bulletin: Awaited<ReturnType<typeof deps.getBulletin>>;
       try {
         bulletin = await deps.getBulletin(signal);
@@ -1105,6 +1155,12 @@ const marketQuick = (r: any, lang: AssistantLang): string | null => {
     return bn
       ? `${known.bn ?? r.crop}: অ্যাপে এখন এর সরকারি দাম নেই। বেচার আগে কাছের দুই-তিনটি বাজারে দাম জেনে নিন।`
       : `${known.en ?? r.crop}: the app has no government price for this now. Ask the price at two or three nearby markets before you sell.`;
+  }
+  if (r.found === true && r.priceType === 'shop') {
+    const { item, label, city, cityBn, low, high } = r.shop;
+    return bn
+      ? `${item}: ${cityBn} শহরের দোকানে ৳${low}–${high} প্রতি কেজি (কৃষি বিপণন অধিদপ্তর, ${r.date})। এটি ক্রেতার দাম, কৃষক এর চেয়ে কম পান। বেচার আগে কাছের পাইকারি বাজারে দাম জেনে নিন।`
+      : `${label}: Tk ${low}–${high} per kg in shops in ${city} city (DAM, ${r.date}). This is what shoppers pay; farmers get less. Ask the price at a nearby wholesale market before you sell.`;
   }
   if (r.found !== true || !Array.isArray(r.prices) || r.prices.length === 0) return null;
   const lines = r.prices.slice(0, 2).map((p: any) => {

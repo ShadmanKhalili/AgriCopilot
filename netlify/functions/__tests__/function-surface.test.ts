@@ -314,7 +314,7 @@ describe('netlify/functions surface', () => {
     for (const line of routes) expect(line).toMatch(/=> call(Fetch|Event)Handler\(\w+, req, res\)\);$/);
     // One route per function, except the scheduled ones.
     const imported = [...server.matchAll(/from "\.\/netlify\/functions\/([a-z0-9-]+)\.ts"/g)].map((m) => m[1]).sort();
-    const scheduled = ['briefing-daily', 'price-refresh', 'price-snapshot', 'push-daily'];
+    const scheduled = ['briefing-daily', 'price-refresh', 'price-snapshot', 'push-daily', 'shop-price-refresh'];
     expect(imported).toEqual(topLevelFiles.map((f) => f.replace(/\.[^.]+$/, '')).filter((f) => !scheduled.includes(f)).sort());
   });
 

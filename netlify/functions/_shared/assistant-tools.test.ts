@@ -1,3 +1,4 @@
+import type { ShopDivisions } from './shop-crops.ts';
 import { describe, expect, it, vi } from 'vitest';
 import {
   TOOL_DECLARATIONS,
@@ -90,6 +91,11 @@ const FACTS: FarmerFacts = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
+const SHOP: ShopDivisions = {
+  dhaka: { date: '2026-11-27', url: 'https://x.test/d.pdf', prices: { tomato: { low: 70, high: 120 }, chili: { low: 60, high: 100 } } },
+  khulna: { date: '2026-11-28', url: 'https://x.test/k.pdf', prices: { tomato: { low: 80, high: 90 } } },
+};
+
 const makeDeps = (over: Partial<AssistantToolDeps> = {}): AssistantToolDeps & { weatherCalls: Array<[number, number]> } => {
   const weatherCalls: Array<[number, number]> = [];
   return {
@@ -99,6 +105,7 @@ const makeDeps = (over: Partial<AssistantToolDeps> = {}): AssistantToolDeps & { 
       return FEED;
     },
     getBulletin: async () => BULLETIN,
+    getShopPrices: async () => SHOP,
     adminFetch: async () => json(404, {}),
     now: () => new Date('2026-11-28T04:00:00Z'),
     ...over,
@@ -429,9 +436,37 @@ describe('get_market_price', () => {
 
   it('labels a stale bulletin', async () => {
     const { runner } = make(FACTS, null, makeDeps({ getBulletin: async () => ({ ...BULLETIN, stale: true }) }));
-    const out: any = await runner.run('get_market_price', { crop: 'chili' }, signal);
+    const out: any = await runner.run('get_market_price', { crop: 'onion' }, signal);
     expect(out).toMatchObject({ stale: true, found: true });
     expect(out.note).toContain('last known');
+  });
+
+  describe('a crop that only has a shop price', () => {
+    const inKhulna: FarmerFacts = { ...FACTS, profile: { ...FACTS.profile, place: { district: 'Satkhira' } } as FarmerFacts['profile'] };
+
+    it("gives the farmer's own division, always as a shop price", async () => {
+      const out: any = await make(inKhulna).runner.run('get_market_price', { crop: 'টমেটো' }, signal);
+      expect(out).toMatchObject({ found: true, priceType: 'shop', date: '2026-11-28', shop: { city: 'Khulna', low: 80, high: 90 } });
+      expect(out.otherCities).toEqual([{ city: 'Dhaka', cityBn: 'ঢাকা', date: '2026-11-27', low: 70, high: 120 }]);
+      expect(out.note).toContain('not what a farmer gets');
+      const bn = quickAnswerFromTools([{ name: 'get_market_price', result: out }], 'bn');
+      expect(bn).toContain('খুলনা শহরের দোকানে ৳80–90');
+      expect(bn).toContain('কৃষক এর চেয়ে কম পান');
+      expect(quickAnswerFromTools([{ name: 'get_market_price', result: out }], 'en')).toContain('farmers get less');
+    });
+
+    it('says when it is another city, and when there is no price at all', async () => {
+      const chili: any = await make(inKhulna).runner.run('get_market_price', { crop: 'chili' }, signal);
+      expect(chili.shop.city).toBe('Dhaka');
+      expect(chili.note).toContain('another city');
+      const none: any = await make(inKhulna).runner.run('get_market_price', { crop: 'brinjal' }, signal);
+      expect(none).toMatchObject({ found: false });
+      expect(none.shop).toBeUndefined();
+      const paused = makeDeps({ getShopPrices: async () => { throw new PriceSourcePausedError(); } });
+      expect(await make(inKhulna, null, paused).runner.run('get_market_price', { crop: 'chili' }, signal)).toMatchObject({ found: false });
+      const down = makeDeps({ getShopPrices: async () => { throw new Error('down'); } });
+      await expect(make(inKhulna, null, down).runner.run('get_market_price', { crop: 'chili' }, signal)).rejects.toThrow('down');
+    });
   });
 
   it('fails when the bulletin cannot be read', async () => {
@@ -722,7 +757,7 @@ describe('get_price_trend', () => {
       expect(out.latest).toBeUndefined();
     }
     const paddy: any = await make(FACTS, null, deps).runner.run('get_price_trend', { crop: 'ধান' }, signal);
-    expect(paddy.text).toBe('ধান-এর সরকারি দাম অ্যাপে নেই, তাই দামের ধারা দেখানো যাচ্ছে না।');
+    expect(paddy.text).toBe('ধান-এর সরকারি পাইকারি দাম অ্যাপে নেই, তাই দামের ধারা দেখানো যাচ্ছে না।');
     expect(paddy.storable).toBe(isStorableCrop('paddy'));
     expect(adminFetch).not.toHaveBeenCalled();
   });
