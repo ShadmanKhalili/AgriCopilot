@@ -1,19 +1,25 @@
 /**
- * Fetching and caching the Department of Agricultural Marketing's daily
- * price bulletin.
+ * Fetching and caching the Department of Agricultural Marketing's daily onion
+ * and potato price sheet.
  *
- * Kept apart from the parser (`market-prices.ts`) on purpose: the parser is
- * pure and can be tested without a network, while this module talks to the
- * outside world through the shared SSRF-validated fetch.
+ * Kept apart from the reader (`price-sheet.ts`) on purpose: the reader is pure
+ * and can be tested without a network, while this module talks to the outside
+ * world through the shared SSRF-validated fetch.
  */
 
 import { safeFetch, readTextWithLimit } from './safe-url.ts';
 import { readStoredBulletin, saveStoredBulletin, type StoredBulletin } from './bulletin-store.ts';
-import { matchCommodities, parseBulletin, parseBulletinDate, type BulletinItem } from './market-prices.ts';
-import { PriceSourcePausedError, priceSource } from './price-source.ts';
+import { DAM_INTERMEDIATE_CA } from './dam-certificate.ts';
+import { matchCommodities, type BulletinItem } from './market-prices.ts';
+import { dhakaDay } from './price-history.ts';
+import { parsePriceSheet, parseSheetList, sheetItems } from './price-sheet.ts';
+import { isRecentPriceDay, PriceSourcePausedError, priceSource, SHEET_LIST_PAGE } from './price-source.ts';
 
-/** The one source this reads. Frozen since 2023, so switched off: see `price-source.ts`. */
-export const BULLETIN_URL = 'https://market.dam.gov.bd/market_daily_price_report';
+/** The department's home page links to the current list, should a new year get a new page. */
+const HOME_PAGE = 'https://dam.gov.bd/';
+const SHEET_LIST_LINK = /href="(\/pages\/[\w-]+\/wholesale-and-retail-market-prices-of-onions-and-potatoes-[\w-]+)"/;
+/** The government's file store. A link to anywhere else on the page is not followed. */
+const SHEET_FILE = /^https:\/\/objectstorage\.[\w.-]+\.oraclecloud\d*\.com\/[^?#]+\/office-dam\/[^?#]+\.pdf$/;
 
 /** How long a parsed bulletin is considered fresh. */
 const CACHE_TTL_MS = 60 * 60 * 1000;
@@ -22,7 +28,7 @@ const CACHE_TTL_MS = 60 * 60 * 1000;
 const STALE_MAX_MS = 24 * 60 * 60 * 1000;
 
 /** Ceiling on the response we will buffer from the source. */
-const MAX_SOURCE_BYTES = 1024 * 1024;
+const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
 
 /**
  * How long one load may take in all, retry included.
@@ -64,8 +70,7 @@ export interface BulletinPayload {
   /** True when the source could not be reached and a cached copy is served. */
   stale: boolean;
   /**
-   * The day the bulletin itself says it is for ('YYYY-MM-DD'), when the page
-   * prints one (`parseBulletinDate`); null when it does not. Not the fetch day.
+   * The day printed on the sheet ('YYYY-MM-DD'). Not the fetch day.
    */
   bulletinDate?: string | null;
   items: BulletinItem[];
@@ -82,41 +87,61 @@ interface CacheEntry {
 let cache: CacheEntry | null = null;
 
 /**
- * One attempt: fetch the bulletin and turn it into prices.
+ * One attempt: find the newest recent sheet that can be read and turn it into
+ * prices. A sheet that is a scan, or dated differently inside than on the list,
+ * is passed over for the day before it.
  */
 const fetchBulletinOnce = async (timeoutMs: number): Promise<BulletinPayload> => {
-  const response = await safeFetch(BULLETIN_URL, {
-    headers: {
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-      Accept: 'text/html,application/xhtml+xml',
-    },
-    signal: AbortSignal.timeout(timeoutMs),
-  }, { timeoutMs, maxBytes: MAX_SOURCE_BYTES });
-
-  if (!response.ok) {
-    throw new Error(`Bulletin source returned HTTP ${response.status}`);
-  }
-
-  const html = await readTextWithLimit(response, MAX_SOURCE_BYTES);
-  const items = parseBulletin(html);
-  if (!items.length) {
-    throw new Error('Bulletin was fetched but no prices could be read from it');
-  }
-
-  const { matched, missing } = matchCommodities(items);
-
-  return {
-    source: 'Department of Agricultural Marketing (DAM) — daily market bulletin',
-    sourceUrl: BULLETIN_URL,
-    fetchedAt: new Date().toISOString(),
-    stale: false,
-    bulletinDate: parseBulletinDate(html),
-    items,
-    matched,
-    missing,
-    itemCount: items.length,
+  const signal = AbortSignal.timeout(timeoutMs);
+  const get = async (url: string): Promise<Response> => {
+    const response = await safeFetch(
+      url,
+      { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AgriCopilot)' }, signal },
+      {
+        timeoutMs,
+        maxBytes: MAX_SOURCE_BYTES,
+        ...(url.startsWith(HOME_PAGE) ? { intermediateCa: DAM_INTERMEDIATE_CA } : {}),
+      }
+    );
+    if (!response.ok) throw new Error(`Price source returned HTTP ${response.status}`);
+    return response;
   };
+  const today = dhakaDay(new Date());
+  const recentSheets = async (page: string) =>
+    parseSheetList(await readTextWithLimit(await get(page), MAX_SOURCE_BYTES)).filter(
+      ({ date, url }) => isRecentPriceDay(date, today) && SHEET_FILE.test(url)
+    );
+
+  let sheets = await recentSheets(SHEET_LIST_PAGE);
+  if (!sheets.length) {
+    const link = (await readTextWithLimit(await get(HOME_PAGE), MAX_SOURCE_BYTES)).match(SHEET_LIST_LINK)?.[1];
+    const moved = link && new URL(link, HOME_PAGE).toString();
+    if (moved && moved !== SHEET_LIST_PAGE) sheets = await recentSheets(moved);
+  }
+
+  for (const { date, url } of sheets) {
+    // Loaded only when a sheet is read: most requests are served from the saved copy.
+    const { readFirstPage } = await import('./pdf-text.ts');
+    const pdf = new Uint8Array(await (await get(url)).arrayBuffer());
+    const sheet = parsePriceSheet(await readFirstPage(pdf).catch(() => []));
+    if (sheet.refused.length) console.warn(`[Market Bulletin] ${date}: rows left out:`, sheet.refused.join(' ; '));
+    const items = sheet.date === date ? sheetItems(sheet) : [];
+    if (!items.length) {
+      console.warn(`[Market Bulletin] ${date}: sheet not usable (dated ${sheet.date ?? 'nothing'} inside)`);
+      continue;
+    }
+    return {
+      source: 'Department of Agricultural Marketing (DAM), daily onion and potato sheet, Dhaka wholesale',
+      sourceUrl: url,
+      fetchedAt: new Date().toISOString(),
+      stale: false,
+      bulletinDate: date,
+      items,
+      ...matchCommodities(items),
+      itemCount: items.length,
+    };
+  }
+  throw new Error('No recent price sheet could be read');
 };
 
 /**

@@ -276,3 +276,16 @@ describe('validateOutboundUrl', () => {
     expect(result).toMatchObject({ safe: false, error: 'Host could not be resolved' });
   });
 });
+
+describe('intermediateCa', () => {
+  it('is added to the trusted certificates for that request only, with checking left on', async () => {
+    const { transport, calls } = fakeTransport(() => ({ body: 'ok' }));
+    const resolver = resolverOf({ 'half.example': [PUBLIC_IP] });
+    await safeFetch('https://half.example/', {}, { resolver, transport, intermediateCa: 'LINK' });
+    await safeFetch('https://half.example/', {}, { resolver, transport });
+    expect(calls[0].options.ca.at(-1)).toBe('LINK');
+    expect(calls[0].options.ca.length).toBeGreaterThan(100);
+    expect(calls[1].options.ca).toBeUndefined();
+    for (const call of calls) expect(call.options.rejectUnauthorized).toBeUndefined();
+  });
+});

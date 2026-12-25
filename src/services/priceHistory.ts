@@ -46,7 +46,12 @@ const cleanDay = (id: string, data: any): PriceHistoryDoc | null => {
     const low = Number(raw?.low);
     const high = Number(raw?.high);
     if (!(Number.isFinite(low) && Number.isFinite(high) && low > 0 && high >= low)) continue;
-    items[key] = { low, high, unit: typeof raw?.unit === 'string' ? raw.unit : 'kg' };
+    items[key] = {
+      low,
+      high,
+      unit: typeof raw?.unit === 'string' ? raw.unit : 'kg',
+      ...(typeof raw?.line === 'string' ? { line: raw.line } : {}),
+    };
   }
   return {
     date: id,

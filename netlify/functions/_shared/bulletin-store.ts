@@ -27,7 +27,8 @@ export interface StoredBulletin {
   items: BulletinItem[];
 }
 
-const KEY = 'latest-v1';
+/** v2: v1 held the frozen 2023 list. */
+const KEY = 'latest-v2';
 
 /** A slow store must not hold up a farmer: give up and go to the source. */
 const STORE_TIMEOUT_MS = 3_000;

@@ -32,6 +32,7 @@ import dns from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
+import tls from 'node:tls';
 import { PassThrough, Readable, Transform, pipeline } from 'node:stream';
 import zlib from 'node:zlib';
 import type { LookupAddress } from 'node:dns';
@@ -239,6 +240,11 @@ export interface SafeFetchOptions {
   resolver?: HostResolver;
   /** The request implementation. */
   transport?: PinnedTransport;
+  /**
+   * A certificate (PEM) the host fails to send with its own, added to the usual
+   * trusted ones. The host's certificate is still fully checked.
+   */
+  intermediateCa?: string;
 }
 
 const headersToRecord = (headers: RequestInit['headers']): Record<string, string> => {
@@ -280,7 +286,10 @@ function requestPinned(
   target: URL,
   address: LookupAddress,
   init: RequestInit,
-  options: Required<Pick<SafeFetchOptions, 'maxBytes' | 'timeoutMs'>> & { transport: PinnedTransport }
+  options: Required<Pick<SafeFetchOptions, 'maxBytes' | 'timeoutMs'>> & {
+    transport: PinnedTransport;
+    intermediateCa?: string;
+  }
 ): Promise<Response> {
   return new Promise<Response>((resolve, reject) => {
     const protocol = target.protocol === 'https:' ? 'https:' : 'http:';
@@ -316,6 +325,9 @@ function requestPinned(
       // Connect to the address that was validated, whatever DNS says now.
       lookup: createPinnedLookup(hostname, address) as any,
       ...(protocol === 'https:' && !isLiteral ? { servername: hostname } : {}),
+      ...(protocol === 'https:' && options.intermediateCa
+        ? { ca: [...tls.rootCertificates, options.intermediateCa] }
+        : {}),
     };
 
     const req = options.transport(protocol, requestOptions, (res) => {
@@ -434,7 +446,12 @@ export async function safeFetch(
 
     // Prefer an IPv4 address when the host has both; the first one otherwise.
     const address = validation.addresses.find((a) => a.family === 4) ?? validation.addresses[0];
-    const response = await requestPinned(validation.url, address, init, { maxBytes, timeoutMs, transport });
+    const response = await requestPinned(validation.url, address, init, {
+      maxBytes,
+      timeoutMs,
+      transport,
+      intermediateCa: options.intermediateCa,
+    });
 
     const location = response.headers.get('location');
     if (response.status >= 300 && response.status < 400 && location) {

@@ -6,15 +6,12 @@
  * `loadMarketBulletin`) and stores the prices of the commodities the app knows
  * in `priceHistory/{YYYY-MM-DD}`:
  *
- *   { date, dateSource, items: { [commodityId]: { low, high, unit } }, fetchedAt, source }
+ *   { date, dateSource, items: { [commodityId]: { low, high, unit, line } }, fetchedAt, source }
  *
  * ── Which day ─────────────────────────────────────────────────────────────
- * The bulletin's own date (`parseBulletinDate`) when the page prints one.
- * As measured on 1 Dec 2026 it prints none, so skipping "date unknown" days
- * would store nothing at all. Then the Dhaka day of the fetch is used
- * (`dateSource: 'fetch'`), and the day is skipped when every price equals the
- * last stored day: an unchanged page (a Friday or holiday) is the previous
- * bulletin, not a new day of prices.
+ * The day printed on the sheet. Days stored before 25 December 2026 carry
+ * `dateSource: 'fetch'`: they came from a frozen page without a date, and every
+ * reader ignores them.
  *
  * ── Rules ──────────────────────────────────────────────────────────────────
  * One document a day, created with `currentDocument.exists=false`, so a
@@ -84,7 +81,7 @@ export const snapshotItems = (matched: SnapshotBulletin['matched']): Record<stri
     if (!entry?.found || !item || !/^[a-z0-9_]{1,40}$/.test(String(entry.id))) continue;
     const { low, high } = item;
     if (!(Number.isFinite(low) && Number.isFinite(high) && low > 0 && high >= low)) continue;
-    items[entry.id] = { low, high, unit: bulletinUnit(entry.id) };
+    items[entry.id] = { low, high, unit: bulletinUnit(entry.id), ...(item.nameEn ? { line: item.nameEn } : {}) };
   }
   return items;
 };
