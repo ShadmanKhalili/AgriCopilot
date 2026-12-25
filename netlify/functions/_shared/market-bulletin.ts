@@ -7,28 +7,22 @@
  * world through the shared SSRF-validated fetch.
  */
 
-import { safeFetch, readTextWithLimit } from './safe-url.ts';
+import { damFetch, DAM_HOME as HOME_PAGE, DAM_MAX_BYTES as MAX_SOURCE_BYTES, DAM_SHEET_FILE as SHEET_FILE } from './dam-fetch.ts';
+import { readTextWithLimit } from './safe-url.ts';
 import { readStoredBulletin, saveStoredBulletin, type StoredBulletin } from './bulletin-store.ts';
-import { DAM_INTERMEDIATE_CA } from './dam-certificate.ts';
 import { matchCommodities, type BulletinItem } from './market-prices.ts';
 import { dhakaDay } from './price-history.ts';
 import { parsePriceSheet, parseSheetList, sheetItems } from './price-sheet.ts';
 import { isRecentPriceDay, PriceSourcePausedError, priceSource, SHEET_LIST_PAGE } from './price-source.ts';
 
 /** The department's home page links to the current list, should a new year get a new page. */
-const HOME_PAGE = 'https://dam.gov.bd/';
 const SHEET_LIST_LINK = /href="(\/pages\/[\w-]+\/wholesale-and-retail-market-prices-of-onions-and-potatoes-[\w-]+)"/;
-/** The government's file store. A link to anywhere else on the page is not followed. */
-const SHEET_FILE = /^https:\/\/objectstorage\.[\w.-]+\.oraclecloud\d*\.com\/[^?#]+\/office-dam\/[^?#]+\.pdf$/;
 
 /** How long a parsed bulletin is considered fresh. */
 const CACHE_TTL_MS = 60 * 60 * 1000;
 
 /** How long a stale bulletin may still be served when the source is down. */
 const STALE_MAX_MS = 24 * 60 * 60 * 1000;
-
-/** Ceiling on the response we will buffer from the source. */
-const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
 
 /**
  * How long one load may take in all, retry included.
@@ -93,19 +87,7 @@ let cache: CacheEntry | null = null;
  */
 const fetchBulletinOnce = async (timeoutMs: number): Promise<BulletinPayload> => {
   const signal = AbortSignal.timeout(timeoutMs);
-  const get = async (url: string): Promise<Response> => {
-    const response = await safeFetch(
-      url,
-      { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AgriCopilot)' }, signal },
-      {
-        timeoutMs,
-        maxBytes: MAX_SOURCE_BYTES,
-        ...(url.startsWith(HOME_PAGE) ? { intermediateCa: DAM_INTERMEDIATE_CA } : {}),
-      }
-    );
-    if (!response.ok) throw new Error(`Price source returned HTTP ${response.status}`);
-    return response;
-  };
+  const get = (url: string): Promise<Response> => damFetch(url, timeoutMs, signal);
   const today = dhakaDay(new Date());
   const recentSheets = async (page: string) =>
     parseSheetList(await readTextWithLimit(await get(page), MAX_SOURCE_BYTES)).filter(
@@ -119,7 +101,12 @@ const fetchBulletinOnce = async (timeoutMs: number): Promise<BulletinPayload> =>
     if (moved && moved !== SHEET_LIST_PAGE) sheets = await recentSheets(moved);
   }
 
+  const saved = await readStoredBulletin();
   for (const { date, url } of sheets) {
+    // The sheet that was read last time: it is not opened again, only confirmed as the newest.
+    if (saved && saved.sourceUrl === url && saved.bulletinDate === date) {
+      return payloadFromStored({ ...saved, fetchedAt: new Date().toISOString() }, false);
+    }
     // Loaded only when a sheet is read: most requests are served from the saved copy.
     const { readFirstPage } = await import('./pdf-text.ts');
     const pdf = new Uint8Array(await (await get(url)).arrayBuffer());

@@ -325,6 +325,7 @@ export interface LiveToolHandlerDeps {
   /** The weather feed for a point; the client IP is for the feed's own per-IP limit. */
   fetchWeatherFeed: (clientIp: string | null) => (lat: number, lon: number) => Promise<unknown>;
   getBulletin: AssistantToolDeps['getBulletin'];
+  getShopPrices: AssistantToolDeps['getShopPrices'];
   clientIp?: (request: Request) => string | null;
   /**
    * Count one call for this uid today and return the new count
@@ -431,6 +432,7 @@ export const handleLiveToolRequest = async (request: Request, deps: LiveToolHand
       toolDeps: {
         fetchWeatherFeed: (lat, lon) => (early && early.key === `${lat},${lon}` ? early.promise : feed(lat, lon)),
         getBulletin: deps.getBulletin,
+        getShopPrices: deps.getShopPrices,
         adminFetch: deps.adminFetch,
       },
       createTools: deps.createTools,

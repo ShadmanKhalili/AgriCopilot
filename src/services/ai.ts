@@ -8,6 +8,8 @@ import { collection, doc, writeBatch, getDocs } from 'firebase/firestore';
 import { fetchWithTimeout, readJsonWithTimeout } from '../utils/fetchWithTimeout';
 import { readAiNdjsonStream } from '../utils/ndjsonStream';
 import { bulletinPromptContext, fetchOfficialBulletin } from './marketPrices';
+import { fetchShopPrices } from './shopPrices';
+import { isShopCrop } from '../../netlify/functions/_shared/shop-crops';
 import { buildCropKnowledge } from '../data/diseaseKb';
 import type { DiagnosisImage } from '../utils/diagnosisTypes';
 import { buildLocationContext } from '../utils/farmerContext';
@@ -1010,8 +1012,11 @@ export const getMarketInsights = async (
       // said 2024-05-18. The Department of Agricultural Marketing publishes
       // the same bulletin publicly, so the server reads it directly and the
       // model is anchored on real published numbers.
-      const bulletin = await fetchOfficialBulletin();
-      const officialPrices = bulletinPromptContext(bulletin, produce);
+      const [bulletin, shop] = await Promise.all([
+        fetchOfficialBulletin(),
+        isShopCrop(produce.trim().toLowerCase()) ? fetchShopPrices() : null,
+      ]);
+      const officialPrices = bulletinPromptContext(bulletin, produce, shop);
 
       // What this asks for, and what it no longer asks for.
       //
@@ -1028,7 +1033,7 @@ The farmer grows "${produce}". Today is ${today} (${currentYear}).
 ${officialPrices}
 
 YOUR TASKS:
-1. If the official bulletin above lists "${produce}", explain in plain words what that price range means for a farmer (it is the Dhaka wholesale range; farm-gate prices are usually lower). If it does not list it, say so in one sentence.
+1. If the official bulletin above lists "${produce}", explain in plain words what that price range means for a farmer (say whether it is a wholesale or a shop price, as marked above; farm-gate prices are usually lower). If it does not list it, say so in one sentence.
 2. Give no price of your own, in any field: not a range, not an average, not "around". The only prices you may repeat are the official ones above.
 3. List up to 4 things that are moving the price now (season, supply, weather, festivals), as short plain sentences. Do not invent statistics, percentages, tonnages or named sources.
 4. Give up to 4 practical selling tips (when to sell, sorting and grading, storage, selling together with neighbours, checking prices with the upazila agriculture office or the DAM bulletin).

@@ -84,21 +84,27 @@ export const readableBulletin = (value: any, now: number = Date.now()): StoredBu
 
 const quiet = (error: any): boolean => error?.name === 'MissingBlobsEnvironmentError';
 
-/** The last saved bulletin, or null. Never throws. */
-export const readStoredBulletin = async (): Promise<StoredBulletin | null> => {
+/** A saved value, checked by `readable`; null when there is none or it is not usable. Never throws. */
+export const readSaved = async <T,>(key: string, readable: (value: any) => T | null): Promise<T | null> => {
   try {
-    return readableBulletin(await withTimeout(getStore(storeName()).get(KEY, { type: 'json' })));
+    return readable(await withTimeout(getStore(storeName()).get(key, { type: 'json' })));
   } catch (error: any) {
     if (!quiet(error)) console.warn('[Bulletin Store] could not read the saved prices:', error?.message || error);
     return null;
   }
 };
 
+/** The last saved bulletin, or null. Never throws. */
+export const readStoredBulletin = (): Promise<StoredBulletin | null> => readSaved(KEY, readableBulletin);
+
 /** Save a bulletin that was just read from the source. Never throws. */
-export const saveStoredBulletin = async (bulletin: StoredBulletin): Promise<boolean> => {
+export const saveStoredBulletin = async (bulletin: StoredBulletin): Promise<boolean> =>
+  !!readableBulletin(bulletin) && writeSaved(KEY, bulletin);
+
+/** Save a value. Never throws. */
+export const writeSaved = async (key: string, value: unknown): Promise<boolean> => {
   try {
-    if (!readableBulletin(bulletin)) return false;
-    await withTimeout(getStore(storeName()).setJSON(KEY, bulletin));
+    await withTimeout(getStore(storeName()).setJSON(key, value));
     return true;
   } catch (error: any) {
     if (!quiet(error)) console.warn('[Bulletin Store] could not save the prices:', error?.message || error);

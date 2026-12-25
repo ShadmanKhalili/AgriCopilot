@@ -16,7 +16,9 @@ import { dayConditionsFromFeed, farmActions, localHourOf, SPRAY_LAST_HOUR, today
 import { dhakaDay, type PriceFacts, type RuleFact, type WeatherFacts } from './farmer-context.ts';
 import type { TodayReading } from './assistant-core.ts';
 import { canonicalCrop, feedProvider, matchMarket } from './assistant-tools.ts';
-import { getMarketBulletin, type BulletinPayload } from './market-bulletin.ts';
+import { getMarketBulletin, REQUEST_BUDGET_MS, type BulletinPayload } from './market-bulletin.ts';
+import { getShopPrices } from './shop-prices.ts';
+import type { ShopDivisions } from './shop-crops.ts';
 import { isRecentPriceDay, PriceSourcePausedError } from './price-source.ts';
 import { handler as weatherHandler } from '../weathernext-3.ts';
 
@@ -64,6 +66,9 @@ export const getBulletin = async (): Promise<BulletinPayload> => {
   loading.catch(() => {});
   return loading;
 };
+
+/** The city shop prices as /api/shop-prices serves them. */
+export const getShopDivisions = async (): Promise<ShopDivisions> => (await getShopPrices(REQUEST_BUDGET_MS)).divisions;
 
 // ---------------------------------------------------------------------------
 // Feeds -> farmer facts (pure)

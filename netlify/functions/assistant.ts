@@ -37,7 +37,7 @@ import {
   type GenerateResult,
 } from './_shared/assistant-core.ts';
 import { TOOL_NAMES, createAssistantTools, quickAnswerFromTools, resolveLocation } from './_shared/assistant-tools.ts';
-import { fetchWeatherFeed, getBulletin, onceByKey } from './_shared/farm-feeds.ts';
+import { fetchWeatherFeed, getBulletin, getShopDivisions, onceByKey } from './_shared/farm-feeds.ts';
 import { geminiDeadlineMs } from './_shared/gemini-deadline.ts';
 
 /**
@@ -269,6 +269,7 @@ export default async (request: Request, _context?: unknown): Promise<Response> =
     deps: {
       fetchWeatherFeed: (lat, lon) => feedFor(`${lat},${lon}`),
       getBulletin: () => bulletinOnce('dam'),
+      getShopPrices: getShopDivisions,
       adminFetch,
     },
   });

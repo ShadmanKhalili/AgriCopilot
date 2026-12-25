@@ -49,6 +49,7 @@ const makeDeps = (over: Partial<LiveToolHandlerDeps> = {}) => {
     adminFetch,
     fetchWeatherFeed,
     getBulletin: getBulletin as any,
+    getShopPrices: async () => ({}),
     now: () => NOW,
     ...over,
   };

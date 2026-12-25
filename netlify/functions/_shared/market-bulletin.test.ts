@@ -72,6 +72,24 @@ beforeEach(() => {
   vi.setSystemTime(new Date(NOW));
 });
 
+describe('the hourly read', () => {
+  it('does not open the same sheet twice, only confirms it is still the newest', async () => {
+    workingSite();
+    const first = await loadMarketBulletin();
+    readStoredMock.mockResolvedValue({ source: first.source, sourceUrl: first.sourceUrl, fetchedAt: first.fetchedAt, bulletinDate: first.bulletinDate, items: first.items });
+    safeFetchMock.mockClear();
+    vi.setSystemTime(new Date('2026-12-24T13:00:00Z'));
+    const again = await loadMarketBulletin();
+    expect(fetched()).toEqual([SHEET_LIST_PAGE]);
+    expect(again.items).toEqual(first.items);
+    expect(again).toMatchObject({ stale: false, bulletinDate: '2026-12-24', fetchedAt: '2026-12-24T13:00:00.000Z' });
+
+    site({ [SHEET_LIST_PAGE]: listPage(['২৪-১২-২০২৬', `${FILES}24b.pdf`]), [`${FILES}24b.pdf`]: 'pdf' });
+    await loadMarketBulletin();
+    expect(fetched()).toContain(`${FILES}24b.pdf`);
+  });
+});
+
 describe('refreshMarketBulletinInBackground', () => {
   it('stores the refreshed bulletin so the next request is served fresh', async () => {
     // An old copy, past the one-hour window but inside the 24-hour stale window.

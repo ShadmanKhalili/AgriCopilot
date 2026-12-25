@@ -27,6 +27,9 @@ import BigActionButton from './ui/BigActionButton';
 import OfficialPriceCard from './market/OfficialPriceCard';
 import LocalPriceCard from './market/LocalPriceCard';
 import SellTimingCard from './market/SellTimingCard';
+import ShopPriceCard from './market/ShopPriceCard';
+import { priceSource } from '../../netlify/functions/_shared/price-source';
+import { isShopCrop } from '../../netlify/functions/_shared/shop-crops';
 import ReportPriceForm from './market/ReportPriceForm';
 import { localPriceCrop } from '../utils/localPriceCrops';
 
@@ -328,7 +331,9 @@ export default function MarketConnect({
     </div>
   );
 
-  const priceCard = (
+  const priceCard = isShopCrop(produce) && !priceSource.paused ? (
+    <ShopPriceCard lang={lang} crop={produce} />
+  ) : (
     <OfficialPriceCard
       lang={lang}
       crop={produce}
