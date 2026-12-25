@@ -54,7 +54,7 @@ const THINKING_LEVEL_HINT_BN: Record<ThinkingLevelOption, string> = {
   HIGH: 'গভীরতম বিশ্লেষণ, ধীর',
 };
 import toast from 'react-hot-toast';
-import { speakChecked } from '../utils/speech';
+import { speakOrHelp } from './ui/voiceHelp';
 import { Language } from '../utils/translations';
 import { useAuth } from './AuthProvider';
 import { useLiveSessionGuard } from '../hooks/useLiveSessionGuard';
@@ -2207,19 +2207,12 @@ Return a JSON object with this exact structure:
     } catch (err) {
       console.warn('Action card TTS failed, falling back to Web Speech:', err);
       // Browser voice, but never Bangla text read by a voice that cannot speak Bangla.
-      const result = await speakChecked(text, lang === 'bn' ? 'bn' : 'en', { rate: 0.95, onEnd: () => setIsActionAudioPlaying(false) });
-      if (result === 'started') {
-        setIsActionAudioPlaying(true);
-      } else if (result === 'no-voice') {
-        toast.error(
-          lang === 'bn'
-            ? 'এই ফোনে বাংলা কণ্ঠ নেই। ফোনের সেটিংসে Text-to-speech-এ গিয়ে বাংলা ভাষা যোগ করুন।'
-            : 'This phone has no Bangla voice. In your phone settings, open Text-to-speech and add Bangla.',
-          { id: 'no-bangla-voice', duration: 7000 }
-        );
-      } else {
-        toast.error(lang === 'bn' ? 'ভয়েস চালু করা যায়নি।' : 'Could not start voice playback.');
-      }
+      const result = await speakOrHelp(text, lang === 'bn' ? 'bn' : 'en', {
+        rate: 0.95,
+        onEnd: () => setIsActionAudioPlaying(false),
+        onHeard: setIsActionAudioPlaying,
+      });
+      if (result === 'started') setIsActionAudioPlaying(true);
     } finally {
       setIsActionAudioLoading(false);
     }

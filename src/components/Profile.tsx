@@ -3,6 +3,7 @@ import { User, History, FileText, Award, Calendar, ChevronRight, ChevronDown, Us
 import { collection, query, where, orderBy, limit, getDocs } from 'firebase/firestore';
 import { db } from '../firestore';
 import { useAuth } from './AuthProvider';
+import ScreenGuide from './ui/ScreenGuide';
 import { translations, Language } from '../utils/translations';
 import { motion } from 'motion/react';
 import { handleFirestoreError, OperationType } from '../utils/firestoreErrorHandler';
@@ -201,7 +202,10 @@ export default function Profile({ lang, onUpgrade, onNavigateToTab, active = tru
     const valueClass = 'block text-base text-stone-700 dark:text-stone-300';
     return (
       <div className="space-y-3 text-stone-900 dark:text-stone-100">
-        <h2 className="text-2xl font-bold">{bn ? 'আমার সেটিংস' : 'My settings'}</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-2xl font-bold">{bn ? 'আমার সেটিংস' : 'My settings'}</h2>
+          <ScreenGuide id="profile" lang={lang} />
+        </div>
 
         <div className="flex gap-2" role="group" aria-label={bn ? 'ভাষা' : 'Language'}>
           {(['bn', 'en'] as const).map((code) => (

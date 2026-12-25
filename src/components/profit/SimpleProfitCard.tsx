@@ -7,6 +7,7 @@ import { LAND_UNITS, MAX_LAND_SIZE, MAX_PRICE_PER_MON, planResult, type LandUnit
 import { formatNumber, formatTaka, LAND_UNIT_LABELS } from '../../utils/profitPlan';
 import Card from '../ui/Card';
 import ListenButton from '../ui/ListenButton';
+import ScreenGuide from '../ui/ScreenGuide';
 import NumberField from './NumberField';
 import VoiceAmountButton from './VoiceAmountButton';
 import BulletinPriceLine from './BulletinPriceLine';
@@ -35,6 +36,8 @@ const STEPS: Step[] = ['crop', 'land', 'price', 'result'];
 
 /** Unit buttons in the order farmers use them most. */
 const UNIT_ORDER: LandUnit[] = ['bigha', 'decimal', 'acre', 'katha'];
+
+const STEP_GUIDES = { crop: 'profitCrop', land: 'profitLand', price: 'profitPrice' } as const;
 
 /**
  * The farmer's view of the calculator: crop, land and price, one question at a
@@ -70,9 +73,13 @@ export default function SimpleProfitCard({
 
   return (
     <Card className="space-y-6 p-5">
-      <h2 className="text-2xl font-black text-stone-900 dark:text-stone-50">
-        {editing ? (bn ? 'লাভ-ক্ষতির হিসাব' : 'Profit or loss') : (bn ? 'মৌসুম শুরু করুন' : 'Start a season')}
-      </h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-2xl font-black text-stone-900 dark:text-stone-50">
+          {editing ? (bn ? 'লাভ-ক্ষতির হিসাব' : 'Profit or loss') : (bn ? 'মৌসুম শুরু করুন' : 'Start a season')}
+        </h2>
+        {/* A new button for each question, so a guide still being read stops with its question. */}
+        {step !== 'result' && <ScreenGuide key={step} id={STEP_GUIDES[step]} lang={lang} />}
+      </div>
       {step !== 'result' && !changing && (
         <p className="!mt-1 text-base font-semibold text-stone-600 dark:text-stone-400">
           {bn ? `প্রশ্ন ${formatNumber(stepIndex + 1, lang)}/${formatNumber(3, lang)}` : `Question ${stepIndex + 1} of 3`}

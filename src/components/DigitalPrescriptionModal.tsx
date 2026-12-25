@@ -16,7 +16,7 @@ import { db } from '../firestore';
 import PlantHealthRecoveryTracker from './PlantHealthRecoveryTracker';
 import { audioFeedback } from '../utils/audioFeedback';
 import { copyText } from '../utils/clipboard';
-import { speakChecked } from '../utils/speech';
+import { speakOrHelp } from './ui/voiceHelp';
 import toBn from '../utils/banglaNum';
 import { saveAdvice } from '../utils/savedAdvice';
 import {
@@ -227,19 +227,12 @@ export default function DigitalPrescriptionModal({
     } catch (err) {
       console.warn('Prescription TTS failed, falling back to Web Speech:', err);
       // The phone's own voice, but never Bangla read by a voice that cannot speak it.
-      const spoken = await speakChecked(text, lang === 'bn' ? 'bn' : 'en', { rate: 0.95, onEnd: () => setIsSpeaking(false) });
-      if (spoken === 'started') {
-        setIsSpeaking(true);
-      } else if (spoken === 'no-voice') {
-        toast.error(
-          lang === 'bn'
-            ? 'এই ফোনে বাংলা কণ্ঠ নেই। ফোনের সেটিংসে Text-to-speech-এ গিয়ে বাংলা ভাষা যোগ করুন।'
-            : 'This phone has no voice for this language. Add one in your phone settings under Text-to-speech.',
-          { id: 'no-bangla-voice', duration: 7000 }
-        );
-      } else {
-        toast.error(lang === 'bn' ? 'পড়ে শোনানো যায়নি।' : 'Could not read it aloud.');
-      }
+      const spoken = await speakOrHelp(text, lang === 'bn' ? 'bn' : 'en', {
+        rate: 0.95,
+        onEnd: () => setIsSpeaking(false),
+        onHeard: setIsSpeaking,
+      });
+      if (spoken === 'started') setIsSpeaking(true);
     } finally {
       setIsSpeechLoading(false);
     }

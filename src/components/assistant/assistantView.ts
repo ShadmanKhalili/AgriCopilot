@@ -470,6 +470,26 @@ export const cardListenText = (view: { title: string; lines: readonly string[] }
   return `${proposalLabels(lang).ask} ${parts.join(lang === 'bn' ? '। ' : '. ')}`;
 };
 
+/**
+ * What is read out by itself after a spoken question: the answer, that the AI
+ * guessed (when it did), and what the assistant is asking to save. A sowing date
+ * is left to its own card, which first looks up the date it would replace.
+ */
+export const answerSpeech = (
+  item: Pick<ChatItem, 'text' | 'proposals'> & { sources?: readonly string[] },
+  lang: ViewLang,
+  describe: (proposal: AssistantProposal) => { title: string; lines: readonly string[] },
+): string => {
+  const parts = [item.text.trim()];
+  if (item.sources?.includes('ai_estimate')) {
+    parts.push(lang === 'bn' ? 'এটি এআই-এর অনুমান, ভুল হতে পারে।' : 'This is an AI estimate and may be wrong.');
+  }
+  (item.proposals ?? []).forEach((proposal) => {
+    if (proposal.kind !== 'set_sowing_date') parts.push(cardListenText(localiseView(describe(proposal), lang), lang));
+  });
+  return parts.filter(Boolean).join('\n');
+};
+
 /** A card's title and lines with Bangla numerals in Bangla, whatever the writer of the text did. */
 export const localiseView = (view: { title: string; lines: readonly string[] }, lang: ViewLang): { title: string; lines: string[] } =>
   lang === 'bn' ? { title: toBn(view.title), lines: view.lines.map((line) => toBn(line)) } : { title: view.title, lines: [...view.lines] };

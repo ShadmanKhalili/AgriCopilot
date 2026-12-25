@@ -7,9 +7,10 @@ import { diagnoseCrop, deepDiagnoseCrop, generateSpeech, translateText, summariz
 import { askAssistant, AssistantError, assistantErrorMessage } from '../services/assistant';
 import { getOrCreateMainThread, appendMessage } from '../services/assistantThreads';
 import { SOURCE_LABELS, type AssistantProposal, type OpenScreen } from '../constants/assistant';
-import { answerToolCalls, lateFailureMessage, proposalToolCall, resultMessage } from '../services/assistantActions';
+import { answerToolCalls, describeProposal, lateFailureMessage, proposalToolCall, resultMessage } from '../services/assistantActions';
 import { buildDiagnosisHeadline, buildDiagnosisSummary, toAssistantHistory } from './cropDoctorSummary';
 import {
+  answerSpeech,
   cardOutcome,
   expertSeedFrom,
   hasAnswerExtras,
@@ -56,9 +57,11 @@ import { diseaseKeyFor } from '../utils/diseaseKey';
 import { sendAreaReport } from '../services/areaReports';
 import { addFollowUpTask } from '../services/farmTasks';
 import Disclosure from './ui/Disclosure';
-import { speakChecked, plainSpeechText } from '../utils/speech';
+import { plainSpeechText, speakWithBrowser, stopSpeaking } from '../utils/speech';
+import { speakOrHelp } from './ui/voiceHelp';
 import { copyText } from '../utils/clipboard';
 import ListenButton from './ui/ListenButton';
+import ScreenGuide from './ui/ScreenGuide';
 import PhotoButtons, { type PhotoButtonsHandle } from './ui/PhotoButtons';
 import {
   buildPrescriptionData,
@@ -579,6 +582,8 @@ export default function AgriCopilot({
   // Cards never come back from the holder above: they live in this component's state
   // only, next to the record of which ones were answered.
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => (persistedChatMessages || []).map(withoutAnswerExtras));
+  /** Which chat answer is read out by itself: the one to the last question, when it was spoken. */
+  const [speakIndex, setSpeakIndex] = useState<number | null>(null);
   // True when the question now in the box was spoken, not typed.
   const questionWasSpokenRef = useRef(false);
   const [currentChatMessage, setCurrentChatMessage] = useState('');
@@ -1106,6 +1111,7 @@ export default function AgriCopilot({
     const position = requestLocation(globalLocation);
 
     setChatMessages(prev => [...prev, { role: 'user', text: message }]);
+    setSpeakIndex(null);
     setIsChatLoading(true);
 
     const controller = beginAiRequest();
@@ -1136,6 +1142,8 @@ export default function AgriCopilot({
           ...(openScreens.length > 0 ? { openScreens } : {}),
         },
       ]);
+      // The farmer's question and this answer are the two newest lines.
+      if (channel === 'voice') setSpeakIndex(chatMessages.length + 1);
       void saveFollowUpTurn(message, { text: text || '…', toolCalls: answerToolCalls(response.toolCalls) }, isFirstTurn ? 'photo' : channel, diagnosisLine);
       return true;
     } catch (error) {
@@ -1144,7 +1152,9 @@ export default function AgriCopilot({
         return false;
       }
       console.error("Chat error:", error);
-      toast.error(isSafetyBlockError(error) ? safetyBlockMessage(lang) : followUpErrorMessage(error));
+      const failed = isSafetyBlockError(error) ? safetyBlockMessage(lang) : followUpErrorMessage(error);
+      toast.error(failed);
+      if (channel === 'voice') speakWithBrowser(failed, lang);
       return false;
     } finally {
       endAiRequest(controller);
@@ -1204,6 +1214,8 @@ export default function AgriCopilot({
       return;
     }
 
+    // The phone's own voice must not be heard as the question.
+    stopSpeaking();
     try {
       const recognition = new SpeechRecognitionClass();
       recognition.lang = lang === 'bn' ? 'bn-BD' : 'en-US';
@@ -1232,7 +1244,9 @@ export default function AgriCopilot({
         setIsVoiceListening(false);
         setIsVoiceProcessing(false);
         if (event?.error !== 'no-speech') {
-          toast.error(lang === 'bn' ? 'ভয়েস শনাক্ত করা যায়নি, আবার চেষ্টা করুন' : 'Could not detect voice, please try again');
+          const failed = lang === 'bn' ? 'কথা শোনা যায়নি। আবার বলুন।' : 'I could not hear you. Please speak again.';
+          toast.error(failed);
+          speakWithBrowser(failed, lang);
         }
       };
 
@@ -1262,6 +1276,7 @@ export default function AgriCopilot({
     if (chatMessages.length < 2 || isSummarizing) return;
     
     setIsSummarizing(true);
+    setSpeakIndex(null);
     const controller = beginAiRequest();
     try {
       const summary = await summarizeConversation(chatMessages, lang, controller.signal);
@@ -1322,29 +1337,10 @@ export default function AgriCopilot({
         return;
       }
       console.error("Audio generation failed, trying Web Speech fallback:", error);
-      const spoken = await speakChecked(diagnosis.diagnosis, lang, { rate: 1 });
-      if (spoken === 'started') {
-        toast.success(lang === 'bn' ? 'অডিও চালানো হচ্ছে...' : 'Playing voice advisory...');
-      } else if (spoken === 'no-voice') {
-        toast.error(lang === 'bn' ? 'এই ফোনে বাংলা কণ্ঠ নেই। ফোনের সেটিংসে Text-to-speech-এ গিয়ে বাংলা ভাষা যোগ করুন।' : 'This phone has no Bangla voice. In your phone settings, open Text-to-speech and add Bangla.', { id: 'no-bangla-voice', duration: 7000 });
-      } else {
-        toast.error(lang === 'bn' ? 'অডিও তৈরিতে সমস্যা হয়েছে।' : 'Failed to generate audio advisory.');
-      }
+      await speakOrHelp(diagnosis.diagnosis, lang, { rate: 1 });
     } finally {
       endAiRequest(controller);
       if (isMountedRef.current) setIsAudioGenerating(false);
-    }
-  };
-
-  // Voice-first: read a chat answer aloud with Web Speech (one tap per bubble).
-  const speakChatMessage = async (rawText: string) => {
-    const spoken = await speakChecked(rawText, lang);
-    if (spoken === 'started') {
-      toast.success(lang === 'bn' ? 'উত্তরটি পড়ে শোনানো হচ্ছে...' : 'Reading the answer aloud...');
-    } else if (spoken === 'no-voice') {
-      toast.error(lang === 'bn' ? 'এই ফোনে বাংলা কণ্ঠ নেই। ফোনের সেটিংসে Text-to-speech-এ গিয়ে বাংলা ভাষা যোগ করুন।' : 'This phone has no Bangla voice. In your phone settings, open Text-to-speech and add Bangla.', { id: 'no-bangla-voice', duration: 7000 });
-    } else {
-      toast.error(lang === 'bn' ? 'এই ফোনে কণ্ঠস্বর সমর্থিত নয়।' : 'Speech is not supported on this device.');
     }
   };
 
@@ -1748,9 +1744,12 @@ export default function AgriCopilot({
       className="space-y-4 md:space-y-6 w-full"
     >
       {simple && (
-        <h1 className="text-2xl font-bold text-stone-900 dark:text-white">
-          {lang === 'bn' ? 'ফসল দেখান' : 'Check my crop'}
-        </h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold text-stone-900 dark:text-white">
+            {lang === 'bn' ? 'ফসল দেখান' : 'Check my crop'}
+          </h1>
+          {copilotMode === 'static_upload' && !diagnosis && <ScreenGuide id="cropDoctor" lang={lang} />}
+        </div>
       )}
 
       {/* Ultra-Compact Main Header with Predictive Glow */}
@@ -3098,15 +3097,13 @@ export default function AgriCopilot({
                                           {msg.role === 'user' ? <User className="w-3 h-3" aria-hidden="true" /> : <Bot className="w-3 h-3" aria-hidden="true" />}
                                           <span>{msg.role === 'user' ? (lang === 'bn' ? 'আপনি' : 'You') : (lang === 'bn' ? 'এআই সহায়ক' : 'AI Assistant')}</span>
                                           {msg.role !== 'user' && (
-                                            <button
-                                              type="button"
-                                              onClick={() => speakChatMessage(msg.text)}
-                                              className="ml-auto p-2 -mr-2 -mt-2 shrink-0 rounded-lg text-gray-400 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:text-emerald-300 dark:hover:bg-emerald-900/30 transition-colors cursor-pointer"
-                                              aria-label={lang === 'bn' ? 'উত্তরটি শুনুন' : 'Listen to the answer'}
-                                              title={lang === 'bn' ? 'উত্তরটি শুনুন' : 'Listen to the answer'}
-                                            >
-                                              <Volume2 className="w-4 h-4" aria-hidden="true" />
-                                            </button>
+                                            <ListenButton
+                                              text={idx === speakIndex ? answerSpeech(msg, lang, (proposal) => describeProposal(proposal, lang)) : msg.text}
+                                              lang={lang}
+                                              variant="icon"
+                                              autoPlay={idx === speakIndex}
+                                              className="ml-auto -mr-2 -mt-2 shrink-0"
+                                            />
                                           )}
                                         </div>
                                         <div className="markdown-body leading-relaxed text-xs prose-sm prose-invert">

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Mic, Square } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { Language } from '../../utils/translations';
-import { startListening } from '../../utils/speech';
+import { speakWithBrowser, startListening, stopSpeaking } from '../../utils/speech';
 
 interface Props {
   lang: Language;
@@ -27,17 +27,19 @@ export default function MicButton({ lang, onResult, className = '' }: Props) {
       setListening(false);
       return;
     }
+    // The phone's own voice must not be heard as the answer.
+    stopSpeaking();
     const stop = startListening(lang, {
       onResult,
       onEnd: () => setListening(false),
       onError: (code) => {
         setListening(false);
         if (code === 'no-speech' || code === 'aborted') return;
-        toast.error(
-          code === 'not-allowed'
-            ? lang === 'bn' ? 'মাইক্রোফোনের অনুমতি দিন।' : 'Please allow the microphone.'
-            : lang === 'bn' ? 'কথা শোনা যায়নি। আবার চেষ্টা করুন।' : 'Could not hear you. Please try again.'
-        );
+        const failed = code === 'not-allowed'
+          ? lang === 'bn' ? 'মাইক্রোফোনের অনুমতি দিন।' : 'Please allow the microphone.'
+          : lang === 'bn' ? 'কথা শোনা যায়নি। আবার চেষ্টা করুন।' : 'Could not hear you. Please try again.';
+        toast.error(failed);
+        speakWithBrowser(failed, lang);
       },
     });
     if (!stop) {
